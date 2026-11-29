@@ -2255,54 +2255,6 @@
        "signalLineFilter"
       ]
      }
-    },
-    {
-     "path": "electrical.response",
-     "when": {
-      "$wrap": [
-       "rfFilter"
-      ]
-     }
-    },
-    {
-     "path": "electrical.passbands[].frequency",
-     "when": {
-      "$wrap": [
-       "rfFilter"
-      ]
-     }
-    },
-    {
-     "path": "electrical.passbands[].insertionLoss",
-     "when": {
-      "$wrap": [
-       "rfFilter"
-      ]
-     }
-    },
-    {
-     "path": "electrical.passbands[].returnLoss|electrical.passbands[].vswr",
-     "when": {
-      "$wrap": [
-       "rfFilter"
-      ]
-     }
-    },
-    {
-     "path": "electrical.attenuationPoints",
-     "when": {
-      "$wrap": [
-       "rfFilter"
-      ]
-     }
-    },
-    {
-     "path": "electrical.powerRatings",
-     "when": {
-      "$wrap": [
-       "rfFilter"
-      ]
-     }
     }
    ],
    "curves": [
@@ -2323,9 +2275,7 @@
      }
     }
    ],
-   "curves_missing_in_schema": [
-    "S-parameters (pointer only: PEAS sParameterReference)"
-   ]
+   "curves_missing_in_schema": []
   },
   "rf": {
    "file": "rf.ndjson",
@@ -2422,13 +2372,62 @@
        true
       ]
      }
+    },
+    {
+     "path": "electrical.response",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.passbands[].frequency",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.passbands[].insertionLoss",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.passbands[].returnLoss|electrical.passbands[].vswr",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.attenuationPoints",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.powerRatings",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
     }
    ],
    "curves": [],
    "curves_missing_in_schema": [
     "return loss / VSWR vs frequency",
     "radiation pattern",
-    "efficiency vs frequency"
+    "efficiency vs frequency",
+    "S-parameters (pointer only: PEAS sParameterReference)"
    ]
   }
  },
@@ -2451,6 +2450,7 @@
   "2026-10-17 conas rf": "Alf approved CONAS draft A (rf connectors may omit electrical): electrical.ratedVoltage, electrical.dielectricWithstandingVoltage and electrical.insulationResistance are scored for every family except rf, whose electrical statement is familyDetails (characteristicImpedance, frequencyRange, interface). contactResistance keeps rf.",
   "2026-11-03 curves": "Alf asked to count every graph the schemas define that a datasheet of that type normally prints: added MOSFET rdsOnVsId; diode forwardVoltageVsTj, thermalImpedance (power types), reverseCurrentVsVoltage (Schottky); capacitor capacitanceFrequencyPoints (class-2/3 ceramic, film), dissipationFactorPoints (film); potentiometer taper.curve; chip-bead resistance/reactance; CM-choke differential-mode impedance. Not added (rarely printed for the type): diode soa, connector currentVsEnergizedContacts, capacitor inductanceFrequencyPoints/rippleCurrentPoints, magnetics ratedCurrentPoints.",
   "2026-11-29 axial": "Alf: axial resistors store length + diameter; width/height are not expected for them (diameter satisfies the width and height slots).",
-  "2026-11-29 rf families": "Alf approved the RF/LED/filter proposals (TAS/docs/proposals/2026-11-29-*.md, MAS RFC 0022): leds (SAS led), filters (FAS, scored per family key), rf (RFAS antenna) and the balun magnetics fields, as proposed. powerLineFilter scores only the fields the provisional schema implements (leakage current, hipot, choke/X/Y values wait for the datasheet check). Nested bands[] paths and the boolean part.active condition were tested against the C++ scorer."
+  "2026-11-29 rf families": "Alf approved the RF/LED/filter proposals (TAS/docs/proposals/2026-11-29-*.md, MAS RFC 0022): leds (SAS led), filters (FAS, scored per family key), rf (RFAS antenna) and the balun magnetics fields, as proposed. powerLineFilter scores only the fields the provisional schema implements (leakage current, hipot, choke/X/Y values wait for the datasheet check). Nested bands[] paths and the boolean part.active condition were tested against the C++ scorer.",
+  "2026-11-29 rf filters to rfas": "Alf moved RF filters from FAS to RFAS: filters scores the EMI families (powerLineFilter, signalLineFilter) only; the rfFilter fields (response, passbands frequency / insertion loss / return loss or VSWR, attenuation points, power ratings) and the S-parameter gap moved unchanged to rf, scored per family key beside antenna."
  }
 }
