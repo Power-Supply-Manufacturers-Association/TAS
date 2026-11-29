@@ -95,7 +95,7 @@ def build_registry():
     from referencing.jsonschema import DRAFT202012
     by_id = {}
     for repo in ("PEAS", "SAS", "CAS", "RAS", "MAS", "CTAS", "AAS", "CONAS", "TDAS",
-                 "CIAS", "EMAS", "TMAS"):
+                 "CIAS", "EMAS", "TMAS", "FAS", "RFAS"):
         d = PSMA / repo / "schemas"
         if not d.is_dir():
             continue

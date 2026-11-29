@@ -1471,7 +1471,7 @@ def _build_registry():
 
     by_id, by_path = {}, {}
     for repo_name in ("PEAS", "SAS", "CAS", "RAS", "MAS", "CTAS", "CONAS", "AAS",
-                      "TDAS", "EMAS", "TMAS"):
+                      "TDAS", "EMAS", "TMAS", "FAS", "RFAS"):
         d = PROTEUS / repo_name / "schemas"
         if not d.is_dir():
             continue

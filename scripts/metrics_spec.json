@@ -860,6 +860,70 @@
        "cableCore"
       ]
      }
+    },
+    {
+     "path": "electrical[].bands[].frequency",
+     "when": {
+      "electrical[].subtype": [
+       "balun"
+      ]
+     }
+    },
+    {
+     "path": "electrical[].unbalancedImpedance|electrical[].impedanceRatio",
+     "when": {
+      "electrical[].subtype": [
+       "balun"
+      ]
+     }
+    },
+    {
+     "path": "electrical[].balancedImpedance|electrical[].impedanceRatio",
+     "when": {
+      "electrical[].subtype": [
+       "balun"
+      ]
+     }
+    },
+    {
+     "path": "electrical[].bands[].insertionLoss",
+     "when": {
+      "electrical[].subtype": [
+       "balun"
+      ]
+     }
+    },
+    {
+     "path": "electrical[].bands[].returnLoss|electrical[].bands[].vswr",
+     "when": {
+      "electrical[].subtype": [
+       "balun"
+      ]
+     }
+    },
+    {
+     "path": "electrical[].bands[].amplitudeBalance",
+     "when": {
+      "electrical[].subtype": [
+       "balun"
+      ]
+     }
+    },
+    {
+     "path": "electrical[].bands[].phaseBalance",
+     "when": {
+      "electrical[].subtype": [
+       "balun"
+      ]
+     }
+    },
+    {
+     "path": "electrical[].powerRatings",
+     "when": {
+      "electrical[].subtype": [
+       "balun"
+      ]
+     }
     }
    ],
    "curves": [
@@ -2085,6 +2149,287 @@
    "curves_missing_in_schema": [
     "phase-noise vs offset, frequency-vs-temperature"
    ]
+  },
+  "leds": {
+   "file": "leds.ndjson",
+   "wrap": [
+    "semiconductor",
+    "led"
+   ],
+   "schema": "https://psma.com/sas/led.json",
+   "fields": [
+    "part.case|mechanical.case",
+    "emitters[].electrical.forwardVoltage",
+    "emitters[].electrical.forwardCurrentMax",
+    "emitters[].electrical.reverseVoltageMax",
+    "emitters[].electrical.powerDissipationMax",
+    "emitters[].optical.peakWavelength|emitters[].optical.dominantWavelength|emitters[].optical.centroidWavelength|emitters[].optical.correlatedColorTemperature",
+    "emitters[].optical.luminousIntensity|emitters[].optical.luminousFlux|emitters[].optical.radiantIntensity|emitters[].optical.radiantFlux",
+    "emitters[].optical.halfIntensityAngle|emitters[].optical.halfIntensityAngleHorizontal",
+    "thermal.junctionTemperatureMax",
+    "mechanical.length",
+    "mechanical.width",
+    "mechanical.height",
+    {
+     "path": "emitters[].optical.spectralBandwidth",
+     "when": {
+      "part.emission": [
+       "infrared",
+       "ultraviolet"
+      ]
+     }
+    },
+    {
+     "path": "emitters[].electrical.riseTime",
+     "when": {
+      "part.emission": [
+       "infrared"
+      ]
+     }
+    },
+    {
+     "path": "emitters[].optical.colorRenderingIndex",
+     "when": {
+      "part.emission": [
+       "white"
+      ]
+     }
+    }
+   ],
+   "curves": [],
+   "curves_missing_in_schema": [
+    "relative intensity vs forward current",
+    "spectral distribution",
+    "radiation pattern",
+    "I_F derating vs ambient"
+   ]
+  },
+  "filters": {
+   "file": "filters.ndjson",
+   "wrap": [
+    "filter",
+    "*"
+   ],
+   "schema": "https://psma.com/fas/{wrap}.json",
+   "fields": [
+    "thermal.operatingTemperature",
+    "mechanical.length",
+    "mechanical.width",
+    "mechanical.height",
+    {
+     "path": "electrical.ratedVoltageAC|electrical.ratedVoltageDC",
+     "when": {
+      "$wrap": [
+       "powerLineFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.ratedCurrents",
+     "when": {
+      "$wrap": [
+       "powerLineFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.ratedVoltageDC",
+     "when": {
+      "$wrap": [
+       "signalLineFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.ratedCurrent",
+     "when": {
+      "$wrap": [
+       "signalLineFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.capacitance",
+     "when": {
+      "$wrap": [
+       "signalLineFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.response",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.passbands[].frequency",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.passbands[].insertionLoss",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.passbands[].returnLoss|electrical.passbands[].vswr",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.attenuationPoints",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.powerRatings",
+     "when": {
+      "$wrap": [
+       "rfFilter"
+      ]
+     }
+    }
+   ],
+   "curves": [
+    {
+     "path": "electrical.insertionLossPoints",
+     "when": {
+      "$wrap": [
+       "powerLineFilter"
+      ]
+     }
+    },
+    {
+     "path": "electrical.attenuationPoints",
+     "when": {
+      "$wrap": [
+       "signalLineFilter"
+      ]
+     }
+    }
+   ],
+   "curves_missing_in_schema": [
+    "S-parameters (pointer only: PEAS sParameterReference)"
+   ]
+  },
+  "rf": {
+   "file": "rf.ndjson",
+   "wrap": [
+    "rf",
+    "*"
+   ],
+   "schema": "https://psma.com/rfas/{wrap}.json",
+   "fields": [
+    "thermal.operatingTemperature",
+    "mechanical.length",
+    "mechanical.width",
+    "mechanical.height",
+    {
+     "path": "part.form",
+     "when": {
+      "$wrap": [
+       "antenna"
+      ]
+     }
+    },
+    {
+     "path": "electrical.characteristicImpedance",
+     "when": {
+      "$wrap": [
+       "antenna"
+      ]
+     }
+    },
+    {
+     "path": "electrical.polarization",
+     "when": {
+      "$wrap": [
+       "antenna"
+      ]
+     }
+    },
+    {
+     "path": "electrical.bands[].frequency",
+     "when": {
+      "$wrap": [
+       "antenna"
+      ]
+     }
+    },
+    {
+     "path": "electrical.bands[].peakGain",
+     "when": {
+      "$wrap": [
+       "antenna"
+      ]
+     }
+    },
+    {
+     "path": "electrical.bands[].returnLoss|electrical.bands[].vswr",
+     "when": {
+      "$wrap": [
+       "antenna"
+      ]
+     }
+    },
+    {
+     "path": "electrical.bands[].radiationEfficiency",
+     "when": {
+      "part.form": [
+       "chip",
+       "patch",
+       "flexPcb",
+       "stampedMetal"
+      ]
+     }
+    },
+    {
+     "path": "electrical.referenceGroundPlane",
+     "when": {
+      "part.form": [
+       "chip",
+       "patch"
+      ]
+     }
+    },
+    {
+     "path": "electrical.lna.gain",
+     "when": {
+      "part.active": [
+       true
+      ]
+     }
+    },
+    {
+     "path": "electrical.lna.supplyVoltage",
+     "when": {
+      "part.active": [
+       true
+      ]
+     }
+    }
+   ],
+   "curves": [],
+   "curves_missing_in_schema": [
+    "return loss / VSWR vs frequency",
+    "radiation pattern",
+    "efficiency vs frequency"
+   ]
   }
  },
  "placeholders": {
@@ -2105,6 +2450,7 @@
   "2026-10-17": "Alf: weighted checklist 15/25/25/15/10/10; total by part count; quarantine counts 0; graded evidence (1.0 / series 0.6 / distributor 0.8x); contradicted or placeholder field counts -1; curves weighted from day one; near-empty core fields kept; MOSFET gate-charge and RDS(on)-vs-Tj curves kept; impedance points counted once (curve); URL check by rolling sample; coverage = in-scope DSA incl. obsolete, uncrawled manufacturers by sample crawl.",
   "2026-10-17 conas rf": "Alf approved CONAS draft A (rf connectors may omit electrical): electrical.ratedVoltage, electrical.dielectricWithstandingVoltage and electrical.insulationResistance are scored for every family except rf, whose electrical statement is familyDetails (characteristicImpedance, frequencyRange, interface). contactResistance keeps rf.",
   "2026-11-03 curves": "Alf asked to count every graph the schemas define that a datasheet of that type normally prints: added MOSFET rdsOnVsId; diode forwardVoltageVsTj, thermalImpedance (power types), reverseCurrentVsVoltage (Schottky); capacitor capacitanceFrequencyPoints (class-2/3 ceramic, film), dissipationFactorPoints (film); potentiometer taper.curve; chip-bead resistance/reactance; CM-choke differential-mode impedance. Not added (rarely printed for the type): diode soa, connector currentVsEnergizedContacts, capacitor inductanceFrequencyPoints/rippleCurrentPoints, magnetics ratedCurrentPoints.",
-  "2026-11-29 axial": "Alf: axial resistors store length + diameter; width/height are not expected for them (diameter satisfies the width and height slots)."
+  "2026-11-29 axial": "Alf: axial resistors store length + diameter; width/height are not expected for them (diameter satisfies the width and height slots).",
+  "2026-11-29 rf families": "Alf approved the RF/LED/filter proposals (TAS/docs/proposals/2026-11-29-*.md, MAS RFC 0022): leds (SAS led), filters (FAS, scored per family key), rf (RFAS antenna) and the balun magnetics fields, as proposed. powerLineFilter scores only the fields the provisional schema implements (leakage current, hipot, choke/X/Y values wait for the datasheet check). Nested bands[] paths and the boolean part.active condition were tested against the C++ scorer."
  }
 }

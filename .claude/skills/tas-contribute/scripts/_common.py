@@ -19,7 +19,7 @@ from pathlib import Path
 # an error, never a skip: scripts/ingest_gate.py silently leaves a missing repo out of its
 # $ref registry, which turns into confusing "unresolvable" failures much later.
 SIBLINGS = ("PEAS", "CIAS", "SAS", "CAS", "RAS", "MAS", "CTAS", "AAS", "CONAS",
-            "TDAS", "EMAS", "TMAS", "COAS")
+            "TDAS", "EMAS", "TMAS", "FAS", "RFAS", "COAS")
 LFS_POINTER = b"version https://git-lfs.github.com/spec/v1"
 
 
