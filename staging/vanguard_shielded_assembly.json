@@ -1,0 +1,8793 @@
+{
+ "changed": [
+  {
+   "reference": "S34060-NT",
+   "line": 61063,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34060-NT",
+   "line": 61064,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34060",
+   "line": 61065,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34059-NT",
+   "line": 61066,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34059",
+   "line": 61067,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34058-NT",
+   "line": 61068,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34058",
+   "line": 61069,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34057-NT",
+   "line": 61070,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34057",
+   "line": 61071,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34056-NT",
+   "line": 61072,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34056",
+   "line": 61073,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34055-NT",
+   "line": 61074,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34055",
+   "line": 61075,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34054-NT",
+   "line": 61076,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34054",
+   "line": 61077,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34053-NT",
+   "line": 61078,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34053",
+   "line": 61079,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34052-NT",
+   "line": 61080,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34052",
+   "line": 61081,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34051-NT",
+   "line": 61082,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34051",
+   "line": 61083,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34050-NT",
+   "line": 61084,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34050",
+   "line": 61085,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34049-NT",
+   "line": 61086,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34049",
+   "line": 61087,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34048-NT",
+   "line": 61088,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34048",
+   "line": 61089,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34047-NT",
+   "line": 61090,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34047",
+   "line": 61091,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34046-NT",
+   "line": 61092,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34046",
+   "line": 61093,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34045-NT",
+   "line": 61094,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34045",
+   "line": 61095,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34044-NT",
+   "line": 61096,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34044",
+   "line": 61097,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34043-NT",
+   "line": 61098,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34043",
+   "line": 61099,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34042-NT",
+   "line": 61100,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34042",
+   "line": 61101,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34041-NT",
+   "line": 61102,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34041",
+   "line": 61103,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34040-NT",
+   "line": 61104,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34040",
+   "line": 61105,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34039-NT",
+   "line": 61106,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34039",
+   "line": 61107,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34038-NT",
+   "line": 61108,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34038",
+   "line": 61109,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34037-NT",
+   "line": 61110,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34037",
+   "line": 61111,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34036-NT",
+   "line": 61112,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34036",
+   "line": 61113,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34035-NT",
+   "line": 61114,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34035",
+   "line": 61115,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34034-NT",
+   "line": 61116,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34034",
+   "line": 61117,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34033-NT",
+   "line": 61118,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34033",
+   "line": 61119,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34032-NT",
+   "line": 61120,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34032",
+   "line": 61121,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34031-NT",
+   "line": 61122,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34031",
+   "line": 61123,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34030-NT",
+   "line": 61124,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34030",
+   "line": 61125,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34029-NT",
+   "line": 61126,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34029",
+   "line": 61127,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34028-NT",
+   "line": 61128,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34028",
+   "line": 61129,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34027-NT",
+   "line": 61130,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34027",
+   "line": 61131,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34026-NT",
+   "line": 61132,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34026",
+   "line": 61133,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34025-NT",
+   "line": 61134,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34025",
+   "line": 61135,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34024-NT",
+   "line": 61136,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34024",
+   "line": 61137,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34023-NT",
+   "line": 61138,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34023",
+   "line": 61139,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34022-NT",
+   "line": 61140,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34022",
+   "line": 61141,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34021-NT",
+   "line": 61142,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34021",
+   "line": 61143,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34020-NT",
+   "line": 61144,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34020",
+   "line": 61145,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34019-NT",
+   "line": 61146,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34019",
+   "line": 61147,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34018-NT",
+   "line": 61148,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34018",
+   "line": 61149,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34017-NT",
+   "line": 61150,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34017",
+   "line": 61151,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34016-NT",
+   "line": 61152,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34016",
+   "line": 61153,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34015-NT",
+   "line": 61154,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34015",
+   "line": 61155,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34014-NT",
+   "line": 61156,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34014",
+   "line": 61157,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34013-NT",
+   "line": 61158,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34013",
+   "line": 61159,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34012-NT",
+   "line": 61160,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34012",
+   "line": 61161,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34011-NT",
+   "line": 61162,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34011",
+   "line": 61163,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34010-NT",
+   "line": 61164,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34010",
+   "line": 61165,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34009-NT",
+   "line": 61166,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34009",
+   "line": 61167,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34008-NT",
+   "line": 61168,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34008",
+   "line": 61169,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34007-NT",
+   "line": 61170,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34007",
+   "line": 61171,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34006-NT",
+   "line": 61172,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34006",
+   "line": 61173,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34005-NT",
+   "line": 61174,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34005",
+   "line": 61175,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34004-NT",
+   "line": 61176,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34004",
+   "line": 61177,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34003-NT",
+   "line": 61178,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34003",
+   "line": 61179,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34002-NT",
+   "line": 61180,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34002",
+   "line": 61181,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34001-NT",
+   "line": 61182,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34001",
+   "line": 61183,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34000-NT",
+   "line": 61184,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "R34000",
+   "line": 61185,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34060-NT",
+   "line": 65238,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34060",
+   "line": 65239,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34059-NT",
+   "line": 65240,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34059",
+   "line": 65241,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34058-NT",
+   "line": 65242,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34058",
+   "line": 65243,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34057-NT",
+   "line": 65244,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34057",
+   "line": 65245,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34056-NT",
+   "line": 65246,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34056",
+   "line": 65247,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34055-NT",
+   "line": 65248,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34055",
+   "line": 65249,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34054-NT",
+   "line": 65250,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34054",
+   "line": 65251,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34053-NT",
+   "line": 65252,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34053",
+   "line": 65253,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34052-NT",
+   "line": 65254,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34052",
+   "line": 65255,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34051-NT",
+   "line": 65256,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34051",
+   "line": 65257,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34050-NT",
+   "line": 65258,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34050",
+   "line": 65259,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34049-NT",
+   "line": 65260,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34049",
+   "line": 65261,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34048-NT",
+   "line": 65262,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34048",
+   "line": 65263,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34047-NT",
+   "line": 65264,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34047",
+   "line": 65265,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34046-NT",
+   "line": 65266,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34046",
+   "line": 65267,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34045-NT",
+   "line": 65268,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34045",
+   "line": 65269,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34044-NT",
+   "line": 65270,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34044",
+   "line": 65271,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34043-NT",
+   "line": 65272,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34043",
+   "line": 65273,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34042-NT",
+   "line": 65274,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34042",
+   "line": 65275,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34041-NT",
+   "line": 65276,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34041",
+   "line": 65277,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34040-NT",
+   "line": 65278,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34040",
+   "line": 65279,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34039-NT",
+   "line": 65280,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34039",
+   "line": 65281,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34038-NT",
+   "line": 65282,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34038",
+   "line": 65283,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34037-NT",
+   "line": 65284,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34037",
+   "line": 65285,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34036-NT",
+   "line": 65286,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34036",
+   "line": 65287,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34035-NT",
+   "line": 65288,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34035",
+   "line": 65289,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34034-NT",
+   "line": 65290,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34034",
+   "line": 65291,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34033-NT",
+   "line": 65292,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34033",
+   "line": 65293,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34032-NT",
+   "line": 65294,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34032",
+   "line": 65295,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34031-NT",
+   "line": 65296,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34031",
+   "line": 65297,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34030-NT",
+   "line": 65298,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34030",
+   "line": 65299,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34029-NT",
+   "line": 65300,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34029",
+   "line": 65301,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34028-NT",
+   "line": 65302,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34028",
+   "line": 65303,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34027-NT",
+   "line": 65304,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34027",
+   "line": 65305,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34026-NT",
+   "line": 65306,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34026",
+   "line": 65307,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34025-NT",
+   "line": 65308,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34025",
+   "line": 65309,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34024-NT",
+   "line": 65310,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34024",
+   "line": 65311,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34023-NT",
+   "line": 65312,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34023",
+   "line": 65313,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34022-NT",
+   "line": 65314,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34022",
+   "line": 65315,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34021-NT",
+   "line": 65316,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34021",
+   "line": 65317,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34020-NT",
+   "line": 65318,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34020",
+   "line": 65319,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34019-NT",
+   "line": 65320,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34019",
+   "line": 65321,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34018-NT",
+   "line": 65322,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34018",
+   "line": 65323,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34017-NT",
+   "line": 65324,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34017",
+   "line": 65325,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34016-NT",
+   "line": 65326,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34016",
+   "line": 65327,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34015-NT",
+   "line": 65328,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34015",
+   "line": 65329,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34014-NT",
+   "line": 65330,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34014",
+   "line": 65331,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34013-NT",
+   "line": 65332,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34013",
+   "line": 65333,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34012-NT",
+   "line": 65334,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34012",
+   "line": 65335,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34011-NT",
+   "line": 65336,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34011",
+   "line": 65337,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34010-NT",
+   "line": 65338,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34010",
+   "line": 65339,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34009-NT",
+   "line": 65340,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34009",
+   "line": 65341,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34008-NT",
+   "line": 65342,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34008",
+   "line": 65343,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34007-NT",
+   "line": 65344,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34007",
+   "line": 65345,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34006-NT",
+   "line": 65346,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34006",
+   "line": 65347,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34005-NT",
+   "line": 65348,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34005",
+   "line": 65349,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34004-NT",
+   "line": 65350,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34004",
+   "line": 65351,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34003-NT",
+   "line": 65352,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34003",
+   "line": 65353,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34002-NT",
+   "line": 65354,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34002",
+   "line": 65355,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34001-NT",
+   "line": 65356,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34001",
+   "line": 65357,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34000-NT",
+   "line": 65358,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "XT34000",
+   "line": 65359,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34060",
+   "line": 65360,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34059-NT",
+   "line": 65361,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34059",
+   "line": 65362,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34058-NT",
+   "line": 65363,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34058",
+   "line": 65364,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34057-NT",
+   "line": 65365,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34057",
+   "line": 65366,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34056-NT",
+   "line": 65367,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34056",
+   "line": 65368,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34055-NT",
+   "line": 65369,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34055",
+   "line": 65370,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34054-NT",
+   "line": 65371,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34054",
+   "line": 65372,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34053-NT",
+   "line": 65373,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34053",
+   "line": 65374,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34052-NT",
+   "line": 65375,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34052",
+   "line": 65376,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34051-NT",
+   "line": 65377,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34051",
+   "line": 65378,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34050-NT",
+   "line": 65379,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34050",
+   "line": 65380,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34049-NT",
+   "line": 65381,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34049",
+   "line": 65382,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34048-NT",
+   "line": 65383,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34048",
+   "line": 65384,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34047-NT",
+   "line": 65385,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34047",
+   "line": 65386,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34046-NT",
+   "line": 65387,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34046",
+   "line": 65388,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34045-NT",
+   "line": 65389,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34045",
+   "line": 65390,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34044-NT",
+   "line": 65391,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34044",
+   "line": 65392,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34043-NT",
+   "line": 65393,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34043",
+   "line": 65394,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34042-NT",
+   "line": 65395,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34042",
+   "line": 65396,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34041-NT",
+   "line": 65397,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34041",
+   "line": 65398,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34040-NT",
+   "line": 65399,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34040",
+   "line": 65400,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34039-NT",
+   "line": 65401,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34039",
+   "line": 65402,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34038-NT",
+   "line": 65403,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34038",
+   "line": 65404,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34037-NT",
+   "line": 65405,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34037",
+   "line": 65406,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34036-NT",
+   "line": 65407,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34036",
+   "line": 65408,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34035-NT",
+   "line": 65409,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34035",
+   "line": 65410,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34034-NT",
+   "line": 65411,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34034",
+   "line": 65412,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34033-NT",
+   "line": 65413,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34033",
+   "line": 65414,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34032-NT",
+   "line": 65415,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34032",
+   "line": 65416,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34031-NT",
+   "line": 65417,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34031",
+   "line": 65418,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34030-NT",
+   "line": 65419,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34030",
+   "line": 65420,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34029-NT",
+   "line": 65421,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34029",
+   "line": 65422,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34028-NT",
+   "line": 65423,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34028",
+   "line": 65424,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34027-NT",
+   "line": 65425,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34027",
+   "line": 65426,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34026-NT",
+   "line": 65427,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34026",
+   "line": 65428,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34025-NT",
+   "line": 65429,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34025",
+   "line": 65430,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34024-NT",
+   "line": 65431,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34024",
+   "line": 65432,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34023-NT",
+   "line": 65433,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34023",
+   "line": 65434,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34022-NT",
+   "line": 65435,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34022",
+   "line": 65436,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34021-NT",
+   "line": 65437,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34021",
+   "line": 65438,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34020-NT",
+   "line": 65439,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34020",
+   "line": 65440,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34019-NT",
+   "line": 65441,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34019",
+   "line": 65442,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34018-NT",
+   "line": 65443,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34018",
+   "line": 65444,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34017-NT",
+   "line": 65445,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34017",
+   "line": 65446,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34016-NT",
+   "line": 65447,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34016",
+   "line": 65448,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34015-NT",
+   "line": 65449,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34015",
+   "line": 65450,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34014-NT",
+   "line": 65451,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34014",
+   "line": 65452,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34013-NT",
+   "line": 65453,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34013",
+   "line": 65454,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34012-NT",
+   "line": 65455,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34012",
+   "line": 65456,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34011-NT",
+   "line": 65457,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34011",
+   "line": 65458,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34010-NT",
+   "line": 65459,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34010",
+   "line": 65460,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34009-NT",
+   "line": 65461,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34009",
+   "line": 65462,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34008-NT",
+   "line": 65463,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34008",
+   "line": 65464,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34007-NT",
+   "line": 65465,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34007",
+   "line": 65466,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34006-NT",
+   "line": 65467,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34006",
+   "line": 65468,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34005-NT",
+   "line": 65469,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34005",
+   "line": 65470,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34004-NT",
+   "line": 65471,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34004",
+   "line": 65472,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34003-NT",
+   "line": 65473,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34003",
+   "line": 65474,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34002-NT",
+   "line": 65475,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34002",
+   "line": 65476,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34001-NT",
+   "line": 65477,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34001",
+   "line": 65478,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34000-NT",
+   "line": 65479,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "S34000",
+   "line": 65480,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34060-NT",
+   "line": 65481,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34060",
+   "line": 65482,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34059-NT",
+   "line": 65483,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34059",
+   "line": 65484,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34058-NT",
+   "line": 65485,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34058",
+   "line": 65486,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34057-NT",
+   "line": 65487,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34057",
+   "line": 65488,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34056-NT",
+   "line": 65489,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34056",
+   "line": 65490,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34055-NT",
+   "line": 65491,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34055",
+   "line": 65492,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34054-NT",
+   "line": 65493,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34054",
+   "line": 65494,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34053-NT",
+   "line": 65495,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34053",
+   "line": 65496,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34052-NT",
+   "line": 65497,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34052",
+   "line": 65498,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34051-NT",
+   "line": 65499,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34051",
+   "line": 65500,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34050-NT",
+   "line": 65501,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34050",
+   "line": 65502,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34049-NT",
+   "line": 65503,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34049",
+   "line": 65504,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34048-NT",
+   "line": 65505,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34048",
+   "line": 65506,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34047-NT",
+   "line": 65507,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34047",
+   "line": 65508,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34046-NT",
+   "line": 65509,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34046",
+   "line": 65510,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34045-NT",
+   "line": 65511,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34045",
+   "line": 65512,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34044-NT",
+   "line": 65513,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34044",
+   "line": 65514,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34043-NT",
+   "line": 65515,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34043",
+   "line": 65516,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34042-NT",
+   "line": 65517,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34042",
+   "line": 65518,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34041-NT",
+   "line": 65519,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34041",
+   "line": 65520,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34040-NT",
+   "line": 65521,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34040",
+   "line": 65522,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34039-NT",
+   "line": 65523,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34039",
+   "line": 65524,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34038-NT",
+   "line": 65525,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34038",
+   "line": 65526,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34037-NT",
+   "line": 65527,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34037",
+   "line": 65528,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34036-NT",
+   "line": 65529,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34036",
+   "line": 65530,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34035-NT",
+   "line": 65531,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34035",
+   "line": 65532,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34034-NT",
+   "line": 65533,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34034",
+   "line": 65534,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34033-NT",
+   "line": 65535,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34033",
+   "line": 65536,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34032-NT",
+   "line": 65537,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34032",
+   "line": 65538,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34031-NT",
+   "line": 65539,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34031",
+   "line": 65540,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34030-NT",
+   "line": 65541,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34030",
+   "line": 65542,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34029-NT",
+   "line": 65543,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34029",
+   "line": 65544,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34028-NT",
+   "line": 65545,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34028",
+   "line": 65546,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34027-NT",
+   "line": 65547,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34027",
+   "line": 65548,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34026-NT",
+   "line": 65549,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34026",
+   "line": 65550,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34025-NT",
+   "line": 65551,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34025",
+   "line": 65552,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34024-NT",
+   "line": 65553,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34024",
+   "line": 65554,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34023-NT",
+   "line": 65555,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34023",
+   "line": 65556,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34022-NT",
+   "line": 65557,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34022",
+   "line": 65558,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34021-NT",
+   "line": 65559,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34021",
+   "line": 65560,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34020-NT",
+   "line": 65561,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34020",
+   "line": 65562,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34019-NT",
+   "line": 65563,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34019",
+   "line": 65564,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34018-NT",
+   "line": 65565,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34018",
+   "line": 65566,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34017-NT",
+   "line": 65567,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34017",
+   "line": 65568,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34016-NT",
+   "line": 65569,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34016",
+   "line": 65570,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34015-NT",
+   "line": 65571,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34015",
+   "line": 65572,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34014-NT",
+   "line": 65573,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34014",
+   "line": 65574,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34013-NT",
+   "line": 65575,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34013",
+   "line": 65576,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34012-NT",
+   "line": 65577,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34012",
+   "line": 65578,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34011-NT",
+   "line": 65579,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34011",
+   "line": 65580,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34010-NT",
+   "line": 65581,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34010",
+   "line": 65582,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34009-NT",
+   "line": 65583,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34009",
+   "line": 65584,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34008-NT",
+   "line": 65585,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34008",
+   "line": 65586,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34007-NT",
+   "line": 65587,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34007",
+   "line": 65588,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34006-NT",
+   "line": 65589,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34006",
+   "line": 65590,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34005-NT",
+   "line": 65591,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34005",
+   "line": 65592,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34004-NT",
+   "line": 65593,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34004",
+   "line": 65594,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34003-NT",
+   "line": 65595,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34003",
+   "line": 65596,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34002-NT",
+   "line": 65597,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34002",
+   "line": 65598,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34001-NT",
+   "line": 65599,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34001",
+   "line": 65600,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34000-NT",
+   "line": 65601,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "RXT34000",
+   "line": 65602,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34060-NT",
+   "line": 65603,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34060",
+   "line": 65604,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34059-NT",
+   "line": 65605,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34059",
+   "line": 65606,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34058-NT",
+   "line": 65607,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34058",
+   "line": 65608,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34057-NT",
+   "line": 65609,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34057",
+   "line": 65610,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34056-NT",
+   "line": 65611,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34056",
+   "line": 65612,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34055-NT",
+   "line": 65613,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34055",
+   "line": 65614,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34054-NT",
+   "line": 65615,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34054",
+   "line": 65616,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34053-NT",
+   "line": 65617,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34053",
+   "line": 65618,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34052-NT",
+   "line": 65619,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34052",
+   "line": 65620,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34051-NT",
+   "line": 65621,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34051",
+   "line": 65622,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34050-NT",
+   "line": 65623,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34050",
+   "line": 65624,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34049-NT",
+   "line": 65625,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34049",
+   "line": 65626,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34048-NT",
+   "line": 65627,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34048",
+   "line": 65628,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34047-NT",
+   "line": 65629,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34047",
+   "line": 65630,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34046-NT",
+   "line": 65631,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34046",
+   "line": 65632,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34045-NT",
+   "line": 65633,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34045",
+   "line": 65634,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34044-NT",
+   "line": 65635,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34044",
+   "line": 65636,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34043-NT",
+   "line": 65637,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34043",
+   "line": 65638,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34042-NT",
+   "line": 65639,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34042",
+   "line": 65640,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34041-NT",
+   "line": 65641,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34041",
+   "line": 65642,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34040-NT",
+   "line": 65643,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34040",
+   "line": 65644,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34039-NT",
+   "line": 65645,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34039",
+   "line": 65646,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34038-NT",
+   "line": 65647,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34038",
+   "line": 65648,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34037-NT",
+   "line": 65649,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34037",
+   "line": 65650,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34036-NT",
+   "line": 65651,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34036",
+   "line": 65652,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34035-NT",
+   "line": 65653,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34035",
+   "line": 65654,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34034-NT",
+   "line": 65655,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34034",
+   "line": 65656,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34033-NT",
+   "line": 65657,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34033",
+   "line": 65658,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34032-NT",
+   "line": 65659,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34032",
+   "line": 65660,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34031-NT",
+   "line": 65661,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34031",
+   "line": 65662,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34030-NT",
+   "line": 65663,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34030",
+   "line": 65664,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34029-NT",
+   "line": 65665,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34029",
+   "line": 65666,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34028-NT",
+   "line": 65667,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34028",
+   "line": 65668,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34027-NT",
+   "line": 65669,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34027",
+   "line": 65670,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34026-NT",
+   "line": 65671,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34026",
+   "line": 65672,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34025-NT",
+   "line": 65673,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34025",
+   "line": 65674,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34024-NT",
+   "line": 65675,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34024",
+   "line": 65676,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34023-NT",
+   "line": 65677,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34023",
+   "line": 65678,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34022-NT",
+   "line": 65679,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34022",
+   "line": 65680,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34021-NT",
+   "line": 65681,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34021",
+   "line": 65682,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34020-NT",
+   "line": 65683,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34020",
+   "line": 65684,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34019-NT",
+   "line": 65685,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34019",
+   "line": 65686,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34018-NT",
+   "line": 65687,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34018",
+   "line": 65688,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34017-NT",
+   "line": 65689,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34017",
+   "line": 65690,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34016-NT",
+   "line": 65691,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34016",
+   "line": 65692,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34015-NT",
+   "line": 65693,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34015",
+   "line": 65694,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34014-NT",
+   "line": 65695,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34014",
+   "line": 65696,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34013-NT",
+   "line": 65697,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34013",
+   "line": 65698,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34012-NT",
+   "line": 65699,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34012",
+   "line": 65700,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34011-NT",
+   "line": 65701,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34011",
+   "line": 65702,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34010-NT",
+   "line": 65703,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34010",
+   "line": 65704,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34009-NT",
+   "line": 65705,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34009",
+   "line": 65706,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34008-NT",
+   "line": 65707,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34008",
+   "line": 65708,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34007-NT",
+   "line": 65709,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34007",
+   "line": 65710,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34006-NT",
+   "line": 65711,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34006",
+   "line": 65712,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34005-NT",
+   "line": 65713,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34005",
+   "line": 65714,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34004-NT",
+   "line": 65715,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34004",
+   "line": 65716,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34003-NT",
+   "line": 65717,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34003",
+   "line": 65718,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34002-NT",
+   "line": 65719,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34002",
+   "line": 65720,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34001-NT",
+   "line": 65721,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34001",
+   "line": 65722,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34000-NT",
+   "line": 65723,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "C34000",
+   "line": 65724,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-122",
+   "line": 65725,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-121",
+   "line": 65726,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-120",
+   "line": 65727,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-119",
+   "line": 65728,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-118",
+   "line": 65729,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-117",
+   "line": 65730,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-116",
+   "line": 65731,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-115",
+   "line": 65732,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-114",
+   "line": 65733,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-113",
+   "line": 65734,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-112",
+   "line": 65735,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-111",
+   "line": 65736,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-110",
+   "line": 65737,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-109",
+   "line": 65738,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-108",
+   "line": 65739,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-107",
+   "line": 65740,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-106",
+   "line": 65741,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-105",
+   "line": 65742,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-104",
+   "line": 65743,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-103",
+   "line": 65744,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-102",
+   "line": 65745,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-101",
+   "line": 65746,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-100",
+   "line": 65747,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-99",
+   "line": 65748,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-98",
+   "line": 65749,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-97",
+   "line": 65750,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-96",
+   "line": 65751,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-95",
+   "line": 65752,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-94",
+   "line": 65753,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-93",
+   "line": 65754,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-92",
+   "line": 65755,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-91",
+   "line": 65756,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-90",
+   "line": 65757,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-89",
+   "line": 65758,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-88",
+   "line": 65759,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-87",
+   "line": 65760,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-86",
+   "line": 65761,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-85",
+   "line": 65762,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-84",
+   "line": 65763,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-83",
+   "line": 65764,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-82",
+   "line": 65765,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-81",
+   "line": 65766,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-80",
+   "line": 65767,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-79",
+   "line": 65768,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-78",
+   "line": 65769,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-77",
+   "line": 65770,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-76",
+   "line": 65771,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-75",
+   "line": 65772,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-74",
+   "line": 65773,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-73",
+   "line": 65774,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-72",
+   "line": 65775,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-71",
+   "line": 65776,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-70",
+   "line": 65777,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-69",
+   "line": 65778,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-68",
+   "line": 65779,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-67",
+   "line": 65780,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-66",
+   "line": 65781,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-65",
+   "line": 65782,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-64",
+   "line": 65783,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-63",
+   "line": 65784,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-62",
+   "line": 65785,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-61",
+   "line": 65786,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-60",
+   "line": 65787,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-59",
+   "line": 65788,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-58",
+   "line": 65789,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-57",
+   "line": 65790,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-56",
+   "line": 65791,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-55",
+   "line": 65792,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-54",
+   "line": 65793,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-53",
+   "line": 65794,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-52",
+   "line": 65795,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-51",
+   "line": 65796,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-50",
+   "line": 65797,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-49",
+   "line": 65798,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-48",
+   "line": 65799,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-47",
+   "line": 65800,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-46",
+   "line": 65801,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-45",
+   "line": 65802,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-44",
+   "line": 65803,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-43",
+   "line": 65804,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-42",
+   "line": 65805,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-41",
+   "line": 65806,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-40",
+   "line": 65807,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-39",
+   "line": 65808,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-38",
+   "line": 65809,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-37",
+   "line": 65810,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-36",
+   "line": 65811,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-35",
+   "line": 65812,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-34",
+   "line": 65813,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-33",
+   "line": 65814,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-32",
+   "line": 65815,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-31",
+   "line": 65816,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-30",
+   "line": 65817,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-29",
+   "line": 65818,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-28",
+   "line": 65819,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-27",
+   "line": 65820,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-26",
+   "line": 65821,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-25",
+   "line": 65822,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-24",
+   "line": 65823,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-23",
+   "line": 65824,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-22",
+   "line": 65825,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-21",
+   "line": 65826,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-20",
+   "line": 65827,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-19",
+   "line": 65828,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-18",
+   "line": 65829,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-17",
+   "line": 65830,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-16",
+   "line": 65831,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-15",
+   "line": 65832,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-14",
+   "line": 65833,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-13",
+   "line": 65834,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-12",
+   "line": 65835,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-11",
+   "line": 65836,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-10",
+   "line": 65837,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-09",
+   "line": 65838,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-08",
+   "line": 65839,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-07",
+   "line": 65840,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-06",
+   "line": 65841,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-05",
+   "line": 65842,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-04",
+   "line": 65843,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-03",
+   "line": 65844,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-02",
+   "line": 65845,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  },
+  {
+   "reference": "M83446/11-01",
+   "line": 65846,
+   "before": {
+    "mechanical.assemblyType": "Shielded",
+    "part.shielded": null
+   },
+   "after": {
+    "mechanical.assemblyType": null,
+    "part.shielded": true
+   }
+  }
+ ],
+ "otherVanguardAssemblyTypes": {
+  "SMT": 11837,
+  "THT": 604
+ },
+ "unhandledAssemblyTypes": {}
+}
