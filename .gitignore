@@ -14,6 +14,8 @@
 !/data/connectors.ndjson
 !/data/controllers.ndjson
 !/data/converters.ndjson
+# Manufacturer reference designs as whole COAS documents (embedded TAS), ABT #2703, Alf 2026-12-01/03.
+!/data/reference_designs.ndjson
 !/data/diodes.ndjson
 !/data/igbts.ndjson
 !/data/magnetics.ndjson

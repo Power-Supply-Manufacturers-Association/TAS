@@ -1,7 +1,8 @@
 """Validate every record in TAS/data/*.ndjson and every example doc.
 
 Each part library file is wrapped per-discriminator and validated against the
-matching per-type schema. Converter docs validate against TAS.json.
+matching per-type schema. Converter docs validate against TAS.json; reference
+designs (whole COAS documents) against COAS.json, their embedded TAS against TAS.json.
 
 Failures are aggregated into a single readable report; the test fails if any
 record in a covered file does not validate.
@@ -162,6 +163,13 @@ def part_library_validators():
 def tas_validator():
     reg = _build_tas_registry()
     schema = json.loads((SCHEMA_DIR / "TAS.json").read_text())
+    return Draft202012Validator(schema, registry=reg)
+
+
+@pytest.fixture(scope="session")
+def coas_validator():
+    reg = _build_tas_registry()
+    schema = json.loads((REPO.parent / "COAS" / "schemas" / "COAS.json").read_text())
     return Draft202012Validator(schema, registry=reg)
 
 
@@ -368,6 +376,70 @@ def test_converters_records_validate(tas_validator):
     assert not fails, (
         f"{n} converter docs, {len(fails)} failed:\n"
         + _summarise_failures(fails)
+    )
+
+
+# ---------------------------------------------------------------------------
+# Reference designs (COAS docs: manufacturer reference designs, embedded TAS)
+# ---------------------------------------------------------------------------
+
+
+def test_reference_designs_records_validate(coas_validator, tas_validator):
+    """Every reference_designs.ndjson line is a whole COAS document whose
+    converter.manufacturerInfo.offeringType is referenceDesign, whose embedded
+    converter.tas validates against TAS.json, and whose TAS passes the
+    referential-integrity pass. BOM component URIs need not resolve yet."""
+    path = DATA / "reference_designs.ndjson"
+    if not path.exists():
+        pytest.skip("reference_designs.ndjson not present")
+    fails: list[tuple[int, str]] = []
+    n = 0
+    for ln, rec in _iter_ndjson(path):
+        n += 1
+        errs = list(coas_validator.iter_errors(rec))
+        if errs:
+            fails.append((ln, f"COAS: {errs[0].message} @ {list(errs[0].absolute_path)}"))
+            continue
+        conv = rec["converter"]
+        if conv["manufacturerInfo"].get("offeringType") != "referenceDesign":
+            fails.append((ln, f"offeringType {conv['manufacturerInfo'].get('offeringType')!r} != 'referenceDesign'"))
+            continue
+        if "tas" not in conv:
+            fails.append((ln, "no embedded converter.tas"))
+            continue
+        errs = list(tas_validator.iter_errors(conv["tas"]))
+        if errs:
+            fails.append((ln, f"TAS: {errs[0].message} @ {list(errs[0].absolute_path)}"))
+            continue
+        integrity, _notes = validate_tas(conv["tas"])
+        if integrity:
+            fails.append((ln, f"TAS integrity: {integrity[0]}"))
+    assert n, "reference_designs.ndjson holds no records"
+    assert not fails, (
+        f"{n} reference designs, {len(fails)} failed:\n"
+        + _summarise_failures(fails)
+    )
+
+
+def test_reference_designs_identity_unique():
+    """One record per (manufacturer, design id): converter.manufacturerInfo
+    name + reference, both required."""
+    path = DATA / "reference_designs.ndjson"
+    if not path.exists():
+        pytest.skip("reference_designs.ndjson not present")
+    first: dict[tuple, int] = {}
+    fails: list[tuple[int, str]] = []
+    for ln, rec in _iter_ndjson(path):
+        mi = rec.get("converter", {}).get("manufacturerInfo", {})
+        key = (mi.get("name"), mi.get("reference"))
+        if not all(key):
+            fails.append((ln, f"missing manufacturer name or reference: {key}"))
+        elif key in first:
+            fails.append((ln, f"{key[0]} {key[1]!r} also at line {first[key]}"))
+        else:
+            first[key] = ln
+    assert not fails, (
+        "reference_designs.ndjson identity errors:\n" + _summarise_failures(fails)
     )
 
 
