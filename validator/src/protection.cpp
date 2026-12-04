@@ -29,6 +29,25 @@ namespace tas {
 
 namespace {
 
+// One end of a dimensionWithTolerance (or a bare number, which is its own both
+// ends). `lower` picks the guaranteed floor: minimum, else nominal; the upper end
+// picks maximum, else nominal. A one-sided bound on the other side gives no such
+// end (nullopt): a max-only value has no floor to compare. Never resolves a
+// maximum into a floor or a minimum into a ceiling.
+std::optional<double> bound_end(const json& node, const char* key, bool lower) {
+    if (!node.is_object() || !node.contains(key)) return std::nullopt;
+    const json& f = node.at(key);
+    if (f.is_number()) return scalar(&f, key);
+    if (!f.is_object())
+        throw MalformedField(std::string(key) + ": expected number or {nominal,minimum,maximum}, got " +
+                             std::string(f.type_name()));
+    for (const char* k : {lower ? "minimum" : "maximum", "nominal"})
+        if (f.contains(k)) return scalar(&f.at(k), std::string(key) + "." + k);
+    if (!f.contains(lower ? "maximum" : "minimum"))
+        throw MalformedField(std::string(key) + ": object has no numeric nominal/minimum/maximum");
+    return std::nullopt;
+}
+
 // ---------------------------------------------------------------- fuse
 void check_fuse(const json& e, const Ctx& ctx, std::vector<Finding>& out,
                 std::vector<std::string>& skipped) {
@@ -139,8 +158,12 @@ void check_fuse(const json& e, const Ctx& ctx, std::vector<Finding>& out,
     // thr::PRT_I2T_ADIABATIC_TIME_S. So the order is asserted only when the
     // melting I2t time is absent (datasheets that omit it print the nominal,
     // short-time value) or within that adiabatic limit.
-    const auto melt = scalar_at(e, {"meltingI2t"});
-    const auto clear = scalar_at(e, {"clearingI2t"});
+    // meltingI2t is a dimensionWithTolerance (EMAS 2026-12-05) holding what the
+    // sheet prints, often a single bound: the order is impossible only when the
+    // clearing I2t's ceiling lies below the melting I2t's floor. A max-only
+    // melting I2t (Littelfuse 392) has no floor, so it is not compared.
+    const auto melt = bound_end(e, "meltingI2t", /*lower=*/true);
+    const auto clear = bound_end(e, "clearingI2t", /*lower=*/false);
     const auto melt_t = scalar_at(e, {"meltingI2tTime"});
     if (!melt || !clear) {
         skipped.push_back("PRT_FUSE_I2T_ORDER");

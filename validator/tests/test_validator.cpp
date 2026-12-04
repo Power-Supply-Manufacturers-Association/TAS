@@ -4348,7 +4348,7 @@ TEST_CASE("SWT_TRIP_CURVE: index-aligned arrays of different lengths fire", "[sw
 // MF-MSMF050-2 PPTC, Bourns 2038-15-SM GDT, Schurter 0031.8201 fuse holder,
 // Multicomp MP001618 thermal cut-off.
 json good_prot_fuse() {
-    return json::parse(R"json({"protection":{"manufacturerInfo":{"name":"Littelfuse","reference":"0451001.MRL","status":"production","family":"451","description":"NANO2 very fast-acting surface-mount fuse, 1 A, 125 V","datasheetUrl":"https://www.littelfuse.com/assetdocs/fuse-451-and-453-datasheet?assetguid=533cd5cc-956c-4243-867f-6ab5a62f6ba1","datasheetInfo":{"part":{"partNumber":"0451001.MRL","series":"451","family":"fuse","formFactor":"surfaceMount","application":"generalPurpose","description":"451/453 Series Very Fast-Acting Fuse (Nano2 SMF), 1.00 A, amp code 001., gold-plated caps, 1000 pcs tape and reel"},"electrical":{"ratedCurrent":1.0,"ratedVoltageAc":125,"ratedVoltageDc":125,"breakingCapacities":[{"current":50,"voltage":125,"voltageType":"acDc"},{"current":300,"voltage":32,"voltageType":"dc"},{"current":100,"voltage":100,"voltageType":"ac","standard":"PSE"}],"speed":"veryFastActing","meltingI2t":0.6029,"meltingI2tTime":0.008,"coldResistance":0.078,"coldResistanceTestCurrent":0.1,"openingTimes":[{"currentMultiple":1.0,"minimumTime":14400},{"currentMultiple":2.0,"maximumTime":5}]},"thermal":{"operatingTemperature":{"minimum":-55,"maximum":125}},"mechanical":{"length":{"nominal":0.0061,"minimum":0.0059,"maximum":0.0063},"width":{"nominal":0.00269,"minimum":0.00244,"maximum":0.00294},"height":{"nominal":0.00269,"minimum":0.00244,"maximum":0.00294}},"provenance":[{"source":"manufacturerDatasheet","verification":"valuesReadFromSource","verificationDate":"2026-10-18","sourceName":"Littelfuse 451/453 Series datasheet, revised GD. 12/01/25","sourceUrl":"https://www.littelfuse.com/assetdocs/fuse-451-and-453-datasheet?assetguid=533cd5cc-956c-4243-867f-6ab5a62f6ba1","retrievedDate":"2026-10-18"}]}}}})json");
+    return json::parse(R"json({"protection":{"manufacturerInfo":{"name":"Littelfuse","reference":"0451001.MRL","status":"production","family":"451","description":"NANO2 very fast-acting surface-mount fuse, 1 A, 125 V","datasheetUrl":"https://www.littelfuse.com/assetdocs/fuse-451-and-453-datasheet?assetguid=533cd5cc-956c-4243-867f-6ab5a62f6ba1","datasheetInfo":{"part":{"partNumber":"0451001.MRL","series":"451","family":"fuse","formFactor":"surfaceMount","application":"generalPurpose","description":"451/453 Series Very Fast-Acting Fuse (Nano2 SMF), 1.00 A, amp code 001., gold-plated caps, 1000 pcs tape and reel"},"electrical":{"ratedCurrent":1.0,"ratedVoltageAc":125,"ratedVoltageDc":125,"breakingCapacities":[{"current":50,"voltage":125,"voltageType":"acDc"},{"current":300,"voltage":32,"voltageType":"dc"},{"current":100,"voltage":100,"voltageType":"ac","standard":"PSE"}],"speed":"veryFastActing","meltingI2t":{"nominal":0.6029},"meltingI2tTime":0.008,"coldResistance":0.078,"coldResistanceTestCurrent":0.1,"openingTimes":[{"currentMultiple":1.0,"minimumTime":14400},{"currentMultiple":2.0,"maximumTime":5}]},"thermal":{"operatingTemperature":{"minimum":-55,"maximum":125}},"mechanical":{"length":{"nominal":0.0061,"minimum":0.0059,"maximum":0.0063},"width":{"nominal":0.00269,"minimum":0.00244,"maximum":0.00294},"height":{"nominal":0.00269,"minimum":0.00244,"maximum":0.00294}},"provenance":[{"source":"manufacturerDatasheet","verification":"valuesReadFromSource","verificationDate":"2026-10-18","sourceName":"Littelfuse 451/453 Series datasheet, revised GD. 12/01/25","sourceUrl":"https://www.littelfuse.com/assetdocs/fuse-451-and-453-datasheet?assetguid=533cd5cc-956c-4243-867f-6ab5a62f6ba1","retrievedDate":"2026-10-18"}]}}}})json");
 }
 json good_prot_pptc() {
     return json::parse(R"json({"protection":{"manufacturerInfo":{"name":"Bourns","reference":"MF-MSMF050-2","status":"production","family":"MF-MSMF","description":"PTC resettable fuse, 1812, I_hold 0.50 A, V_max 15 V","datasheetUrl":"https://www.bourns.com/docs/Product-Datasheets/mf-msmf.pdf","datasheetInfo":{"part":{"partNumber":"MF-MSMF050-2","series":"MF-MSMF","case":"1812","family":"resettableFuse","formFactor":"surfaceMount","description":"MF-MSMF Series PTC Resettable Fuse, model MF-MSMF050, tape and reel (-2)"},"electrical":{"holdCurrent":0.5,"tripCurrent":1.0,"maximumVoltage":15,"maximumFaultCurrent":100,"timeToTrip":{"current":8.0,"time":0.15},"trippedPowerDissipation":0.8,"minimumResistance":0.15,"maximumResistanceAfterTrip":1.0,"ratingTemperature":23},"thermal":{"operatingTemperature":{"minimum":-40,"maximum":85}},"mechanical":{"length":{"minimum":0.00437,"maximum":0.00473},"width":{"minimum":0.00307,"maximum":0.00341},"height":{"minimum":0.00055,"maximum":0.00085}},"provenance":[{"source":"manufacturerDatasheet","verification":"valuesReadFromSource","verificationDate":"2026-10-18","sourceName":"Bourns MF-MSMF Series datasheet, REV. BE, 09/26","sourceUrl":"https://www.bourns.com/docs/Product-Datasheets/mf-msmf.pdf","retrievedDate":"2026-10-18"}]}}}})json");
@@ -4469,6 +4469,32 @@ TEST_CASE("PRT_FUSE_I2T_ORDER: a melting I2t stated at 100 ms is not compared", 
     prt_el(p)["meltingI2tTime"] = 0.1;
     prt_el(p)["clearingI2t"] = 0.3;
     CHECK_FALSE(has_code(V.validate(p), "PRT_FUSE_I2T_ORDER"));
+}
+
+TEST_CASE("PRT_FUSE_I2T_ORDER: a max-only melting I2t has no floor and is not compared", "[protection]") {
+    // EMAS 2026-12-05: meltingI2t holds what the sheet prints. Littelfuse 392
+    // prints "Melting Integral 10xIN max."; a ceiling above the clearing I2t
+    // proves nothing, so it must not raise the ordering finding.
+    json p = good_prot_fuse();
+    prt_el(p)["meltingI2t"] = json{{"maximum", 0.6029}};
+    prt_el(p)["clearingI2t"] = 0.3;
+    CHECK_FALSE(has_code(V.validate(p), "PRT_FUSE_I2T_ORDER"));
+}
+TEST_CASE("PRT_FUSE_I2T_ORDER: a min-only melting I2t above the clearing I2t fires", "[protection]") {
+    // Littelfuse 372 prints "Melting Integral 10xIN min.": that floor is a
+    // guaranteed melting I2t, so a clearing I2t below it is impossible.
+    json p = good_prot_fuse();
+    prt_el(p)["meltingI2t"] = json{{"minimum", 0.6029}};
+    prt_el(p)["clearingI2t"] = 0.3;
+    CHECK(has(V.validate(p), "PRT_FUSE_I2T_ORDER", Severity::Impossible));
+}
+TEST_CASE("PRT_FUSE_I2T_ORDER: a melting band compares its floor, not its ceiling", "[protection]") {
+    json p = good_prot_fuse();
+    prt_el(p)["meltingI2t"] = json{{"minimum", 0.25}, {"maximum", 0.9}};
+    prt_el(p)["clearingI2t"] = 0.3;                         // above the 0.25 floor
+    CHECK_FALSE(has_code(V.validate(p), "PRT_FUSE_I2T_ORDER"));
+    prt_el(p)["clearingI2t"] = 0.2;                         // below the floor
+    CHECK(has(V.validate(p), "PRT_FUSE_I2T_ORDER", Severity::Impossible));
 }
 
 // PPTC
