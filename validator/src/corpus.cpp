@@ -227,7 +227,7 @@ const json* find_component(const json& part, std::string& comp) {
                                 "differenceAmplifier", "programmableGainAmplifier", "buffer",
                                 "sampleHold", "analogSwitch", "multiplexer", "adc", "dac",
                                 "multiplier", "integrator", "summer", "digitalIsolator",
-                                "digitalPotentiometer", "currentSensor"};
+                                "digitalPotentiometer", "currentSensor", "logicGate"};
     const json& aas =
         part.contains("analog") && part["analog"].is_object() ? part["analog"] : part;
     for (const char* k : AAS)

@@ -2888,6 +2888,21 @@ json good_current_sensor() {
         "provenance": [{"source": "manufacturerDatasheet"}]}}}}})json");
 }
 
+// TI SN74LVC1G17DCKR (SCES351Y, https://www.ti.com/lit/ds/symlink/sn74lvc1g17.pdf): single
+// Schmitt-trigger buffer, V_CC 1.65..5.5 V, -40..125 C free air. Schema-valid against
+// AAS/logicGate.json (the family landed 2026-12-05).
+json good_logic_gate() {
+    return json::parse(R"json({"analog": {"logicGate": {"manufacturerInfo": {
+      "name": "Texas Instruments", "reference": "SN74LVC1G17",
+      "datasheetInfo": {
+        "part": {"partNumber": "SN74LVC1G17DCKR"},
+        "electrical": {"function": "buffer", "inputStage": "schmittTrigger",
+                       "outputStage": "pushPull",
+                       "supplyVoltage": {"minimum": 1.65, "maximum": 5.5}},
+        "thermal": {"operatingTemperature": {"minimum": -40.0, "maximum": 125.0}},
+        "provenance": [{"source": "manufacturerDatasheet"}]}}}}})json");
+}
+
 namespace {
 struct NewAasKind {
     const char* disc;
@@ -2898,12 +2913,13 @@ const NewAasKind NEW_AAS_KINDS[] = {
     {"digitalPotentiometer", "ANA_DIGITAL_POTENTIOMETER_NO_PHYSICS_RULES",
      good_digital_potentiometer},
     {"currentSensor", "ANA_CURRENT_SENSOR_NO_PHYSICS_RULES", good_current_sensor},
+    {"logicGate", "ANA_LOGIC_GATE_NO_PHYSICS_RULES", good_logic_gate},
 };
 }  // namespace
 
-TEST_CASE("AAS: digitalPotentiometer and currentSensor are known discriminators and get the "
-          "generic checks",
-          "[analog][digitalPotentiometer][currentSensor]") {
+TEST_CASE("AAS: digitalPotentiometer, currentSensor and logicGate are known discriminators and "
+          "get the generic checks",
+          "[analog][digitalPotentiometer][currentSensor][logicGate]") {
     for (const auto& k : NEW_AAS_KINDS) {
         INFO(k.disc);
         json p = k.make();
@@ -2921,9 +2937,9 @@ TEST_CASE("AAS: digitalPotentiometer and currentSensor are known discriminators 
     }
 }
 
-TEST_CASE("AAS: digitalPotentiometer and currentSensor generic rules fire (temperature order, "
-          "provenance)",
-          "[analog][digitalPotentiometer][currentSensor]") {
+TEST_CASE("AAS: digitalPotentiometer, currentSensor and logicGate generic rules fire "
+          "(temperature order, provenance)",
+          "[analog][digitalPotentiometer][currentSensor][logicGate]") {
     for (const auto& k : NEW_AAS_KINDS) {
         INFO(k.disc);
         json p = k.make();
@@ -2941,8 +2957,9 @@ TEST_CASE("AAS: digitalPotentiometer and currentSensor generic rules fire (tempe
     }
 }
 
-TEST_CASE("AAS: digitalPotentiometer and currentSensor count toward GEN_MULTI_DISCRIMINATOR",
-          "[analog][digitalPotentiometer][currentSensor]") {
+TEST_CASE("AAS: digitalPotentiometer, currentSensor and logicGate count toward "
+          "GEN_MULTI_DISCRIMINATOR",
+          "[analog][digitalPotentiometer][currentSensor][logicGate]") {
     for (const auto& k : NEW_AAS_KINDS) {
         INFO(k.disc);
         // Bare AAS shape: the discriminator count looks at top-level keys.
