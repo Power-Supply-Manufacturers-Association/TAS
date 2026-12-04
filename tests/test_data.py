@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -384,6 +385,59 @@ def test_converters_records_validate(tas_validator):
 # ---------------------------------------------------------------------------
 
 
+def _bom_substitution_errors(conv: dict) -> list[str]:
+    """Referential integrity of converter.bomSubstitutions (COAS), which JSON
+    Schema cannot express: the stage exists in tas.topology.stages, the
+    component exists in that stage's (inline) circuit, and printedCode differs
+    from the partNumber in that component's data URI."""
+    errs: list[str] = []
+    stages = {s["name"]: s for s in conv.get("tas", {}).get("topology", {}).get("stages", [])}
+    for i, sub in enumerate(conv.get("bomSubstitutions", [])):
+        where = f"[{i}] {sub['stage']}/{sub['component']}"
+        stage = stages.get(sub["stage"])
+        if stage is None:
+            errs.append(f"{where}: stage not in tas.topology.stages")
+            continue
+        circuit = stage.get("circuit")
+        if not isinstance(circuit, dict):
+            errs.append(f"{where}: stage circuit is not inline, component cannot be checked")
+            continue
+        comps = [c for c in circuit.get("components", []) if c.get("name") == sub["component"]]
+        if len(comps) != 1:
+            errs.append(f"{where}: {len(comps)} components of that name in the stage circuit")
+            continue
+        data = comps[0].get("data")
+        if not isinstance(data, str):
+            errs.append(f"{where}: component data is not a catalogue URI")
+            continue
+        part_numbers = parse_qs(urlsplit(data).query).get("partNumber", [])
+        if len(part_numbers) != 1:
+            errs.append(f"{where}: data URI {data!r} carries no single partNumber")
+            continue
+        if part_numbers[0] == sub["printedCode"]:
+            errs.append(f"{where}: printedCode equals the URI partNumber {part_numbers[0]!r}")
+    return errs
+
+
+def test_bom_substitution_integrity_catches_errors():
+    # sanity: the check must FAIL on broken entries, not just pass clean ones
+    conv = {
+        "tas": {"topology": {"stages": [{"name": "power", "circuit": {"components": [
+            {"name": "L1", "data": "TAS/data/magnetics.ndjson?partNumber=XAL4040-103MEC"}]}}]}},
+        "bomSubstitutions": [
+            {"stage": "power", "component": "L1", "printedCode": "XAL4040-103MEB"},
+        ],
+    }
+    assert _bom_substitution_errors(conv) == []
+    for broken in (
+        {"stage": "nope", "component": "L1", "printedCode": "XAL4040-103MEB"},
+        {"stage": "power", "component": "L9", "printedCode": "XAL4040-103MEB"},
+        {"stage": "power", "component": "L1", "printedCode": "XAL4040-103MEC"},
+    ):
+        conv["bomSubstitutions"] = [broken]
+        assert _bom_substitution_errors(conv), broken
+
+
 def test_reference_designs_records_validate(coas_validator, tas_validator):
     """Every reference_designs.ndjson line is a whole COAS document whose
     converter.manufacturerInfo.offeringType is referenceDesign, whose embedded
@@ -414,6 +468,10 @@ def test_reference_designs_records_validate(coas_validator, tas_validator):
         integrity, _notes = validate_tas(conv["tas"])
         if integrity:
             fails.append((ln, f"TAS integrity: {integrity[0]}"))
+            continue
+        subs = _bom_substitution_errors(conv)
+        if subs:
+            fails.append((ln, f"bomSubstitutions: {subs[0]}"))
     assert n, "reference_designs.ndjson holds no records"
     assert not fails, (
         f"{n} reference designs, {len(fails)} failed:\n"
