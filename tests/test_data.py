@@ -10,6 +10,7 @@ record in a covered file does not validate.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -389,7 +390,9 @@ def _bom_substitution_errors(conv: dict) -> list[str]:
     """Referential integrity of converter.bomSubstitutions (COAS), which JSON
     Schema cannot express: the stage exists in tas.topology.stages, the
     component exists in that stage's (inline) circuit, and printedCode differs
-    from the partNumber in that component's data URI."""
+    from the partNumber in that component's data URI. Per reason:
+    revisionSuffix requires printedCode to be that partNumber followed by
+    whitespace, '-' or '_' and a non-empty suffix ("750316002 Rev01")."""
     errs: list[str] = []
     stages = {s["name"]: s for s in conv.get("tas", {}).get("topology", {}).get("stages", [])}
     for i, sub in enumerate(conv.get("bomSubstitutions", [])):
@@ -416,6 +419,11 @@ def _bom_substitution_errors(conv: dict) -> list[str]:
             continue
         if part_numbers[0] == sub["printedCode"]:
             errs.append(f"{where}: printedCode equals the URI partNumber {part_numbers[0]!r}")
+            continue
+        if sub.get("reason") == "revisionSuffix" and not re.fullmatch(
+                re.escape(part_numbers[0]) + r"[\s_-]+\S.*", sub["printedCode"]):
+            errs.append(f"{where}: revisionSuffix printedCode {sub['printedCode']!r} is not the URI "
+                        f"partNumber {part_numbers[0]!r} plus a whitespace/'-'/'_'-separated suffix")
     return errs
 
 
@@ -436,6 +444,23 @@ def test_bom_substitution_integrity_catches_errors():
     ):
         conv["bomSubstitutions"] = [broken]
         assert _bom_substitution_errors(conv), broken
+
+
+def test_bom_substitution_revision_suffix_rule():
+    # revisionSuffix: printedCode = the URI partNumber + separator + suffix, nothing else
+    conv = {
+        "tas": {"topology": {"stages": [{"name": "power", "circuit": {"components": [
+            {"name": "T1", "data": "TAS/data/magnetics.ndjson?partNumber=750316002"}]}}]}},
+    }
+    for printed in ("750316002 Rev01", "750316002-Rev01", "750316002_R1", "750316002  Rev 01"):
+        conv["bomSubstitutions"] = [{"stage": "power", "component": "T1",
+                                     "printedCode": printed, "reason": "revisionSuffix"}]
+        assert _bom_substitution_errors(conv) == [], printed
+    for printed in ("750316003 Rev01", "750316002Rev01", "750316002 ", "750316002-",
+                    "X750316002 Rev01", "Rev01 750316002"):
+        conv["bomSubstitutions"] = [{"stage": "power", "component": "T1",
+                                     "printedCode": printed, "reason": "revisionSuffix"}]
+        assert _bom_substitution_errors(conv), printed
 
 
 def test_reference_designs_records_validate(coas_validator, tas_validator):
