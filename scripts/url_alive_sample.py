@@ -67,6 +67,14 @@ def is_api_url(url):
     return any(re.fullmatch(r'(?:[a-z]*_)?[a-z]*api', x) for x in segs[:-1])
 
 
+def is_search_form_url(url):
+    """True for server-side search forms, which are not documents either: an ASP.NET page whose name is a search
+    (koaglobal.com/Parametric/public/ParametricSearch.aspx answers a postback, never a GET that names the part).
+    Alf 2026-12-05: skipped like API endpoints, so the row's next citation is checked."""
+    last = [x for x in urllib.parse.urlsplit(url).path.split('/') if x][-1:] or ['']
+    return re.fullmatch(r'[a-z0-9_-]*search[a-z0-9_-]*\.aspx', last[0].lower()) is not None
+
+
 def candidates(prov, datasheet_url):
     """ordered citations to try for one row: provenance sourceUrls strongest evidence first (ties keep file
     order), then datasheetUrl; API endpoints are not documents and are left out; duplicates dropped"""
@@ -74,7 +82,7 @@ def candidates(prov, datasheet_url):
                   key=lambda e: -RANK.get(e.get('verification'), 0))
     out, seen = [], set()
     for url, ver in [(e['sourceUrl'], e.get('verification')) for e in prov] + [(datasheet_url, None)]:
-        if url and url not in seen and not is_api_url(url):
+        if url and url not in seen and not is_api_url(url) and not is_search_form_url(url):
             seen.add(url); out.append((url, ver))
     return out
 

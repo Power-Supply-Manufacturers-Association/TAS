@@ -125,3 +125,16 @@ def test_shell_detection_criteria():
     assert u.is_shell(pn, '<div id="app"></div><script src=x></script><p>' + long + pn + '</p>')  # script-root div
     assert u.is_shell(pn, '<p>' + long + '</p>')                                              # no trace of the PN
     assert not u.is_shell(pn, '<p>' + long + 'GRM155 series</p>')
+
+
+def test_search_form_is_not_a_candidate_next_citation_is():
+    koa = 'https://www.koaglobal.com/Parametric/public/ParametricSearch.aspx'
+    prov = [{'sourceUrl': koa, 'verification': 'partNamed'},
+            {'sourceUrl': 'https://www.koaglobal.com/-/media/Files/KOA_Global/EN/product/commonpdf/resistors/RK73H_en.pdf',
+             'verification': 'seriesConfirmed'}]
+    c = u.candidates(prov, None)
+    assert [x[0] for x in c] == [prov[1]['sourceUrl']]
+    assert u.is_search_form_url(koa)
+    for doc in ('https://www.vishay.com/docs/91938/sihp065n60e.pdf', 'https://yageogroup.com/search/unique-parts/X1',
+                'https://www.example.com/Products/Detail.aspx?pn=X1'):
+        assert not u.is_search_form_url(doc), doc
