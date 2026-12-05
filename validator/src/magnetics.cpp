@@ -292,6 +292,23 @@ void check_point(const json& pt, int idx, const json& dims, const std::string& m
     const bool power_inductor = (*L >= 1e-6);
 
     // CHECK 1: DCR x size^2 / L_uH (geometric constraint).
+    //
+    // For N turns in a box of side s, DCR ~ rho N^2 / (k s) (k: copper fill) and
+    // L ~ mu0 mu_eff N^2 s, so DCR s^2 / L ~ rho / (k mu0 mu_eff): the ratio is
+    // set by the core's effective permeability and the copper fill. The 100 / 1000
+    // edges belong to wound power inductors on a magnetic core. Below 1 uH the
+    // parts are RF, thin-film, multilayer and ceramic- or air-core chips: mu_eff = 1
+    // against the >= 10 of a gapped or distributed-gap power core, and copper fill
+    // is not what they are designed for. Their ratio legitimately sits up to ten
+    // times higher (896 of 902 rows this check flagged in 2026-12 were such parts,
+    // their sheets printing the stored values), so below 1 uH only the 1000 edge
+    // applies, and as SUSPICIOUS. The records carry no core-material field to tell
+    // ceramic from ferrite (20 of 1,439 flagged rows state one), so the inductance
+    // is the discriminator.
+    //
+    // geom_within_bounds records that this size-aware check RAN and passed; the
+    // size-free DCR/L check below defers to it.
+    bool geom_within_bounds = false;
     if (DCR && max_dim > 0) {
         double size_mm = max_dim * 1000.0;
         double ratio = (*DCR) * (size_mm * size_mm) / L_uH;
@@ -299,12 +316,14 @@ void check_point(const json& pt, int idx, const json& dims, const std::string& m
             emit(out, ctx, "MAG_DCR_GEOM", power_inductor ? Severity::Impossible : Severity::Suspicious,
                  ratio, thr::MAG_DCR_GEOM_IMP,
                  tag + fmt("DCR*size^2/L impossibly high", ratio, thr::MAG_DCR_GEOM_IMP));
-        else if (ratio > thr::MAG_DCR_GEOM_SUS)
+        else if (ratio > thr::MAG_DCR_GEOM_SUS && power_inductor)
             emit(out, ctx, "MAG_DCR_GEOM", Severity::Suspicious, ratio, thr::MAG_DCR_GEOM_SUS,
                  tag + fmt("DCR*size^2/L suspiciously high", ratio, thr::MAG_DCR_GEOM_SUS));
         else if (ratio < thr::MAG_DCR_GEOM_SUS_LOW)
             emit(out, ctx, "MAG_DCR_GEOM", Severity::Suspicious, ratio, thr::MAG_DCR_GEOM_SUS_LOW,
                  tag + fmt("DCR*size^2/L suspiciously low", ratio, thr::MAG_DCR_GEOM_SUS_LOW));
+        else
+            geom_within_bounds = power_inductor && ratio <= thr::MAG_DCR_GEOM_SUS;
     }
 
     // CHECK 2: DCR / L bounds (power inductors only for the impossible tier).
@@ -313,7 +332,14 @@ void check_point(const json& pt, int idx, const json& dims, const std::string& m
         if (dcr_per_h > thr::MAG_DCR_PER_H_IMP && power_inductor)
             emit(out, ctx, "MAG_DCR_PER_H", Severity::Impossible, dcr_per_h, thr::MAG_DCR_PER_H_IMP,
                  tag + fmt("DCR/L impossibly high [ohm/H]", dcr_per_h, thr::MAG_DCR_PER_H_IMP));
-        else if (dcr_per_h > thr::MAG_DCR_PER_H_SUS && *L > 1e-6)
+        // The suspicious tier is the size-free form of CHECK 1: DCR / L ~
+        // rho / (k mu0 mu_eff s^2) grows as the part shrinks, so a fixed 1e6 ohm/H
+        // edge assumes a size. 1.2-4.7 uH ceramic-core wirewound chips (0402-1008:
+        // Coilcraft 0603HL, Murata LQW, Vanguard WW) print 1e6-1e7 ohm/H. When the
+        // record gives the size and CHECK 1 found DCR s^2 / L within its power-
+        // inductor bound, the high DCR/L is explained by the size and this tier
+        // stands down; without a size, or when CHECK 1 also fired, it still reports.
+        else if (dcr_per_h > thr::MAG_DCR_PER_H_SUS && *L > 1e-6 && !geom_within_bounds)
             emit(out, ctx, "MAG_DCR_PER_H", Severity::Suspicious, dcr_per_h, thr::MAG_DCR_PER_H_SUS,
                  tag + fmt("DCR/L suspiciously high [ohm/H]", dcr_per_h, thr::MAG_DCR_PER_H_SUS));
     }

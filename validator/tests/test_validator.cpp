@@ -6443,3 +6443,130 @@ TEST_CASE("MagESeries: evidence-1.0 provenance naming the inductance skips the c
         CHECK(has(V.validate(mag_rec("inductor", "X-1", L, pr)), "MAG_E_SERIES", Severity::Suspicious));
     }
 }
+
+// ---- 2026-12-05: MOS_VTH_WINDOW / MAG_DCR_GEOM / MAG_DCR_PER_H recalibration ----
+// Real rows from the 2026-12-05 cleanup (staging/cleanup/q1205_semis/vth_check.json
+// and q1205_magnetics/dcr_rows.jsonl), stored values verbatim. The vendor sheet
+// line each MOSFET was checked against is quoted beside it.
+namespace {
+json mosfet_vth(const char* ref, const char* tech, const char* vth) {
+    return json::parse(std::string(R"({"semiconductor":{"mosfet":{"manufacturerInfo":{"reference":")") +
+                       ref + R"(","datasheetInfo":{"part":{"technology":")" + tech +
+                       R"("},"electrical":{"gateThresholdVoltage":)" + vth + "}}}}}}");
+}
+json inductor(const char* ref, const char* el, const char* mech) {
+    std::string s = std::string(R"({"magnetic":{"manufacturerInfo":{"reference":")") + ref +
+                    R"(","datasheetInfo":{"electrical":[)" + el + "]";
+    if (mech != nullptr) s += std::string(R"(,"mechanical":)") + mech;
+    return json::parse(s + "}}}}");
+}
+}  // namespace
+
+TEST_CASE("MOS_VTH_WINDOW: logic-level Si thresholds are inside the Si band",
+          "[semiconductors][vth-band]") {
+    // TI CSD13380F3: "VGS(th) ... IDS = 250 uA 0.55 0.85 1.30 V".
+    CHECK_FALSE(has_code(V.validate(mosfet_vth("CSD13380F3", "Si",
+        R"({"minimum":0.55,"nominal":0.85,"maximum":1.3})")), "MOS_VTH_WINDOW"));
+    // AOS AON7423 (P-channel): "VGS(th) ... -0.2 -0.5 -0.9 V".
+    CHECK_FALSE(has_code(V.validate(mosfet_vth("AON7423", "Si",
+        R"({"minimum":-0.9,"nominal":-0.5,"maximum":-0.2})")), "MOS_VTH_WINDOW"));
+    // YAGEO XP5N2K2EN1: "VGS(th) ... ID=1mA 0.25 - 0.9 V" (typical = mid-range 0.575 V).
+    CHECK_FALSE(has_code(V.validate(mosfet_vth("XP5N2K2EN1", "Si",
+        R"({"minimum":0.25,"maximum":0.9})")), "MOS_VTH_WINDOW"));
+}
+
+TEST_CASE("MOS_VTH_WINDOW: a high-threshold Si part is inside the Si band",
+          "[semiconductors][vth-band]") {
+    // ROHM R6004JNXC7G: "VGS(th) ... ID = 450uA 5.0 6.0 7.0 V".
+    CHECK_FALSE(has_code(V.validate(mosfet_vth("R6004JNXC7G", "Si",
+        R"({"minimum":5.0,"nominal":6.0,"maximum":7.0})")), "MOS_VTH_WINDOW"));
+}
+
+TEST_CASE("MOS_VTH_WINDOW: a lone maximum is compared with the LOW edge, never read as typical",
+          "[semiconductors][vth-band]") {
+    // Littelfuse IXFB30N120P stores only its 6.5 V maximum: the typical is below
+    // 6.5 V, which says nothing against the band.
+    CHECK_FALSE(has_code(V.validate(mosfet_vth("IXFB30N120P", "Si", R"({"maximum":6.5})")),
+                         "MOS_VTH_WINDOW"));
+    // A maximum under the band's low edge does prove the typical too low.
+    CHECK(has(V.validate(mosfet_vth("X", "Si", R"({"maximum":0.1})")), "MOS_VTH_WINDOW",
+              Severity::Suspicious));
+}
+
+TEST_CASE("MOS_VTH_WINDOW: a lone minimum is compared with the HIGH edge",
+          "[semiconductors][vth-band]") {
+    CHECK_FALSE(has_code(V.validate(mosfet_vth("X", "Si", R"({"minimum":0.3})")),
+                         "MOS_VTH_WINDOW"));
+    CHECK(has(V.validate(mosfet_vth("X", "Si", R"({"minimum":12})")), "MOS_VTH_WINDOW",
+              Severity::Suspicious));
+}
+
+TEST_CASE("MOS_VTH_WINDOW: a lone negative bound is skipped and the skip recorded",
+          "[semiconductors][vth-band]") {
+    // P-channel min/max labels follow magnitude in some rows and signed value in
+    // others, so a lone -0.05 V could bound either edge.
+    Verdict v = V.validate(mosfet_vth("X", "Si", R"({"maximum":-0.05})"));
+    CHECK_FALSE(has_code(v, "MOS_VTH_WINDOW"));
+    CHECK(skipped_has(v, "MOS_VTH_WINDOW"));
+}
+
+TEST_CASE("MOS_VTH_WINDOW: a Si typical outside the physical band is still flagged",
+          "[semiconductors][vth-band]") {
+    // A 15 V drive level stored as the threshold.
+    CHECK(has(V.validate(mosfet_vth("X", "Si", R"({"nominal":15})")), "MOS_VTH_WINDOW",
+              Severity::Suspicious));
+    // Below the 0.14 V subthreshold floor.
+    CHECK(has(V.validate(mosfet_vth("X", "Si", R"({"nominal":0.05})")), "MOS_VTH_WINDOW",
+              Severity::Suspicious));
+}
+
+TEST_CASE("MAG_DCR_GEOM: sub-uH RF chip inductors are judged at the 1000 edge",
+          "[magnetics][dcr-geom]") {
+    // Bel Fuse FCBA1-0402F-1N2K, 1.2 nH, 0.135 ohm max in a 0402: ratio 159.
+    json p = inductor("FCBA1-0402F-1N2K",
+        R"({"subtype":"inductor","inductance":{"nominal":1.2e-09,"minimum":1.08e-09,"maximum":1.32e-09},"dcResistance":{"maximum":0.135},"ratedCurrents":[0.64]})",
+        R"({"length":{"nominal":0.00119},"width":{"nominal":0.0007},"height":{"nominal":0.00066}})");
+    CHECK_FALSE(has_code(V.validate(p), "MAG_DCR_GEOM"));
+}
+
+TEST_CASE("MAG_DCR_GEOM: a sub-uH row 1000x off still fires", "[magnetics][dcr-geom]") {
+    // Eaton MCL2012V1-R047-R: the part number spells 0.047 uH and the row stores
+    // 4.7e-11 H; ratio 12,766.
+    json p = inductor("MCL2012V1-R047-R",
+        R"({"subtype":"inductor","inductance":{"nominal":4.7e-11},"dcResistance":{"nominal":0.15},"ratedCurrents":[0.35]})",
+        R"({"length":{"nominal":0.002},"width":{"nominal":0.0012},"height":{"nominal":0.0009}})");
+    CHECK(has(V.validate(p), "MAG_DCR_GEOM", Severity::Suspicious));
+}
+
+TEST_CASE("MAG_DCR_PER_H: a small ceramic-core chip whose size explains its DCR/L is clean",
+          "[magnetics][dcr-per-h]") {
+    // Coilcraft 0603HL-152XJRC: 1.5 uH, 4.1 ohm max (as printed), 1.8 x 1.19 x 0.94 mm.
+    // DCR/L = 2.7e6 ohm/H; DCR s^2 / L = 8.9, well inside the power bound.
+    json p = inductor("0603HL-152XJRC",
+        R"({"subtype":"inductor","inductance":{"nominal":1.5e-06},"ratedCurrents":[0.15],"dcResistance":{"maximum":4.1}})",
+        R"({"length":{"nominal":0.0018},"width":{"nominal":0.00119},"height":{"nominal":0.00094}})");
+    Verdict v = V.validate(p);
+    CHECK_FALSE(has_code(v, "MAG_DCR_PER_H"));
+    CHECK_FALSE(has_code(v, "MAG_DCR_GEOM"));
+}
+
+TEST_CASE("MAG_DCR_PER_H: without a size the DCR/L tier still reports",
+          "[magnetics][dcr-per-h]") {
+    // Vishay IHLP5050EZER150MH1: 15 uH stored with 26 ohm (the series prints mohm),
+    // no mechanical block.
+    json p = inductor("IHLP5050EZER150MH1",
+        R"({"subtype":"inductor","inductance":{"nominal":1.5e-05},"dcResistance":{"nominal":26.0}})",
+        nullptr);
+    CHECK(has(V.validate(p), "MAG_DCR_PER_H", Severity::Suspicious));
+}
+
+TEST_CASE("MAG_DCR_PER_H/GEOM: Abracon AIAP-0001 (60 ohm at 10 uH, width 0) stays flagged",
+          "[magnetics][dcr-per-h]") {
+    json p = inductor("AIAP-0001",
+        R"({"subtype":"inductor","inductance":{"nominal":1e-05},"dcResistance":{"maximum":60.0},"ratedCurrents":[0.059],"saturationCurrentPeak":1.5,"selfResonantFrequency":360000.0})",
+        R"({"length":{"nominal":0.0033},"width":{"nominal":0.0},"height":{"nominal":0.00914}})");
+    Verdict v = V.validate(p);
+    CHECK(has(v, "MAG_DCR_GEOM", Severity::Suspicious));
+    CHECK(has(v, "MAG_DCR_PER_H", Severity::Suspicious));
+    CHECK(has(v, "MAG_DIM_NONPOSITIVE", Severity::Suspicious));
+}

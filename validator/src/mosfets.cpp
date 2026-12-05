@@ -588,13 +588,34 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
         double lo = thr::MOS_VTH_SI_LO, hi = thr::MOS_VTH_SI_HI;
         if (tech_has(tech, "sic")) { lo = thr::MOS_VTH_SIC_LO; hi = thr::MOS_VTH_SIC_HI; }
         else if (tech_has(tech, "gan")) { lo = thr::MOS_VTH_GAN_LO; hi = thr::MOS_VTH_GAN_HI; }
-        if (nom) vth_mag = std::fabs(*nom);
-        else if (mn && mx) vth_mag = 0.5 * (std::fabs(*mn) + std::fabs(*mx));
-        else if (mn) vth_mag = std::fabs(*mn);
-        else if (mx) vth_mag = std::fabs(*mx);
-        if (vth_mag > 0 && (vth_mag < lo || vth_mag > hi))
-            emit(out, ctx, "MOS_VTH_WINDOW", Severity::Suspicious, vth_mag, 0,
-                 fmt("|Vth| outside expected band for technology", vth_mag));
+        // The band holds a TYPICAL threshold. A nominal is one, and so (to a fair
+        // approximation) is the middle of a stated [min, max]. A LONE bound is not:
+        // a lone maximum says only that the typical lies below it, so it can show a
+        // threshold too LOW (max < lo) and never one too high; a lone minimum, the
+        // reverse. Reading a lone 6.5 V maximum as the typical flagged 208 real
+        // Littelfuse rows. A lone NEGATIVE bound is a P-channel value, and P-channel
+        // records label min/max by magnitude in some rows and by signed value in
+        // others (see the ordering check above), so it is not known which edge it
+        // bounds and the band check is skipped, not guessed.
+        std::optional<double> typical;
+        if (nom) typical = std::fabs(*nom);
+        else if (mn && mx) typical = 0.5 * (std::fabs(*mn) + std::fabs(*mx));
+        if (typical) {
+            vth_mag = *typical;
+            if (vth_mag > 0 && (vth_mag < lo || vth_mag > hi))
+                emit(out, ctx, "MOS_VTH_WINDOW", Severity::Suspicious, vth_mag, 0,
+                     fmt("|Vth| outside expected band for technology", vth_mag));
+        } else if (mn && !mx && *mn > 0) {
+            if (*mn > hi)
+                emit(out, ctx, "MOS_VTH_WINDOW", Severity::Suspicious, *mn, hi,
+                     fmt("Vth minimum above the technology's typical band [V]", *mn, hi));
+        } else if (mx && !mn && *mx > 0) {
+            if (*mx < lo)
+                emit(out, ctx, "MOS_VTH_WINDOW", Severity::Suspicious, *mx, lo,
+                     fmt("Vth maximum below the technology's typical band [V]", *mx, lo));
+        } else if ((mn && !mx && *mn < 0) || (mx && !mn && *mx < 0)) {
+            skipped.push_back("MOS_VTH_WINDOW");
+        }
     } else {
         skipped.push_back("MOS_VTH_WINDOW");
     }

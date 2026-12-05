@@ -20,11 +20,11 @@ namespace tas::thr {
 // ---- Magnetics --------------------------------------------------------------
 // DCR x size_mm^2 / (L_uH)  — geometric constraint (ported from Proteus).
 inline constexpr double MAG_DCR_GEOM_IMP = 1000.0;
-inline constexpr double MAG_DCR_GEOM_SUS = 100.0;
+inline constexpr double MAG_DCR_GEOM_SUS = 100.0;  // L >= 1 uH only (magnetics.cpp CHECK 1)
 inline constexpr double MAG_DCR_GEOM_SUS_LOW = 1e-6;
 // DCR / L  [ohm/H] — material limit (ported).
 inline constexpr double MAG_DCR_PER_H_IMP = 1e9;
-inline constexpr double MAG_DCR_PER_H_SUS = 1e6;  // only applied when L > 1 uH
+inline constexpr double MAG_DCR_PER_H_SUS = 1e6;  // L > 1 uH, unless MAG_DCR_GEOM ran and passed
 // Isat^2 * DCR  [W] — peak conduction dissipation (ported).
 inline constexpr double MAG_ISAT_POWER_IMP = 500.0;
 inline constexpr double MAG_ISAT_POWER_SUS = 50.0;
@@ -220,8 +220,23 @@ inline constexpr double RES_E192_WINDOW = 0.003;
 // Charge component sum may exceed total gate charge by at most this factor
 // (datasheet rounding / different test conditions).
 inline constexpr double MOS_QG_SUM_SLACK = 1.05;
-// Gate threshold windows by technology [V].
-inline constexpr double MOS_VTH_SI_LO = 1.0, MOS_VTH_SI_HI = 5.0;
+// Gate threshold windows by technology [V]: the band a TYPICAL |Vth| must lie in.
+//
+// Si edges, from device physics rather than from the population (the old 1.0-5.0 V
+// band flagged 907 real Si parts in 2026-12):
+//   LO 0.14 V - an enhancement-mode MOSFET must be off at Vgs = 0. Below threshold
+//     the drain current falls at most one decade per S = ln(10) kT/q = 59.5 mV
+//     (300 K, the ideal subthreshold swing; Sze & Ng, Physics of Semiconductor
+//     Devices, 3rd ed., sec. 6.2.4). From the usual Vth test current, 250 uA, down
+//     to a 1 uA I_DSS is log10(250) = 2.4 decades, so Vth >= 2.4 x 59.5 mV = 0.14 V.
+//     Logic-level and 1.2/1.8 V-drive parts (Vth 0.3-0.95 V, minimum down to
+//     0.15 V on AOS AOSS21115C) sit above it.
+//   HI 10 V - the gate drive at which standard-level Si parts specify Rds(on). A
+//     typical threshold at or above that drive leaves the channel no overdrive, so
+//     the value is a drive voltage, a mV/V slip or another column, not a Si
+//     threshold. High-threshold Si parts reach a 6 V typical (ROHM R60xxJN,
+//     5/6/7 V) and a 6.5-8.5 V maximum (Littelfuse IXYS), all below it.
+inline constexpr double MOS_VTH_SI_LO = 0.14, MOS_VTH_SI_HI = 10.0;
 inline constexpr double MOS_VTH_SIC_LO = 1.5, MOS_VTH_SIC_HI = 6.0;
 inline constexpr double MOS_VTH_GAN_LO = 0.7, MOS_VTH_GAN_HI = 2.5;
 // Body-diode / reverse-conduction forward drop [V].
