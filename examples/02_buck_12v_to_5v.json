@@ -64,7 +64,8 @@
     ],
     "stimulus": [
       { "stage": "power_stage", "component": "Q1", "signal": "gate",
-        "waveform": { "type": "pwm", "frequency": 500000, "dutyCycle": 0.42 } }
+        "waveform": { "type": "pwm", "frequency": 500000, "dutyCycle": 0.42,
+                      "onLevel": 5, "offLevel": 0, "reference": { "kind": "ground" } } }
     ]
   }
 }

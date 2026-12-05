@@ -160,6 +160,19 @@ schemas/
 - **`simulation`** (in `TAS.json`) — simulator-agnostic stimulus + analyses
   (transient / ac / dcSweep / operatingPoint), model-library entries, and
   per-component model bindings/overrides. Translatable to SPICE, PLECS, etc.
+  An open-loop `pwm` stimulus states its drive levels (volts, signed) and the node
+  they are measured from — nothing is implied. A P-channel FET pulled 8 V below
+  its source to turn on:
+
+  ```json
+  { "stage": "power", "component": "Q1", "signal": "gate",
+    "waveform": { "type": "pwm", "frequency": 284000, "dutyCycle": 0.5,
+                  "onLevel": -8, "offLevel": 0,
+                  "reference": { "kind": "componentPin", "component": "Q1", "pin": "source" } } }
+  ```
+
+  `reference` is `{"kind": "ground"}`, `{"kind": "node", "node": "<net>"}` or
+  `{"kind": "componentPin", "component", "pin"}`; polarity is the order of the levels.
 
 ### TAS sits at the top of the PEAS hierarchy
 

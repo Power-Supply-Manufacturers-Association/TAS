@@ -89,12 +89,14 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
     # per-stage brick maps (ports/components) for cross-checking, None if URI
     brick_ports: dict[str, set | None] = {}
     brick_comps: dict[str, set | None] = {}
+    brick_pins: dict[str, set | None] = {}   # {(component, pin)} named in the brick's connections
     for s in stages:
         name = s["name"]
         b = _brick_of(s)
         if b is None:
             brick_ports[name] = None
             brick_comps[name] = None
+            brick_pins[name] = None
             if "circuit" in s:
                 notes.append(f"stage {name!r} references a brick by URI "
                              f"({s['circuit']!r}); port/component checks skipped")
@@ -102,6 +104,10 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
         errs += validate_cias_brick(b, where=f"stage {name!r} brick")
         brick_ports[name] = {pt["name"] for pt in b.get("ports", [])}
         brick_comps[name] = {c["name"] for c in b.get("components", [])}
+        brick_pins[name] = {(ep["component"], ep["pin"])
+                            for conn in b.get("connections", [])
+                            for ep in conn.get("endpoints", [])
+                            if "component" in ep and "pin" in ep}
 
         # portBindings must name ports the brick declares
         bindings = []
@@ -158,8 +164,22 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
     sim = doc.get("simulation", {})
     for ov in sim.get("overrides", []):
         check_stage_comp(ov["stage"], ov["component"], "simulation override")
-    for st in sim.get("stimulus", []):
+    for i, st in enumerate(sim.get("stimulus", [])):
         check_stage_comp(st["stage"], st["component"], "simulation stimulus")
+        w = st.get("waveform", {})
+        if w.get("type") != "pwm":
+            continue
+        ctx = f"simulation.stimulus[{i}].waveform"
+        if "onLevel" in w and "offLevel" in w and w["onLevel"] == w["offLevel"]:
+            errs.append(f"{ctx}: onLevel == offLevel ({w['onLevel']}) is not a drive")
+        ref = w.get("reference", {})
+        if ref.get("kind") == "componentPin":
+            check_stage_comp(st["stage"], ref["component"], f"{ctx}.reference")
+            pins = brick_pins.get(st["stage"])
+            if pins is not None and ref["component"] in (brick_comps.get(st["stage"]) or set()) \
+                    and (ref["component"], ref["pin"]) not in pins:
+                errs.append(f"{ctx}.reference: component {ref['component']!r} in stage "
+                            f"{st['stage']!r} has no connected pin {ref['pin']!r}")
 
     return errs, notes
 

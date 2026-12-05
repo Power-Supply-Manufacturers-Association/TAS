@@ -123,7 +123,8 @@
     ],
     "stimulus": [
       { "stage": "inverter", "component": "Q1", "signal": "gate",
-        "waveform": { "type": "pwm", "frequency": 100000, "dutyCycle": 0.4 } }
+        "waveform": { "type": "pwm", "frequency": 100000, "dutyCycle": 0.4,
+                      "onLevel": 5, "offLevel": 0, "reference": { "kind": "ground" } } }
     ]
   }
 }

@@ -468,6 +468,97 @@ def test_simulation_model_format_enum(tas_validator, flyback_doc):
     assert_invalid(tas_validator, flyback_doc)
 
 
+# --- pwm stimulus: stated levels + reference (proposal pwm-stimulus-relative-to-a-pin) ---
+
+def _pwm(flyback_doc):
+    return flyback_doc["simulation"]["stimulus"][0]["waveform"]
+
+
+def test_pwm_stimulus_states_levels_and_reference(tas_validator, flyback_doc):
+    assert _pwm(flyback_doc)["reference"] == {"kind": "ground"}
+    assert_valid(tas_validator, flyback_doc)
+
+
+@pytest.mark.parametrize("ref", [
+    {"kind": "ground"},
+    {"kind": "node", "node": "rect_out"},
+    {"kind": "node", "node": "inverter.N_Q1_1"},
+    {"kind": "componentPin", "component": "Q1", "pin": "source"},
+])
+def test_pwm_reference_kinds_valid(tas_validator, flyback_doc, ref):
+    w = _pwm(flyback_doc)
+    w["reference"] = ref
+    w["onLevel"], w["offLevel"] = -8.0, 0.0   # active-low, e.g. a P-channel FET
+    assert_valid(tas_validator, flyback_doc)
+
+
+@pytest.mark.parametrize("field", ["onLevel", "offLevel", "reference"])
+def test_pwm_missing_level_or_reference_rejected(tas_validator, flyback_doc, field):
+    del _pwm(flyback_doc)[field]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_pwm_unknown_reference_kind_rejected(tas_validator, flyback_doc):
+    _pwm(flyback_doc)["reference"] = {"kind": "supply", "node": "vin"}
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_pwm_component_pin_reference_requires_pin(tas_validator, flyback_doc):
+    _pwm(flyback_doc)["reference"] = {"kind": "componentPin", "component": "Q1"}
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_pwm_node_reference_requires_node(tas_validator, flyback_doc):
+    _pwm(flyback_doc)["reference"] = {"kind": "node"}
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_pwm_ground_reference_is_closed(tas_validator, flyback_doc):
+    _pwm(flyback_doc)["reference"] = {"kind": "ground", "node": "rect_out"}
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_pwm_level_must_be_a_number(tas_validator, flyback_doc):
+    _pwm(flyback_doc)["onLevel"] = "5V"
+    assert_invalid(tas_validator, flyback_doc)
+
+
+# validate_topology.py: the cross-field checks the schema cannot express
+
+def _validate_topology():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "validate_topology", REPO / "scripts" / "validate_topology.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_topology_pwm_component_pin_reference_ok(flyback_doc):
+    _pwm(flyback_doc)["reference"] = {"kind": "componentPin", "component": "Q1", "pin": "S"}
+    errs, _ = _validate_topology().validate_tas(flyback_doc)
+    assert errs == []
+
+
+def test_topology_pwm_equal_levels_refused(flyback_doc):
+    w = _pwm(flyback_doc)
+    w["onLevel"] = w["offLevel"] = 5
+    errs, _ = _validate_topology().validate_tas(flyback_doc)
+    assert any("onLevel == offLevel" in e for e in errs), errs
+
+
+def test_topology_pwm_reference_unknown_component_refused(flyback_doc):
+    _pwm(flyback_doc)["reference"] = {"kind": "componentPin", "component": "Q9", "pin": "S"}
+    errs, _ = _validate_topology().validate_tas(flyback_doc)
+    assert any("reference" in e and "Q9" in e for e in errs), errs
+
+
+def test_topology_pwm_reference_unknown_pin_refused(flyback_doc):
+    _pwm(flyback_doc)["reference"] = {"kind": "componentPin", "component": "Q1", "pin": "source"}
+    errs, _ = _validate_topology().validate_tas(flyback_doc)
+    assert any("no connected pin 'source'" in e for e in errs), errs
+
+
 def test_simulation_rejects_raw_spice_commands(tas_validator, flyback_doc):
     # The old SPICE-specific 'commands' key is gone; the block is closed.
     flyback_doc["simulation"] = {"commands": [{"text": ".tran 1u 10m"}]}

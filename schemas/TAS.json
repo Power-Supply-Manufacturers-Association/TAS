@@ -131,10 +131,10 @@
 
     "pwmWaveform": {
       "title": "pwmWaveform",
-      "description": "A fixed-frequency PWM gate drive.",
+      "description": "A fixed-frequency PWM gate drive between two stated levels, measured from a stated reference node. The polarity is stated by the two levels: active-high when onLevel > offLevel, active-low when onLevel < offLevel (e.g. a P-channel FET driven -8 V below its source). onLevel == offLevel is not a drive; scripts/validate_topology.py refuses it (a schema cannot compare two fields). All three of onLevel, offLevel and reference are required: an absent level never means 0/5 V from ground.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "frequency", "dutyCycle"],
+      "required": ["type", "frequency", "dutyCycle", "onLevel", "offLevel", "reference"],
       "properties": {
         "type": { "const": "pwm" },
         "frequency": {
@@ -155,9 +155,55 @@
         "deadTime": {
           "type": "number",
           "minimum": 0,
-          "description": "Dead time before turn-on, in seconds."
-        }
+          "description": "Dead time before turn-on (the edge into onLevel, whichever direction it goes), in seconds."
+        },
+        "onLevel": {
+          "type": "number",
+          "description": "Drive voltage while the switch is commanded on (during the dutyCycle fraction of the period), in volts, measured from reference. Signed."
+        },
+        "offLevel": {
+          "type": "number",
+          "description": "Drive voltage for the rest of the period, in volts, measured from reference. Signed (e.g. -5 for a bipolar SiC/IGBT drive)."
+        },
+        "reference": { "$ref": "#/$defs/stimulusReference" }
       }
+    },
+
+    "stimulusReference": {
+      "title": "stimulusReference",
+      "description": "The node a stimulus level is measured from. Closed variants discriminated by kind.",
+      "oneOf": [
+        {
+          "title": "groundReference",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "ground", "description": "The simulator's reference node (SPICE node 0)." }
+          }
+        },
+        {
+          "title": "nodeReference",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "node"],
+          "properties": {
+            "kind": { "const": "node" },
+            "node": { "type": "string", "minLength": 1, "description": "An inter-stage connection name or external-port name, or '<stage>.<net>' for a net inside one stage's circuit (the initialNodeVoltage.node convention)." }
+          }
+        },
+        {
+          "title": "componentPinReference",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "component", "pin"],
+          "properties": {
+            "kind": { "const": "componentPin", "description": "A pin of a component in the stimulus's own stage circuit; the normal form for a floating gate drive (high-side N-FET, P-FET, a bridge's upper switch)." },
+            "component": { "type": "string", "minLength": 1, "description": "component.name within the stimulus's stage circuit." },
+            "pin": { "type": "string", "minLength": 1, "description": "Pin name, as used in that circuit's connections (e.g. 'source')." }
+          }
+        }
+      ]
     },
 
     "constantWaveform": {
