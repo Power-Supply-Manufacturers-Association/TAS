@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // IGBT physics checks. `datasheet` is the igbt datasheetInfo object:
 //   electrical.{collectorEmitterVoltage,continuousCollectorCurrent,
-//     collectorEmitterSaturation}.
+//     collectorEmitterSaturation}. continuousCollectorCurrent is a bare number
+//     (Tc = 25 C) or a list of {value, temperature} points (SAS igbt.json).
 #include "tas_validator/helpers.hpp"
 #include "tas_validator/thresholds.hpp"
 #include "tas_validator/validator.hpp"
@@ -19,26 +20,46 @@ void check_igbts(const json& datasheet, const Ctx& ctx, std::vector<Finding>& ou
         return;
     }
     auto Vces = scalar_at(*elec, {"collectorEmitterVoltage"});
-    auto Ic = scalar_at(*elec, {"continuousCollectorCurrent"});
+    // continuousCollectorCurrent is SAS's rating union: a bare number (the Tc = 25 C
+    // rating, by the schema's definition) or a list of {value, temperature} points.
+    // Every check below bounds a current at ANY case temperature (a rating can only
+    // fall as Tc rises, so a 25 C ceiling is a ceiling for every point), so each one
+    // runs over every point and none needs a 25 C value. A future check that does
+    // need the 25 C rating must take the point stated at 25 C, or push its code to
+    // `skipped` when there is none -- never derate or extrapolate one.
+    const json* Ic_field = at(*elec, "continuousCollectorCurrent");
+    const bool Ic_listed = Ic_field != nullptr && Ic_field->is_array();
+    const auto Ic_points = case_rated_points(Ic_field, "continuousCollectorCurrent");
     auto Vcesat = scalar_at(*elec, {"collectorEmitterSaturation"});
 
     // CHECK (NEW): positivity.
     if (Vces && *Vces <= 0)
         emit(out, ctx, "IGBT_POSITIVITY", Severity::Impossible, *Vces, 0,
              "collectorEmitterVoltage <= 0");
-    if (Ic && *Ic <= 0)
-        emit(out, ctx, "IGBT_POSITIVITY", Severity::Impossible, *Ic, 0,
-             "continuousCollectorCurrent <= 0");
+    for (const auto& pt : Ic_points) {
+        const double Ic = pt.value;
+        std::string at_tc;  // a bare number keeps its message unchanged
+        if (Ic_listed) {
+            std::ostringstream os;
+            os << " at Tc=" << pt.temperature << " C";
+            at_tc = os.str();
+        }
+        if (Ic <= 0)
+            emit(out, ctx, "IGBT_POSITIVITY", Severity::Impossible, Ic, 0,
+                 "continuousCollectorCurrent" + at_tc + " <= 0");
 
-    // CHECK (NEW): magnitude sanity. Catches PN-digit-leak / unit-slip garbage
-    // (a 16,000,000 A part passed before). Largest real module Ic ~3.6 kA, Vces ~4.5 kV.
-    if (Ic && *Ic > 0) {
-        if (*Ic > thr::IGBT_IC_IMP)
-            emit(out, ctx, "IGBT_IC_RANGE", Severity::Impossible, *Ic, thr::IGBT_IC_IMP,
-                 fmt("continuousCollectorCurrent implausibly high [A]", *Ic, thr::IGBT_IC_IMP));
-        else if (*Ic > thr::IGBT_IC_SUS)
-            emit(out, ctx, "IGBT_IC_RANGE", Severity::Suspicious, *Ic, thr::IGBT_IC_SUS,
-                 fmt("continuousCollectorCurrent very high [A]", *Ic, thr::IGBT_IC_SUS));
+        // CHECK (NEW): magnitude sanity. Catches PN-digit-leak / unit-slip garbage
+        // (a 16,000,000 A part passed before). Largest real module Ic ~3.6 kA, Vces ~4.5 kV.
+        if (Ic > 0) {
+            if (Ic > thr::IGBT_IC_IMP)
+                emit(out, ctx, "IGBT_IC_RANGE", Severity::Impossible, Ic, thr::IGBT_IC_IMP,
+                     fmt("continuousCollectorCurrent" + at_tc + " implausibly high [A]", Ic,
+                         thr::IGBT_IC_IMP));
+            else if (Ic > thr::IGBT_IC_SUS)
+                emit(out, ctx, "IGBT_IC_RANGE", Severity::Suspicious, Ic, thr::IGBT_IC_SUS,
+                     fmt("continuousCollectorCurrent" + at_tc + " very high [A]", Ic,
+                         thr::IGBT_IC_SUS));
+        }
     }
     if (Vces && *Vces > 0) {
         if (*Vces > thr::IGBT_VCES_IMP)

@@ -760,6 +760,84 @@ TEST_CASE("Recalibration: IgbtGarbageCurrentImpossible", "[recalibration]") {
     CHECK(!v.valid);
 }
 
+// SAS igbt.json: continuousCollectorCurrent is a bare number (the Tc = 25 C rating)
+// or a list of {value, temperature} points (collectorCurrentPoint). Infineon modules
+// print IC only at Tc = 80/95/100 C; the points form records that without inventing
+// a 25 C figure (Alf approved 2026-12-06). Blade Runner threw "got array" on it.
+TEST_CASE("IGBT: the points form of continuousCollectorCurrent is read, not thrown",
+          "[igbt][ic-points]") {
+    json p = json::parse(R"json({"semiconductor":{"igbt":{"manufacturerInfo":{
+      "reference":"FP50R12KT4","datasheetInfo":{"electrical":{
+        "collectorEmitterVoltage":1200,"collectorEmitterSaturation":1.85,
+        "continuousCollectorCurrent":[{"value":50,"temperature":95}]}}}}}})json");
+    Verdict v;
+    REQUIRE_NOTHROW(v = V.validate(p));
+    CHECK(v.valid);
+    CHECK(!has(v, "IGBT_IC_RANGE", Severity::Impossible));
+    CHECK(!has(v, "IGBT_IC_RANGE", Severity::Suspicious));
+    CHECK(!has(v, "IGBT_POSITIVITY", Severity::Impossible));
+}
+
+TEST_CASE("IGBT: a points list still fails the bounds a bare number fails", "[igbt][ic-points]") {
+    // One sound point does not launder a garbage one: every point is bounded.
+    json p = json::parse(R"json({"semiconductor":{"igbt":{"manufacturerInfo":{
+      "reference":"FD16001200","datasheetInfo":{"electrical":{"collectorEmitterVoltage":1200,
+        "continuousCollectorCurrent":[{"value":50,"temperature":95},
+                                      {"value":16001200,"temperature":25}]}}}}}})json");
+    Verdict v = V.validate(p);
+    CHECK(has(v, "IGBT_IC_RANGE", Severity::Impossible));
+    CHECK(!v.valid);
+
+    json s = json::parse(R"json({"semiconductor":{"igbt":{"manufacturerInfo":{
+      "reference":"X","datasheetInfo":{"electrical":{"collectorEmitterVoltage":4500,
+        "continuousCollectorCurrent":[{"value":6000,"temperature":80}]}}}}}})json");
+    CHECK(has(V.validate(s), "IGBT_IC_RANGE", Severity::Suspicious));
+
+    json z = json::parse(R"json({"semiconductor":{"igbt":{"manufacturerInfo":{
+      "reference":"X","datasheetInfo":{"electrical":{"collectorEmitterVoltage":1200,
+        "continuousCollectorCurrent":[{"value":75,"temperature":25},
+                                      {"value":0,"temperature":100}]}}}}}})json");
+    CHECK(has(V.validate(z), "IGBT_POSITIVITY", Severity::Impossible));
+}
+
+TEST_CASE("IGBT: case_rated_points reads both branches and refuses a malformed point",
+          "[igbt][ic-points]") {
+    // The bare number is the schema's Tc = 25 C rating: one point at 25 C.
+    json n = json::parse("75");
+    auto pn = case_rated_points(&n, "ic");
+    REQUIRE(pn.size() == 1);
+    CHECK(pn[0].value == 75.0);
+    CHECK(pn[0].temperature == 25.0);
+
+    // A list keeps each point's own temperature; nothing is moved to 25 C.
+    json l = json::parse(R"([{"value":50,"temperature":95},{"value":75,"temperature":80}])");
+    auto pl = case_rated_points(&l, "ic");
+    REQUIRE(pl.size() == 2);
+    CHECK(pl[0].value == 50.0);
+    CHECK(pl[0].temperature == 95.0);
+    CHECK(pl[1].value == 75.0);
+    CHECK(pl[1].temperature == 80.0);
+
+    json absent = nullptr;
+    CHECK(case_rated_points(&absent, "ic").empty());
+    CHECK(case_rated_points(nullptr, "ic").empty());
+
+    for (const char* bad : {R"([])", R"([{"value":50}])", R"([{"temperature":95}])",
+                            R"([{"value":"50","temperature":95}])",
+                            R"([{"value":50,"temperature":"95"}])",
+                            R"([{"value":true,"temperature":95}])", R"([50])",
+                            R"([null])", R"("50 A")"}) {
+        json b = json::parse(bad);
+        CHECK_THROWS_AS(case_rated_points(&b, "ic"), MalformedField);
+    }
+
+    // ...and through the validator: a malformed point is a typed error, never a pass.
+    json p = json::parse(R"json({"semiconductor":{"igbt":{"manufacturerInfo":{
+      "reference":"X","datasheetInfo":{"electrical":{"collectorEmitterVoltage":1200,
+        "continuousCollectorCurrent":[{"value":50}]}}}}}})json");
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+
 // A 0-ohm jumper (resistance == 0) is a real part, not a violation.
 TEST_CASE("Recalibration: ZeroOhmJumperValid", "[recalibration]") {
     json p = json::parse(R"json({"resistor":{"manufacturerInfo":{"reference":"YC162-JR-070RL",

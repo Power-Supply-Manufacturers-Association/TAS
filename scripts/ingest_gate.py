@@ -206,11 +206,15 @@ class Field:
     (a 3000 F supercapacitor exists; a 1e6 F one does not), and it is the only
     magnitude test that runs by default: see the note on `median_outliers`."""
 
-    __slots__ = ("key", "unit", "segs", "positive", "bound")
+    __slots__ = ("key", "unit", "segs", "positive", "bound", "batch")
 
-    def __init__(self, key, segs, unit=None, positive=True, bound=None):
+    def __init__(self, key, segs, unit=None, positive=True, bound=None, batch=True):
         self.key, self.segs, self.unit = key, segs, unit
         self.positive, self.bound = positive, bound
+        # batch=False: rule 5's per-row bound/sign only, kept out of the batch rules
+        # (3, 4, median). Used for the values of a points list, whose entries sit at
+        # different conditions from row to row and are not one comparable quantity.
+        self.batch = batch
 
 
 class Catalogue:
@@ -321,6 +325,13 @@ _CATALOGUES = [
               bound=1e5),
         Field("continuousCollectorCurrent",
               _di("electrical", "continuousCollectorCurrent"), bound=1e5),
+        # SAS igbt.json's second branch: a list of {value, temperature} points, each at
+        # its own case temperature (the bare number above is the Tc = 25 C rating).
+        # Every point gets the same per-row bound and sign test; none of them is a
+        # 25 C value, so they stay out of the batch rules (Alf approved 2026-12-06).
+        Field("continuousCollectorCurrentPoint",
+              _di("electrical", "continuousCollectorCurrent", "*", "value"),
+              bound=1e5, batch=False),
         Field("collectorEmitterSaturation",
               _di("electrical", "collectorEmitterSaturation"), bound=1e3),
         Field("powerDissipation", _di("thermal", "powerDissipation"), bound=1e7),
@@ -1794,7 +1805,7 @@ class IngestGate:
             return refusals
         self.rows.append((identity_of(body), manufacturer_of(body), series_of(body),
                           description_of(body), body))
-        self.values.append({f.key: first(body, f.segs) for f in self.cat.fields})
+        self.values.append({f.key: first(body, f.segs) for f in self.cat.fields if f.batch})
         kinds = [(u, classify_citation(u, identity_of(body), e))
                  for u, e in _citations(body)]
         self.cites.append((any(k in NAMES_PART_CITATIONS for _, k in kinds),
@@ -2747,6 +2758,26 @@ def _selftest():
                         tvscheck, [_tvs("TESTTVS1", 2.0e4, 2.0e4)]))
     results.append(_run("5f  TVS clampingCurrent 2e7 A (20 kA written in mA)", "REFUSED",
                         tvscheck, [_tvs("TESTTVS2", 2.0e7, 2.0e4)]))
+
+    # 5k-5n: an IGBT's continuousCollectorCurrent as SAS's points list. Each point
+    # is bounded like the bare number; a list used to skip rule 5 entirely.
+    def _igbt_ic(pn, ic):
+        return {"semiconductor": {"igbt": {"manufacturerInfo": {
+            "name": "Test", "reference": pn,
+            "datasheetUrl": "https://example.com/datasheet/%s.pdf" % pn,
+            "datasheetInfo": {"part": {"partNumber": pn},
+                              "electrical": {"collectorEmitterVoltage": 1200.0,
+                                             "continuousCollectorCurrent": ic}}}}}}
+    results.append(_run("5k  IGBT IC points at Tc 95/80 C (real module)", "ACCEPTED", igb,
+                        [_igbt_ic("TESTIGBT1", [{"value": 50.0, "temperature": 95.0},
+                                                {"value": 75.0, "temperature": 80.0}])]))
+    results.append(_run("5l  IGBT IC point 5e7 A (50 A written in uA)", "REFUSED", igb,
+                        [_igbt_ic("TESTIGBT2", [{"value": 50.0, "temperature": 95.0},
+                                                {"value": 5.0e7, "temperature": 25.0}])]))
+    results.append(_run("5m  IGBT IC point negative", "REFUSED", igb,
+                        [_igbt_ic("TESTIGBT3", [{"value": -50.0, "temperature": 95.0}])]))
+    results.append(_run("5n  IGBT IC bare number 5e7 A (unchanged)", "REFUSED", igb,
+                        [_igbt_ic("TESTIGBT4", 5.0e7)]))
 
     # rf connectors: familyRf impedance, band and VSWR are bounded (2026-10-17)
     def _rfband(pn, **fd):

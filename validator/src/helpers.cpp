@@ -47,6 +47,36 @@ std::optional<double> scalar_at(const json& node, const std::vector<std::string>
     return scalar(cur, label);
 }
 
+std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::string& path) {
+    std::vector<CaseRatedPoint> out;
+    if (field == nullptr || field->is_null()) return out;
+    if (!field->is_array()) {
+        // The bare-number branch: the schema defines it as the Tc = 25 C rating.
+        if (auto v = scalar(field, path)) out.push_back({*v, 25.0});
+        return out;
+    }
+    if (field->empty()) throw MalformedField(path + ": empty list of rating points");
+    for (std::size_t i = 0; i < field->size(); ++i) {
+        const json& p = (*field)[i];
+        const std::string label = path + "[" + std::to_string(i) + "]";
+        if (!p.is_object())
+            throw MalformedField(label + ": expected {value, temperature}, got " +
+                                 std::string(p.type_name()));
+        double got[2] = {0.0, 0.0};
+        const char* keys[2] = {"value", "temperature"};
+        for (int k = 0; k < 2; ++k) {
+            const auto it = p.find(keys[k]);
+            if (it == p.end() || !it->is_number() || it->is_boolean())
+                throw MalformedField(label + "." + keys[k] + ": expected a number");
+            got[k] = it->get<double>();
+            if (!std::isfinite(got[k]))
+                throw MalformedField(label + "." + keys[k] + ": non-finite number");
+        }
+        out.push_back({got[0], got[1]});
+    }
+    return out;
+}
+
 std::optional<double> box_volume_m3(const json& dims) {
     if (!dims.is_object()) return std::nullopt;
     auto l = scalar_at(dims, {"length"});

@@ -54,6 +54,23 @@ std::optional<double> scalar(const json* field, const std::string& path);
 // error/skip path label.
 std::optional<double> scalar_at(const json& node, const std::vector<std::string>& path);
 
+// One current rating at a stated case temperature: SAS collectorCurrentPoint
+// ({value [A], temperature [C]}).
+struct CaseRatedPoint {
+    double value;
+    double temperature;
+};
+
+// SAS's current-rating union (igbt.json continuousCollectorCurrent): a bare number
+// is, BY THE SCHEMA'S DEFINITION, the rating at Tc = 25 C, so it comes back as one
+// point at 25 C; a list of {value, temperature} states each rating's own case
+// temperature and comes back point for point -- nothing is converted to or
+// inferred at 25 C. A {nominal|minimum|maximum} object is read as scalar() reads
+// it (the bare-number branch). Empty when the field is absent or JSON null.
+// Throws MalformedField when the field is any other type, the list is empty, or a
+// point is not an object or lacks a finite numeric value / temperature.
+std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::string& path);
+
 // Volume in m^3 from three linear dimensions in metres. nullopt if any is absent
 // OR non-positive (the caller may emit its own finding for a bad dimension);
 // throws MalformedField only if a present dimension is the wrong TYPE.
