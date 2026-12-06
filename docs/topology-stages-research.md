@@ -344,8 +344,8 @@ What the literature warns us **not** to do:
 | # | Question | Decision |
 |---|---|---|
 | 1 | Naming | **`stage`** |
-| 2 | Cascade enforcement | **enforced** (typed `inputPort` / `outputPorts[]`, `portType` enum) |
-| 3 | Chain vs tree | **tree** — only the `isolation` stage may have `outputPorts.length > 1` |
+| 2 | Cascade enforcement | ~~**enforced**~~ **labels** (typed `inputPort` / `outputPorts[]`, `portType` enum). *[Changed 2026-12-06 (Alf): roles and port types are labels; neither the schema nor `validate_topology.py` checks cascade typing, and no consumer reads `portType`. A consumer that composes stages (e.g. a topology search) checks its own junctions.]* |
+| 3 | Chain vs tree | **tree** — the `isolation` stage may have `outputPorts.length > 1`. *[Changed 2026-12-06 (Alf approved schema change S2): a `powerStage` with role `switchingCell` may also fan out through `outputPorts[]` (≥ 2) for a non-isolated multi-output cell; every other power role keeps one `outputPort`.]* |
 | 4 | Resonant tank ownership | **TAS convention** — tank lives inside the `inverter` stage (and `Lm` etc. inside `isolation` for LLC). *[Corrected 2026-12-06: originally labelled "Maksimović convention", which is a misattribution — LLC/SRC tanks lie outside his quasi-resonant class (Def. 6.1, B2), so the choice is TAS's own, without a literature basis. Kirchhoff's builders do not follow it: Llc and Dab emit a single `switchingCell` stage holding tank and transformer together (Kirchhoff `src/Llc.cpp:849`, `src/Dab.cpp:534`).]* |
 | 5 | Interleaved phases | **one logical stage** with `phaseCount` integer field |
 | 6 | Controller | **`control` stage** with no power-chain position; references components via `senses[]` / `drives[]` |

@@ -11,7 +11,9 @@ Covers:
       - control stage with inputPort/outputPorts (forbidden)
       - power-chain stage without inputPort/outputPorts (required)
       - opPoint with both / neither outputCurrent and outputPower
-      - non-isolation stage with multiple outputPorts
+      - non-isolation stage with multiple outputPorts (only switchingCell may, S2)
+      - gateSignalGroups (S3), loss breakdown / lossNotComputable /
+        controlVariables (S4), portBinding.returnPort (S5)
       - coupling missing couplingCoefficient
       - coupling endpoint with pin (forbidden)
       - wire/externalPort with couplingCoefficient (forbidden)
@@ -324,10 +326,99 @@ def test_power_stage_cannot_have_senses(tas_validator, flyback_doc):
 
 
 def test_power_stage_cannot_have_multiple_outputs(tas_validator, flyback_doc):
-    # a single-output power stage uses outputPort; an outputPorts array is isolation-only
+    # Power stages do not fan out, except as S2 allows: outputPorts is legal on a
+    # powerStage only for role switchingCell (non-isolated multi-output cell), and
+    # never together with outputPort. An inverter with outputPorts is rejected.
     inv = flyback_doc["topology"]["stages"][0]
+    assert inv["role"] == "inverter"
+    both = copy.deepcopy(flyback_doc)
     inv["outputPorts"] = [inv["outputPort"], {"port": "extra", "type": "hfAc"}]
     del inv["outputPort"]
+    assert_invalid(tas_validator, flyback_doc)
+    # outputPort and outputPorts together → invalid (even for switchingCell)
+    cell = both["topology"]["stages"][0]
+    cell["role"] = "switchingCell"
+    cell["outputPorts"] = [{"port": "o1", "type": "dcOutput"}, {"port": "o2", "type": "dcOutput"}]
+    assert_invalid(tas_validator, both)
+
+
+# --- S2: multi-output switching cell (powerStage.outputPorts, switchingCell only) ---
+
+def _as_switching_cell(flyback_doc):
+    st = flyback_doc["topology"]["stages"][0]
+    st["role"] = "switchingCell"
+    return st
+
+
+def test_switching_cell_two_outputs_valid(tas_validator, flyback_doc):
+    st = _as_switching_cell(flyback_doc)
+    del st["outputPort"]
+    st["outputPorts"] = [{"port": "o1", "type": "dcOutput"}, {"port": "o2", "type": "dcOutput"}]
+    assert_valid(tas_validator, flyback_doc)
+
+
+def test_power_stage_both_output_port_and_output_ports_rejected(tas_validator, flyback_doc):
+    st = _as_switching_cell(flyback_doc)
+    st["outputPorts"] = [{"port": "o1", "type": "dcOutput"}, {"port": "o2", "type": "dcOutput"}]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_power_stage_neither_output_port_nor_output_ports_rejected(tas_validator, flyback_doc):
+    st = _as_switching_cell(flyback_doc)
+    del st["outputPort"]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_output_ports_on_output_filter_rejected(tas_validator, flyback_doc):
+    filt = next(s for s in flyback_doc["topology"]["stages"] if s["role"] == "outputFilter")
+    filt["outputPorts"] = [filt.pop("outputPort"), {"port": "out2", "type": "dcOutput"}]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_switching_cell_one_item_output_ports_rejected(tas_validator, flyback_doc):
+    st = _as_switching_cell(flyback_doc)
+    st["outputPorts"] = [st.pop("outputPort")]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+# --- S3: gate-signal groups ---
+
+def test_gate_signal_groups_with_complement_valid(tas_validator, flyback_doc):
+    flyback_doc["topology"]["gateSignalGroups"] = [
+        {"name": "S1", "members": [{"stage": "inverter", "component": "Q1"}]},
+        {"name": "S1bar", "members": [{"stage": "inverter", "component": "Q2"}], "complementOf": "S1"},
+    ]
+    assert_valid(tas_validator, flyback_doc)
+
+
+def test_gate_signal_group_unknown_field_rejected(tas_validator, flyback_doc):
+    flyback_doc["topology"]["gateSignalGroups"] = [
+        {"name": "S1", "members": [{"stage": "inverter", "component": "Q1"}], "dutyCycle": 0.4},
+    ]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_gate_signal_group_empty_members_rejected(tas_validator, flyback_doc):
+    flyback_doc["topology"]["gateSignalGroups"] = [{"name": "S1", "members": []}]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_gate_signal_group_switch_ref_needs_stage(tas_validator, flyback_doc):
+    flyback_doc["topology"]["gateSignalGroups"] = [{"name": "S1", "members": [{"component": "Q1"}]}]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+# --- S5: return terminal on a port binding ---
+
+def test_port_binding_return_port_accepted(tas_validator, flyback_doc):
+    filt = next(s for s in flyback_doc["topology"]["stages"] if s["role"] == "outputFilter")
+    filt["outputPort"]["returnPort"] = "out_n"
+    assert_valid(tas_validator, flyback_doc)
+
+
+def test_port_binding_empty_return_port_rejected(tas_validator, flyback_doc):
+    filt = next(s for s in flyback_doc["topology"]["stages"] if s["role"] == "outputFilter")
+    filt["outputPort"]["returnPort"] = ""
     assert_invalid(tas_validator, flyback_doc)
 
 
@@ -759,6 +850,100 @@ def test_stage_result_dutyCycle_range(tas_validator, flyback_doc):
             }]
         }
         assert_invalid(tas_validator, flyback_doc)
+
+
+def _with_stage_result(flyback_doc, stage_result):
+    doc = copy.deepcopy(flyback_doc)
+    doc["outputs"] = {"operatingPoints": [{"name": "x", "stageResults": [stage_result]}]}
+    return doc
+
+
+# --- S4: loss breakdown, typed notComputable, control variables ---
+
+def test_loss_breakdown_computed_notcomputable_notapplicable_valid(tas_validator, flyback_doc):
+    assert_valid(tas_validator, _with_stage_result(flyback_doc, {
+        "stage": "rectifier",
+        "lossNotComputable": {"reason": "componentLossNotComputable", "components": ["D1"]},
+        "componentResults": [
+            {"component": "D1", "lossBreakdown": [
+                {"status": "computed", "mechanism": "diodeConduction", "loss": 0.4},
+                {"status": "notComputable", "mechanism": "reverseRecovery", "reason": "missingTestConditions",
+                 "fields": ["manufacturerInfo.datasheetInfo.electrical.reverseRecoveryCharge"]},
+            ]},
+            {"component": "D2", "loss": 0.3, "lossBreakdown": [
+                {"status": "computed", "mechanism": "diodeConduction", "loss": 0.3},
+                {"status": "notApplicable", "mechanism": "reverseRecovery"},
+            ]},
+        ],
+    }))
+
+
+def test_stage_result_loss_and_loss_not_computable_rejected(tas_validator, flyback_doc):
+    assert_invalid(tas_validator, _with_stage_result(flyback_doc, {
+        "stage": "rectifier", "loss": 0.5,
+        "lossNotComputable": {"reason": "componentLossNotComputable", "components": ["D1"]},
+    }))
+
+
+def test_stage_result_neither_loss_nor_loss_not_computable_rejected(tas_validator, flyback_doc):
+    assert_invalid(tas_validator, _with_stage_result(flyback_doc, {"stage": "rectifier", "dutyCycle": 0.4}))
+
+
+def test_component_loss_beside_not_computable_entry_rejected(tas_validator, flyback_doc):
+    assert_invalid(tas_validator, _with_stage_result(flyback_doc, {
+        "stage": "rectifier",
+        "lossNotComputable": {"reason": "componentLossNotComputable", "components": ["D1"]},
+        "componentResults": [{"component": "D1", "loss": 0.4, "lossBreakdown": [
+            {"status": "computed", "mechanism": "diodeConduction", "loss": 0.4},
+            {"status": "notComputable", "mechanism": "reverseRecovery", "reason": "missingData"},
+        ]}],
+    }))
+
+
+def test_loss_breakdown_unknown_mechanism_or_reason_rejected(tas_validator, flyback_doc):
+    for entry in (
+        {"status": "computed", "mechanism": "telepathy", "loss": 0.1},
+        {"status": "notComputable", "mechanism": "reverseRecovery", "reason": "noIdea"},
+        {"status": "notApplicable", "mechanism": "reverseRecovery", "loss": 0.0},
+    ):
+        assert_invalid(tas_validator, _with_stage_result(flyback_doc, {
+            "stage": "rectifier", "loss": 0.1,
+            "componentResults": [{"component": "D1", "lossBreakdown": [entry]}],
+        }))
+
+
+def test_control_variables_valid(tas_validator, flyback_doc):
+    q1 = {"stage": "inverter", "component": "Q1"}
+    q2 = {"stage": "inverter", "component": "Q2"}
+    assert_valid(tas_validator, _with_stage_result(flyback_doc, {
+        "stage": "inverter", "loss": 1.0,
+        "controlVariables": [
+            {"kind": "dutyCycle", "value": 0.45, "switches": [q1]},
+            {"kind": "phaseShift", "value": 30.0, "switches": [q2], "relativeTo": [q1]},
+            {"kind": "switchingFrequency", "value": 100e3, "switches": [q1, q2]},
+        ],
+    }))
+
+
+@pytest.mark.parametrize("cv", [
+    {"kind": "dutyCycle", "value": 1.0, "switches": [{"stage": "inverter", "component": "Q1"}]},
+    {"kind": "phaseShift", "value": 30.0, "switches": [{"stage": "inverter", "component": "Q1"}]},
+    {"kind": "switchingFrequency", "value": 0, "switches": [{"stage": "inverter", "component": "Q1"}]},
+    {"kind": "dutyCycle", "value": 0.5, "switches": []},
+    {"kind": "dutyCycle", "value": 0.5, "switches": [{"component": "Q1"}]},
+    {"kind": "dutyCycle", "value": 0.5, "switches": [{"stage": "inverter", "component": "Q1"}], "phase": 0},
+    {"kind": "deadTime", "value": 1e-7, "switches": [{"stage": "inverter", "component": "Q1"}]},
+])
+def test_control_variable_invalid_variants_rejected(tas_validator, flyback_doc, cv):
+    assert_invalid(tas_validator, _with_stage_result(flyback_doc, {
+        "stage": "inverter", "loss": 1.0, "controlVariables": [cv],
+    }))
+
+
+def test_control_variables_empty_rejected(tas_validator, flyback_doc):
+    assert_invalid(tas_validator, _with_stage_result(flyback_doc, {
+        "stage": "inverter", "loss": 1.0, "controlVariables": [],
+    }))
 
 
 def test_metrics_no_longer_accepts_cost(tas_validator, flyback_doc):

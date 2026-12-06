@@ -14,8 +14,13 @@
     },
     "interStageConnections": {
       "type": "array",
-      "description": "Nets that wire stage terminals together, expose converter external terminals (Vin/Vout/GND), or magnetically couple windings across bricks.",
+      "description": "Nets that wire stage terminals together or expose converter external terminals (Vin/Vout/GND). Magnetic coupling is never expressed here: coupled windings are one multi-winding PEAS component inside a single brick.",
       "items": { "$ref": "#/$defs/interStageConnection" }
+    },
+    "gateSignalGroups": {
+      "type": "array",
+      "description": "Optional. The switch sets of the converter: each group lists switches that are always commanded on and off together, and may name the group it complements. Structural only: timing comes from simulation.stimulus (open loop) or a virtualControl drive (closed loop). A switch belongs to at most one group. Consistency with the drives (equal frequency, dutyCycle and phase within a group; complementary groups at equal frequency with non-overlapping on-intervals) is checked by scripts/validate_topology.py, because a schema cannot compare fields.",
+      "items": { "$ref": "#/$defs/gateSignalGroup" }
     }
   },
 
@@ -23,7 +28,7 @@
 
     "stage": {
       "title": "stage",
-      "$comment": "Closed variants discriminated by role (and, for control, by controlImplementation). Cascade type-signatures (power chain): lineFilter acLine→acLine; rectifier acLine→pulsatingDc; pfc pulsatingDc→dcBus; bulkStorage dcBus→dcBus; switchingCell dcBus→dcBus (non-isolated DC-DC); inverter dcBus→hfAc (owns the resonant tank for LLC/SRC, per Maksimović); isolation hfAc→hfAc[] (branch point for multi-output); outputRectifier hfAc→pulsatingDc; outputFilter pulsatingDc→dcOutput; control senses and drives the power chain (virtual = software/behavioural, physical = real controller circuitry).",
+      "$comment": "Closed variants discriminated by role (and, for control, by controlImplementation). Cascade type-signatures (power chain): lineFilter acLine→acLine; rectifier acLine→pulsatingDc; pfc pulsatingDc→dcBus; bulkStorage dcBus→dcBus; switchingCell dcBus→dcBus (non-isolated DC-DC); inverter dcBus→hfAc (owns the resonant tank for LLC/SRC, per Maksimović); isolation hfAc→hfAc[] (branch point for isolated multi-output); switchingCell may also fan out (dcBus→dcOutput[], non-isolated multi-output); outputRectifier hfAc→pulsatingDc; outputFilter pulsatingDc→dcOutput; control senses and drives the power chain (virtual = software/behavioural, physical = real controller circuitry).",
       "oneOf": [
         { "$ref": "#/$defs/powerStage" },
         { "$ref": "#/$defs/isolationStage" },
@@ -34,10 +39,10 @@
 
     "powerStage": {
       "title": "powerStage",
-      "description": "A single-input, single-output power-chain stage. Instantiates a CIAS brick and types its input and output terminals.",
+      "description": "A power-chain stage with one input and one or more outputs. Instantiates a CIAS brick and types its input and output terminals. Exactly one of outputPort (one output) or outputPorts (two or more outputs) is present; outputPorts is allowed only for role 'switchingCell' (a non-isolated multi-output switching cell).",
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "role", "circuit", "inputPort", "outputPort"],
+      "required": ["name", "role", "circuit", "inputPort"],
       "properties": {
         "name": {
           "type": "string",
@@ -56,7 +61,7 @@
             "outputRectifier",
             "outputFilter"
           ],
-          "description": "Functional role of a single-output power-chain stage."
+          "description": "Functional role of a power-chain stage."
         },
         "phaseCount": {
           "type": "integer",
@@ -66,13 +71,25 @@
         },
         "circuit": { "$ref": "#/$defs/circuitRef" },
         "inputPort": { "$ref": "#/$defs/portBinding" },
-        "outputPort": { "$ref": "#/$defs/portBinding" }
-      }
+        "outputPort": { "$ref": "#/$defs/portBinding" },
+        "outputPorts": {
+          "type": "array",
+          "minItems": 2,
+          "description": "Two or more typed output terminals of a non-isolated multi-output switching cell, one binding per output rail. A single output uses outputPort.",
+          "items": { "$ref": "#/$defs/portBinding" }
+        }
+      },
+      "oneOf": [
+        { "required": ["outputPort"] },
+        { "required": ["outputPorts"] }
+      ],
+      "if": { "required": ["outputPorts"] },
+      "then": { "properties": { "role": { "const": "switchingCell" } } }
     },
 
     "isolationStage": {
       "title": "isolationStage",
-      "description": "The galvanic-isolation branch point (transformer brick). The only stage that may fan out to multiple typed output terminals (multi-output secondaries).",
+      "description": "The galvanic-isolation branch point (transformer brick). May fan out to multiple typed output terminals (multi-output secondaries); a non-isolated multi-output switching cell uses powerStage.outputPorts instead.",
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "role", "circuit", "inputPort", "outputPorts"],
@@ -165,7 +182,7 @@
 
     "portBinding": {
       "title": "portBinding",
-      "description": "Types one terminal of the stage's CIAS brick with its electrical role in the power chain. The direction is implied by where the binding sits (inputPort vs outputPort).",
+      "description": "Types one terminal, or with returnPort a terminal pair, of the stage's CIAS brick with its electrical role in the power chain. The direction is implied by where the binding sits (inputPort vs outputPort).",
       "type": "object",
       "additionalProperties": false,
       "required": ["port", "type"],
@@ -174,6 +191,11 @@
           "type": "string",
           "minLength": 1,
           "description": "Refers to a port.name on this stage's CIAS brick."
+        },
+        "returnPort": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional. port.name on this stage's CIAS brick that is the return (reference) terminal of this binding, so the binding types the pair (port, returnPort): the voltage is V(port) - V(returnPort) and the current returns through returnPort. Needed to type a floating (differential) terminal pair, e.g. a bridge-embedded load. Absent: only port is typed and no return terminal is stated. Must differ from port (validate_topology.py)."
         },
         "type": { "$ref": "#/$defs/portType" }
       }
@@ -257,6 +279,53 @@
         "signal": {
           "type": "string",
           "enum": ["gate", "enable"]
+        }
+      }
+    },
+
+    "gateSignalGroup": {
+      "title": "gateSignalGroup",
+      "description": "One switch set: switches commanded on and off together.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "members"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Group name, unique within this topology (e.g. 'S1', 'S1bar')."
+        },
+        "members": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "The switches of this set, stage-qualified.",
+          "items": { "$ref": "#/$defs/switchRef" }
+        },
+        "complementOf": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of the group this group complements: commanded on exactly while that group is commanded off, apart from dead time. The relation is symmetric; when stated on both groups they must name each other, and a group cannot complement itself (both checked by validate_topology.py)."
+        }
+      }
+    },
+
+    "switchRef": {
+      "title": "switchRef",
+      "description": "A switch inside a stage's brick: stageInstance.component.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "component"],
+      "properties": {
+        "stage": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stage instance whose brick contains the switch."
+        },
+        "component": {
+          "type": "string",
+          "minLength": 1,
+          "description": "component.name of the switch within that stage's brick."
         }
       }
     },

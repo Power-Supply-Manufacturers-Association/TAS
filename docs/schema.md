@@ -88,20 +88,25 @@ TAS
 
 ## topology.json — the assembly
 
-`{ stages[], interStageConnections[] }`, `additionalProperties: false`.
+`{ stages[], interStageConnections[], gateSignalGroups[]? }`, `additionalProperties: false`.
 
 ### stage — `oneOf` (closed variants, discriminated by `role`)
 
 | Variant | role | Shape |
 |---------|------|-------|
-| `powerStage` | `lineFilter`, `rectifier`, `pfc`, `bulkStorage`, `switchingCell`, `inverter`, `outputRectifier`, `outputFilter` | `{name, role, phaseCount?, circuit, inputPort, outputPort}` — single in, single out |
-| `isolationStage` | `isolation` | `{name, role, phaseCount?, circuit, inputPort, outputPorts[]}` — the **only** multi-output stage |
+| `powerStage` | `lineFilter`, `rectifier`, `pfc`, `bulkStorage`, `switchingCell`, `inverter`, `outputRectifier`, `outputFilter` | `{name, role, phaseCount?, circuit, inputPort, outputPort \| outputPorts[≥2]}` — one input; exactly one of `outputPort` / `outputPorts`. `outputPorts` (one binding per rail) is allowed **only for role `switchingCell`** (a non-isolated multi-output cell); every other power role is single-output |
+| `isolationStage` | `isolation` | `{name, role, phaseCount?, circuit, inputPort, outputPorts[]}` — the isolated multi-output branch point (multi-output secondaries) |
 | `virtualControl` | `control` | `{name, role, controlImplementation:"virtual", model?, senses[], drives[]}` — software/behavioural; **no circuit/ports** |
 | `physicalControl` | `control` | `{name, role, controlImplementation:"physical", circuit, ports[]}` — real controller brick, wired electrically; **no senses/drives** |
 
 - `circuit` = `oneOf[ inline CIAS document | URI string ]` (the Lego brick).
-- `portBinding` = `{port, type}` where `port` names a terminal on the stage's brick and
-  `type` ∈ `portType`. Direction is implied by `inputPort` vs `outputPort`.
+- `portBinding` = `{port, returnPort?, type}` where `port` names a terminal on the stage's brick and
+  `type` ∈ `portType`. Direction is implied by `inputPort` vs `outputPort`. The optional
+  `returnPort` names the brick terminal that is the return (reference) of the binding, so the
+  binding types a terminal pair: voltage = V(port) − V(returnPort), current returns through
+  `returnPort`. Needed for a floating (differential) pair, e.g. a bridge-embedded load. Absent:
+  only `port` is typed. `validate_topology.py` is to check it differs from `port` and resolves
+  (not implemented yet).
 - `portType` = `acLine | pulsatingDc | dcBus | hfAc | dcOutput | control`
   (`control` is for a physical controller's gate-drive / feedback / enable nets).
 - `sense` = `oneOf[ componentSense{stage,component,signal} | netSense{net,signal} ]`.
@@ -109,8 +114,21 @@ TAS
 
 **Cascade type-signatures:** lineFilter acLine→acLine · rectifier acLine→pulsatingDc ·
 pfc pulsatingDc→dcBus · bulkStorage/switchingCell dcBus→dcBus · inverter dcBus→hfAc
-(owns the resonant tank) · isolation hfAc→hfAc[] · outputRectifier hfAc→pulsatingDc ·
-outputFilter pulsatingDc→dcOutput.
+(owns the resonant tank) · isolation hfAc→hfAc[] (isolated multi-output) ·
+outputRectifier hfAc→pulsatingDc · outputFilter pulsatingDc→dcOutput. A switchingCell may
+also fan out (dcBus→dcOutput[], non-isolated multi-output) through `outputPorts`.
+
+### gateSignalGroups — optional switch sets
+
+`gateSignalGroup` = `{name, members[≥1, unique], complementOf?}`, closed; `members` are
+`switchRef = {stage, component}` (stage-qualified switch). Each group lists switches that are
+always commanded on and off together; `complementOf` names the group it complements (on exactly
+while that group is off, apart from dead time). Structural only: timing stays in
+`simulation.stimulus` (open loop) or a `virtualControl` drive (closed loop). A switch belongs to
+at most one group. The cross-field rules (members resolve to switch components; unique
+membership; complement symmetric and not self; equal frequency/duty/phase inside a group;
+complementary groups at equal frequency with non-overlapping on-intervals) belong to
+`validate_topology.py` because a schema cannot compare fields (not implemented yet).
 
 ### interStageConnection — `oneOf` (discriminated by `kind`)
 
@@ -184,8 +202,12 @@ A TAS may carry **both** a `virtualControl` stage (closed loop) and `simulation.
 | `operatingPoints[]` | `operatingPointResult`, `required: [name]`: `{name, efficiency?, switchingFrequency?, inputCurrent?, achievedPowerFactor?, achievedHoldUpTime?, outputResults[]?, stageResults[]?}` |
 | `inputCurrentResult` | `{rms?, peak?, ripplePkPk?}`, A |
 | `outputResult` | `required: [name]`: `{name, voltageMean?, voltageRipplePkPk?, currentMean?}` |
-| `stageResult` | `required: [stage, loss]`: `{stage, loss, dutyCycle?, componentResults[]?}` |
-| `componentResult` | `required: [component]`: `{component, loss?, temperature?}` |
+| `stageResult` | `required: [stage]`: `{stage, loss \| lossNotComputable, dutyCycle?, controlVariables[≥1]?, componentResults[]?}` — exactly one of `loss` (W) or `lossNotComputable = {reason: "componentLossNotComputable", components[≥1]}` (the stage total cannot be stated because those components have a notComputable mechanism). `dutyCycle` is for a stage with a single duty control; other stages use `controlVariables` |
+| `controlVariable` | `oneOf` discriminated by `kind`: `dutyCycle{value (0,1), switches[]}` · `phaseShift{value (degrees), switches[], relativeTo[]}` · `switchingFrequency{value (Hz, >0), switches[]}`; `switches`/`relativeTo` are `topology.json` `switchRef`s `{stage, component}`. Values reached by regulation at this OP, not inputs |
+| `componentResult` | `required: [component]`: `{component, loss?, lossBreakdown[]?, temperature?}` — with `lossBreakdown`, `loss` is the sum of the computed entries and is **absent** when any entry is notComputable (schema-enforced) |
+| `mechanismLoss` | `oneOf` discriminated by `status`: `computed{mechanism, loss (W)}` · `notComputable{mechanism, reason, fields[]?}` · `notApplicable{mechanism}` (the mechanism does not exist for this device class — not missing data). A mechanism that cannot be computed is stated as notComputable, never as 0. Each mechanism at most once per component (consumer check) |
+| `lossMechanism` | `switchConduction \| diodeConduction \| switchingOverlap \| capacitiveTurnOn \| reverseRecovery \| gateDrive \| magneticCore \| magneticWindingDc \| magneticWindingAc \| capacitorEsr \| resistor` |
+| `notComputableReason` | `missingData \| missingTestConditions \| outsideDataRange \| modelNotAvailable`; `fields` lists the part-record fields (dotted PEAS paths) behind the refusal |
 
 There is no `waveforms` field — time-domain results are not modelled here, only
 scalar per-OP/per-stage/per-component figures (loss, temperature, duty cycle,
