@@ -58,6 +58,16 @@ THE SEVEN RULES (each one is a defect that actually shipped)
     writes beside it. Unlike rule 4 this is an identity WITHIN ONE ROW, so it
     does not need a cohort, a shared stem or a contiguous run -- which is
     precisely how it catches the generated families rule 4 cannot see.
+ 8. ORDERABLE CODES ARE THE MAKER'S OWN LIST (manufacturerInfo.orderableCodes,
+    PEAS 2026-12-06, Alf approved 2026-12-05). A row that carries codes must
+    name the field in a provenance entry's `fields`; no code may repeat the
+    row's own identity or another code of the row; and, against the known
+    catalogue, no code may equal or spelling-twin another identity or code of
+    the same manufacturer. A candidate whose identity IS a known row's code is
+    an ordering-code variant of that row: enrich it, do not add a second one.
+    Refusal.rule is a CodeRule member. The gate cannot see whether a list came
+    from the vendor or from a suffix grammar; the provenance entry is the claim
+    a reviewer checks.
 
 WHAT EACH RULE DELIBERATELY DOES *NOT* DO -- a gate that refuses everything is
 as useless as one that refuses nothing, so every rule carries its counter-example:
@@ -120,6 +130,7 @@ THE DOCUMENT-EVIDENCE STORE (rule 2's second path; approved by Alf 2026-10-17)
 from __future__ import annotations
 
 import argparse
+import enum
 import gzip
 import hashlib
 import json
@@ -786,17 +797,63 @@ def manufacturer_infos(node):
             yield from manufacturer_infos(v)
 
 
+class CodeRule(enum.StrEnum):
+    """Refusal.rule of rule 8 (manufacturerInfo.orderableCodes). Fixed codes: callers and
+    tests switch on these, never on the message text."""
+    MALFORMED = "8-malformed"   # orderableCodes is not a list of {code: non-blank string}
+    SELF = "8-self"             # a code equals the row's own partNumber or reference
+    REPEATED = "8-repeated"     # a code is listed twice in the row
+    UNSOURCED = "8-unsourced"   # no provenance entry lists manufacturerInfo.orderableCodes
+    KNOWN = "8-known"           # a code equals another known identity or code, same manufacturer
+    TWIN = "8-twin"             # a code differs from one only by '-', '_', '/' or spaces
+    VARIANT = "8-variant"       # the row's identity is a known row's orderable code
+
+
+ORDERABLE_CODES_FIELD = "manufacturerInfo.orderableCodes"
+
+
+def orderable_codes(mi):
+    """(codes as printed, problems) of one manufacturerInfo. `problems` lists what makes the
+    field malformed; codes are returned only from well-formed entries. No field -> ([], [])."""
+    if not isinstance(mi, dict) or "orderableCodes" not in mi:
+        return [], []
+    oc = mi["orderableCodes"]
+    if not isinstance(oc, list):
+        return [], ["orderableCodes is %s, not a list" % type(oc).__name__]
+    codes, problems = [], []
+    for i, e in enumerate(oc):
+        c = e.get("code") if isinstance(e, dict) else None
+        if not isinstance(c, str) or not c.strip():
+            problems.append("orderableCodes[%d] has no non-blank string code: %r" % (i, e))
+        else:
+            codes.append(c)
+    return codes, problems
+
+
 def _identity_fields(mi, fields):
+    """[(identity as printed, owner)] of one manufacturerInfo. `owner` is None for the row's
+    own partNumber/reference and the row's identity for each of its orderableCodes."""
     out = []
     for f in fields:
         if f == "partNumber":
             v = first(mi, ["datasheetInfo", "part", "partNumber"])
         elif f == "reference":
             v = mi.get("reference")
+        elif f == "orderableCodes":
+            continue
         else:
-            raise ValueError("unknown identity field %r (partNumber | reference)" % f)
+            raise ValueError("unknown identity field %r (partNumber | reference | orderableCodes)" % f)
         if isinstance(v, str) and v.strip():
-            out.append(v)
+            out.append((v, None))
+    if "orderableCodes" in fields:
+        codes, problems = orderable_codes(mi)
+        if problems:
+            raise ValueError("malformed manufacturerInfo.orderableCodes: %s" % "; ".join(problems))
+        owner = out[0][0] if out else None
+        if codes and owner is None:
+            raise ValueError("orderableCodes %r on a row with neither partNumber nor reference: "
+                             "a code must belong to an identity" % (codes,))
+        out += [(c, owner) for c in codes]
     return out
 
 
@@ -807,6 +864,9 @@ class KnownSpellings:
         # (manufacturer_key or None, spelling_key)
         #   -> {exact spelling: (where, as printed, manufacturer as printed or None)}
         self._by_key = {}
+        # (manufacturer_key or None, exact spelling of an orderable code)
+        #   -> {(where, owner identity as printed, manufacturer as printed or None)}
+        self._codes = {}
 
     def __len__(self):
         return len(self._by_key)
@@ -822,11 +882,30 @@ class KnownSpellings:
                 exact_spelling(ident), (where, ident, printed))
             self._ordering = None
 
-    def add_file(self, path, where, fields=("partNumber", "reference"), skip=None):
+    def add_code(self, code, owner, manufacturer, where):
+        """Index `code` as an orderable code of the identity `owner` (both as printed)."""
+        self.add(code, manufacturer, "%s (orderable code of %s)" % (where, owner))
+        m = manufacturer_key(manufacturer)
+        printed = " ".join(manufacturer.split()) if m is not None else None
+        self._codes.setdefault((m, exact_spelling(code)), set()).add((where, owner, printed))
+
+    def code_owners(self, ident, manufacturer):
+        """[(where, owner, manufacturer)] of known rows that list `ident` (exact spelling) as
+        an orderable code, same manufacturer (plus entries naming none); [] when none."""
+        m = manufacturer_key(manufacturer)
+        if m is None:
+            raise ValueError(
+                "identity %r has no manufacturer name -- identity is (part number, "
+                "manufacturer), so it cannot be compared" % (ident,))
+        e = exact_spelling(ident)
+        return sorted(self._codes.get((None, e), set()) | self._codes.get((m, e), set()))
+
+    def add_file(self, path, where, fields=("partNumber", "reference", "orderableCodes"),
+                 skip=None):
         """Index the identity (`fields`) and manufacturer name of every record of
         an NDJSON file (read-only). `skip(ident, manufacturer)` -> True leaves an
         identity out. A line that is not JSON raises -- an index that silently
-        drops rows would admit their duplicates."""
+        drops rows would admit their duplicates. So does a malformed orderableCodes."""
         with open(path, "rb") as fh:
             for n, line in enumerate(fh, 1):
                 if not line.strip():
@@ -838,9 +917,18 @@ class KnownSpellings:
                                      "known identities" % (path, n, e))
                 for mi in manufacturer_infos(rec):
                     mfr = mi.get("name")
-                    for ident in _identity_fields(mi, fields):
-                        if skip is None or not skip(ident, mfr):
+                    try:
+                        idents = _identity_fields(mi, fields)
+                    except ValueError as e:
+                        raise ValueError("%s:%d: %s -- cannot index the known identities"
+                                         % (path, n, e))
+                    for ident, owner in idents:
+                        if skip is not None and skip(ident, mfr):
+                            continue
+                        if owner is None:
                             self.add(ident, mfr, where)
+                        else:
+                            self.add_code(ident, owner, mfr, where)
         return self
 
     def _known(self, ident, manufacturer):
@@ -909,6 +997,82 @@ def twin_reason(known):
     return ("spelling twin: differs from %s only by '-', '_', '/' or spaces, same "
             "manufacturer; admit only if the vendor prints both"
             % ", ".join(known_label(e) for e in known))
+
+
+# ---------------------------------------------------------------------------
+# rule 8 -- orderable codes (manufacturerInfo.orderableCodes)
+# ---------------------------------------------------------------------------
+
+def _claims_orderable_codes(entry):
+    fs = entry.get("fields") if isinstance(entry, dict) else None
+    return isinstance(fs, list) and any(
+        isinstance(f, str) and (f == ORDERABLE_CODES_FIELD or f.startswith(ORDERABLE_CODES_FIELD + ".")
+                                or f.startswith(ORDERABLE_CODES_FIELD + "["))
+        for f in fs)
+
+
+def check_orderable_codes(body):
+    """Rule 8, per record: well-formed, none repeats the row's identity or another code of
+    the row, and a provenance entry (datasheetInfo.provenance or manufacturerInfo.provenance)
+    lists manufacturerInfo.orderableCodes in its fields."""
+    mi = body.get("manufacturerInfo") if isinstance(body, dict) else None
+    if not isinstance(mi, dict) or "orderableCodes" not in mi:
+        return []
+    ident = identity_of(body) or "<no identity>"
+    codes, problems = orderable_codes(mi)
+    out = [Refusal(CodeRule.MALFORMED, ident, p) for p in problems]
+    own = {exact_spelling(v) for v, _ in _identity_fields(mi, ("partNumber", "reference"))}
+    seen = set()
+    for c in codes:
+        e = exact_spelling(c)
+        if e in own:
+            out.append(Refusal(CodeRule.SELF, ident, "orderable code %r is the row's own identity: "
+                               "list only the OTHER codes the maker prints for this part" % c))
+        elif e in seen:
+            out.append(Refusal(CodeRule.REPEATED, ident, "orderable code %r is listed twice" % c))
+        seen.add(e)
+    own_prov = mi.get("provenance") if isinstance(mi.get("provenance"), list) else []
+    if not any(_claims_orderable_codes(p) for p in provenance_of(body) + own_prov):
+        out.append(Refusal(CodeRule.UNSOURCED, ident,
+                           "orderableCodes without a source: no provenance entry lists %s in its "
+                           "fields; the codes must come from the maker's own list, never from a "
+                           "suffix pattern" % ORDERABLE_CODES_FIELD))
+    return out
+
+
+def check_codes_against(body, known):
+    """Rule 8 against a KnownSpellings: each orderable code that equals (CodeRule.KNOWN) or
+    spelling-twins (CodeRule.TWIN) a known identity or code of the same manufacturer. A row
+    naming no manufacturer is refused by rule 1 and not compared here."""
+    mi = body.get("manufacturerInfo") if isinstance(body, dict) else None
+    if not isinstance(mi, dict):
+        return []
+    mfr = mi.get("name")
+    if manufacturer_key(mfr) is None:
+        return []
+    ident = identity_of(body) or "<no identity>"
+    out = []
+    for c in orderable_codes(mi)[0]:
+        v = known.verdict(c, mfr)
+        if v is None:
+            continue
+        if v[0] == "duplicate":
+            out.append(Refusal(CodeRule.KNOWN, ident, "orderable code %r is already known as %s: "
+                               "one code names one part" % (c, known_label(v[1:]))))
+        else:
+            out.append(Refusal(CodeRule.TWIN, ident, "orderable code %r is a spelling twin of %s "
+                               "(differs only by '-', '_', '/' or spaces, same manufacturer); "
+                               "admit only if the vendor prints both"
+                               % (c, ", ".join(known_label(x) for x in v[1]))))
+    return out
+
+
+def variant_refusal(ident, owners):
+    """CodeRule.VARIANT for an identity that known rows list as their orderable code."""
+    return Refusal(CodeRule.VARIANT, ident,
+                   "ordering-code variant: %s lists it as an orderable code; enrich that row "
+                   "instead of adding a second one"
+                   % ", ".join("%s %s%s" % (w, o, " (%s)" % m if m else "") for w, o, m in owners))
 
 
 # ---------------------------------------------------------------------------
@@ -1608,12 +1772,17 @@ class IngestGate:
                                         "manufacturer cannot be checked for duplicates"))
             else:
                 v = self.known.verdict(identity_of(body), mfr)
-                if v is not None and v[0] == "duplicate":
+                owners = self.known.code_owners(identity_of(body), mfr)
+                if owners:
+                    refusals.append(variant_refusal(identity_of(body), owners))
+                elif v is not None and v[0] == "duplicate":
                     refusals.append(Refusal(1, identity_of(body), "%s (%s)"
                                             % (ALREADY_KNOWN, known_label(v[1:]))))
                 elif v is not None:
                     refusals.append(Refusal(HELD_TWIN, identity_of(body),
                                             twin_reason(v[1])))
+                refusals += check_codes_against(body, self.known)
+        refusals += check_orderable_codes(body)
         refusals += check_citation(body)
         refusals += check_units(body, self.cat.fields)
         if self.cat.disc == ["semiconductor", "mosfet"]:
@@ -1743,14 +1912,20 @@ class IngestGate:
                                    "manufacturer cannot be checked for duplicates"))
                 continue
             v = seen.verdict(ident, name)
-            if v is not None and v[0] == "duplicate":
+            owners = seen.code_owners(ident, name)
+            if owners:
+                out.append(variant_refusal(ident, owners))
+            elif v is not None and v[0] == "duplicate":
                 out.append(Refusal(1, ident,
                                    "duplicate identity within manufacturer %r -- two "
                                    "rows cannot be the same part (%s)"
                                    % (name, known_label(v[1:]))))
             elif v is not None:
                 out.append(Refusal(HELD_TWIN, ident, twin_reason(v[1])))
+            out += check_codes_against(body, seen)
             seen.add(ident, name, "earlier batch row")
+            for c in orderable_codes(body.get("manufacturerInfo"))[0]:
+                seen.add_code(c, ident, name, "earlier batch row")
         return out
 
     # rule 2, cross-row: the same document standing in for many different parts

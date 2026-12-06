@@ -439,6 +439,25 @@ std::optional<PartScore> Scorer::score(const json& record, const std::string& ca
     std::string pn = string_at(part, "partNumber");
     if (pn.empty()) pn = string_at(mi, "reference");
     ps.identity_pn = normalise_pn(pn);
+    ps.identity_pns.push_back(ps.identity_pn);
+    if (mi) {
+        if (const auto oc = mi->find("orderableCodes"); oc != mi->end()) {
+            if (!oc->is_array())
+                throw MalformedRecord("metrics: manufacturerInfo.orderableCodes of '" + pn + "' is not a list");
+            for (const auto& c : *oc) {
+                const auto code = c.is_object() ? c.find("code") : c.end();
+                if (!c.is_object() || code == c.end() || !code->is_string())
+                    throw MalformedRecord("metrics: an orderableCodes entry of '" + pn +
+                                          "' has no string 'code': " + c.dump());
+                std::string n = normalise_pn(code->get_ref<const std::string&>());
+                if (n.empty())
+                    throw MalformedRecord("metrics: orderable code '" + code->get<std::string>() + "' of '" + pn +
+                                          "' is empty once normalised");
+                if (std::find(ps.identity_pns.begin(), ps.identity_pns.end(), n) == ps.identity_pns.end())
+                    ps.identity_pns.push_back(std::move(n));
+            }
+        }
+    }
     ps.identity_mfr = manufacturer_key(string_at(mi, "name"));
     if (const auto a = aliases_.find(ps.identity_mfr); a != aliases_.end()) ps.identity_mfr = a->second;
     return ps;
@@ -476,7 +495,7 @@ CatalogueTotals Scorer::score_file(const std::string& path, const std::string& c
         acc("valid", c.valid);
         if (!ps->blade_error.empty()) ++t.blade_errors;
         for (const auto& code : ps->blade_codes) ++t.blade_code_counts[code];
-        ids.emplace(ps->identity_pn, ps->identity_mfr);
+        for (const auto& pn : ps->identity_pns) ids.emplace(pn, ps->identity_mfr);
     }
     t.distinct = ids.size();
     return t;

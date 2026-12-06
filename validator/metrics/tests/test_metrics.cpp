@@ -233,3 +233,80 @@ TEST_CASE("manufacturer aliases collapse identities", "[metrics]") {
     CHECK_THROWS(Scorer(kSpec, json::parse(R"({"manufacturers": [{"name": "A", "aliases": ["X"]},
                                                                 {"name": "B", "aliases": ["x"]}]})")));
 }
+
+// manufacturerInfo.orderableCodes (PEAS, Alf approved 2026-12-05): every code the maker lists
+// under a part joins the COVERAGE distinct set beside the part's own identity.
+namespace {
+
+json with_codes(const char* reference, std::vector<std::string> codes) {
+    json rec = diode(json::array({provenance("valuesReadFromSource", "manufacturer", nullptr)}));
+    json& mi = rec["semiconductor"]["diode"]["manufacturerInfo"];
+    mi["reference"] = reference;
+    mi["datasheetInfo"]["part"]["partNumber"] = reference;
+    if (!codes.empty()) {
+        mi["orderableCodes"] = json::array();
+        for (const auto& c : codes) mi["orderableCodes"].push_back({{"code", c}});
+    }
+    return rec;
+}
+
+CatalogueTotals score_rows(const Scorer& s, const std::vector<json>& rows) {
+    const std::string path = "tas_metrics_codes_test.ndjson";
+    {
+        std::ofstream o(path);
+        for (const auto& r : rows) o << r.dump() << "\n";
+    }
+    const auto t = s.score_file(path, "diodes", 0.0, std::string(rows.size(), '1'));
+    std::remove(path.c_str());
+    return t;
+}
+
+}  // namespace
+
+TEST_CASE("orderable codes: a row with 2 codes counts 3", "[metrics][orderable_codes]") {
+    const Scorer s(kSpec);
+    const json rec = with_codes("UCC21520", {"UCC21520DWR", "UCC21520ADW"});
+    const auto p = s.score(rec, "diodes", true, 0.0);
+    REQUIRE(p);
+    CHECK(p->identity_pn == "UCC21520");
+    CHECK(p->identity_pns == std::vector<std::string>{"UCC21520", "UCC21520DWR", "UCC21520ADW"});
+    const auto t = score_rows(s, {rec});
+    CHECK(t.live == 1);
+    CHECK(t.distinct == 3);
+}
+
+TEST_CASE("orderable codes: a code equal to its own reference counts once", "[metrics][orderable_codes]") {
+    const Scorer s(kSpec);
+    // the same spelling, and a spelling that normalises onto the reference
+    const json rec = with_codes("UCC21520", {"UCC21520", "ucc-21520"});
+    CHECK(s.score(rec, "diodes", true, 0.0)->identity_pns == std::vector<std::string>{"UCC21520"});
+    CHECK(score_rows(s, {rec}).distinct == 1);
+}
+
+TEST_CASE("orderable codes: one code on two rows counts once", "[metrics][orderable_codes]") {
+    const Scorer s(kSpec);
+    const auto t = score_rows(s, {with_codes("LM324", {"LM324DR"}), with_codes("LM324A", {"LM324DR"})});
+    CHECK(t.live == 2);
+    CHECK(t.distinct == 3);  // LM324, LM324A, LM324DR
+}
+
+TEST_CASE("orderable codes: same code from two manufacturers counts twice", "[metrics][orderable_codes]") {
+    const Scorer s(kSpec);
+    json other = with_codes("LM324A", {"LM324DR"});
+    other["semiconductor"]["diode"]["manufacturerInfo"]["name"] = "Other Semi";
+    CHECK(score_rows(s, {with_codes("LM324", {"LM324DR"}), other}).distinct == 4);
+}
+
+TEST_CASE("orderable codes: a malformed list is refused, not guessed", "[metrics][orderable_codes]") {
+    const Scorer s(kSpec);
+    json rec = with_codes("UCC21520", {});
+    json& mi = rec["semiconductor"]["diode"]["manufacturerInfo"];
+    mi["orderableCodes"] = "UCC21520DWR";
+    CHECK_THROWS_AS(s.score(rec, "diodes", true, 0.0), MalformedRecord);
+    mi["orderableCodes"] = json::array({"UCC21520DWR"});
+    CHECK_THROWS_AS(s.score(rec, "diodes", true, 0.0), MalformedRecord);
+    mi["orderableCodes"] = json::array({{{"packing", "tube"}}});
+    CHECK_THROWS_AS(s.score(rec, "diodes", true, 0.0), MalformedRecord);
+    mi["orderableCodes"] = json::array({{{"code", "-/"}}});
+    CHECK_THROWS_AS(s.score(rec, "diodes", true, 0.0), MalformedRecord);
+}

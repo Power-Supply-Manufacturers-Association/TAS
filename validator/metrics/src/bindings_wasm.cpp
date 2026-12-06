@@ -23,6 +23,7 @@ std::string score_json(const Scorer& s, const std::string& record, const std::st
                 {"checks", checks},
                 {"kind", ps->kind},
                 {"pn", ps->identity_pn},
+                {"pns", ps->identity_pns},
                 {"manufacturer", ps->identity_mfr},
                 {"blade_codes", ps->blade_codes},
                 {"blade_error", ps->blade_error}}

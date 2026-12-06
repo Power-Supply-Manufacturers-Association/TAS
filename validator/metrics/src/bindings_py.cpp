@@ -34,6 +34,7 @@ py::object part_dict(const std::optional<PartScore>& ps) {
     d["checks"] = checks_dict(ps->checks);
     d["kind"] = ps->kind;
     d["pn"] = ps->identity_pn;
+    d["pns"] = ps->identity_pns;
     d["manufacturer"] = ps->identity_mfr;
     d["blade_codes"] = ps->blade_codes;
     d["blade_error"] = ps->blade_error;

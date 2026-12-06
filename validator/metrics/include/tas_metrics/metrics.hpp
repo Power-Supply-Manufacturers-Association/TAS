@@ -22,6 +22,7 @@
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,11 @@ struct PartScore {
     Checks checks;
     std::string kind;                       // inner wrap key for '*' wraps (analog, timeBase)
     std::string identity_pn;                // normalised part number
+    // Every part number the part is counted under in the COVERAGE numerator: identity_pn
+    // first, then each manufacturerInfo.orderableCodes[].code (PEAS, landed 2026-12-06),
+    // normalised, each listed once. A code is the same part under another orderable
+    // number, so (pn, identity_mfr) for every entry joins the distinct set.
+    std::vector<std::string> identity_pns;
     std::string identity_mfr;               // manufacturer_key() of the canonical manufacturer name
     std::vector<std::string> blade_codes;   // Blade Runner findings (SUSPICIOUS + IMPOSSIBLE)
     std::string blade_error;                // Blade Runner threw on this record (scored invalid)
@@ -56,11 +62,18 @@ struct CatalogueTotals {
     std::size_t malformed = 0;     // rows that do not unwrap to a part object (score 0)
     std::size_t schema_failed = 0; // rows the caller marked schema-invalid
     std::size_t blade_errors = 0;  // rows Blade Runner could not evaluate
-    std::size_t distinct = 0;      // distinct (normalised pn, manufacturer)
+    std::size_t distinct = 0;      // distinct (normalised pn, manufacturer) over every identity_pns entry
     double sum = 0.0;              // sum of part scores (malformed rows add 0)
     std::map<std::string, double> check_sum;
     std::map<std::string, std::size_t> check_n;
     std::map<std::string, std::size_t> blade_code_counts;
+};
+
+// A field the scorer reads for identity has a shape it cannot interpret (for example
+// manufacturerInfo.orderableCodes that is not a list of {code: string} objects). The scorer
+// refuses to guess: the row is reported, never silently counted under a partial identity.
+struct MalformedRecord : std::invalid_argument {
+    using std::invalid_argument::invalid_argument;
 };
 
 class Scorer {
@@ -77,7 +90,8 @@ public:
     // Score one record of catalogue `catalogue` (a key of spec.catalogues).
     // `schema_ok` comes from the caller's JSON-Schema validation (there is no 2020-12
     // validator in C++); `url_alive` is the catalogue's measured alive rate (0..1).
-    // Returns nullopt when the record does not unwrap to a part object.
+    // Returns nullopt when the record does not unwrap to a part object. Throws MalformedRecord
+    // when manufacturerInfo.orderableCodes is present but malformed.
     std::optional<PartScore> score(const json& record, const std::string& catalogue,
                                    bool schema_ok, double url_alive) const;
 

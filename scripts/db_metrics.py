@@ -38,6 +38,12 @@ brands; staging/coverage/REESTIMATE.md). The v1 universe (DSA-served entries onl
 stays in coverage_estimate.json for comparison. Both sides
 key a part on (canonical manufacturer, normalised mpn), the canonical name coming from
 scripts/manufacturer_aliases.json. Quarantined parts are not counted as covered.
+A live part is counted under its own part number AND under every code in its
+manufacturerInfo.orderableCodes (PEAS, landed 2026-12-06; Alf approved 2026-12-05 that codes count in
+the numerator, because the v2 universe is already counted in orderable codes). Each code is one
+(canonical manufacturer, normalised code) key in the same distinct set, so a code equal to the
+part's own number, or listed by two rows of one maker, counts once; the same code from two makers
+counts twice. The C++ scorer throws on a malformed orderableCodes list rather than guess.
 
 Outputs docs/metrics/QUALITY.md (overwritten) and appends one line per run to
 docs/metrics/history.ndjson.
