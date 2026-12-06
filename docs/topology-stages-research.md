@@ -4,6 +4,31 @@
 > *informed* the stage design; it does not describe the current schema. For the live
 > CIAS/TAS model (bricks, stages, agnostic simulation), see [`schema.md`](schema.md).
 
+> **Corrections 2026-12-06.** The original review (2026-06-18) was checked against the primary
+> sources (Maksimović thesis 1989 and PESC 1989, Maksimović & Ćuk 1991, Erickson 1983,
+> Tymerski & Vorpérian 1988, Landsman 1979). Statements that contradicted them were corrected in
+> place; each corrected spot carries a *[Corrected 2026-12-06]* tag. What changed:
+> 1. §1 item 1: *n* is the number of inductors (equal to the number of capacitors), not the
+>    number of reactive elements; the switch term is half the switch count (Prop. 3.4).
+> 2. §1 item 2: "the switch count is fixed by the topology, not free" was only partly right
+>    (placement can vary; switched coupled inductors replace four switches with two).
+> 3. §1 item 4: coupling needs identical *or proportional* inductor voltage waveforms.
+> 4. §1 QR paragraph: the six classes come from adding one resonant L *and* one resonant C.
+> 5. §1: added a scope note: Maksimović's admissibility rule A3 excludes switched-capacitor
+>    converters by definition, and this stage taxonomy was built without switched-capacitor or
+>    hybrid converters in view.
+> 6. §2 Level 2: the canonical three-terminal switching cell is Landsman 1979, not "Ćuk's";
+>    Tymerski & Vorpérian's three-terminal converter cells came later (1988).
+> 7. §2 Level 2: "LLC = boost cell + resonant tank + rectifier" and "cells generate the entire
+>    isolated converter family" have no support in the reviewed papers and were removed.
+> 8. §2 Level 3 and References: Tymerski & Vorpérian is cited as the 1988 IEEE TAES journal
+>    paper; the 1986 INTELEC citation could not be confirmed.
+> 9. §2 Level 4: the five Erickson–Maksimović operations are *common construction operations*,
+>    not "the complete generative grammar"; systematic synthesis finds converters they miss.
+> 10. §4 question 4 and §5 decision 4: the resonant-tank placement is a TAS convention, not a
+>    "Maksimović convention" (his quasi-resonant class excludes LLC/SRC tanks). Kirchhoff's
+>    builders do not follow it.
+
 Background research before extending TAS to break a converter topology into named stages
 (e.g. *EMI filter → rectifier → PFC → bulk → inverter → isolation → output rectifier → output filter*).
 
@@ -36,17 +61,25 @@ Maksimović's central abstraction (which is the one we should adopt) is:
 From that single defining assumption he derives **general properties** that bound *any* PWM
 converter regardless of how it is drawn:
 
-1. **Reactance count ↔ conversion ratio.** A PWM converter with *n* reactive elements (L+C) can
-   only realise a DC conversion ratio *M(D)* of bounded complexity (specifically, *M(D)* is a
-   ratio of polynomials in *D* whose degree is bounded by *n* and the number of switches).
-2. **Switch count constraint.** The number of switches in the two switched networks is fixed by
-   the topology — not free.
+1. **Reactance count ↔ conversion ratio.** A PWM converter with *n* inductors (and, when the DC
+   solution is unique, the same number *n* of capacitors — Prop. 3.3) can only realise a DC
+   conversion ratio *M(D)* of bounded complexity: *M(D)* is a ratio of polynomials in *D* with
+   deg *M* ≤ min(*n*, *n<sub>s</sub>*), where *n<sub>s</sub>* is half the number of switches
+   (Prop. 3.4). *[Corrected 2026-12-06: originally "n reactive elements (L+C)".]*
+2. **Switch count constraint.** Switches come in S–Ŝ pairs (*n̂<sub>s</sub>* = *n<sub>s</sub>*,
+   Prop. 3.2, so the count is even), and the synthesis inserts only the switches that are
+   necessary. The count is *not* fully fixed by the topology, though: switch placement can vary
+   (several cells have more than one valid switch arrangement), one inductor plus four switches
+   can be replaced by a pair of switched coupled inductors plus two switches, and the PESC 1989
+   enumeration produces cells with anywhere from 2 to 10 switches. *[Corrected 2026-12-06:
+   originally "fixed by the topology — not free".]*
 3. **Continuous-terminal-current ("non-pulsating") constraint.** Whether *Iin* and/or *Iout* can
    be made continuous depends on whether an inductor sits at the corresponding terminal in
    *both* switched states; this is a topological property, not a sizing question.
-4. **Inductor coupling constraint.** Inductors that carry identical voltage waveforms in both
-   switched states *can* be coupled (Ćuk, SEPIC, Zeta — coupled-inductor variants); inductors
-   that don't, can't.
+4. **Inductor coupling constraint.** Inductors that carry identical or proportional voltage
+   waveforms in both switched states *can* be coupled (Ćuk, SEPIC, Zeta — coupled-inductor
+   variants); inductors that don't, can't. *[Corrected 2026-12-06: "or proportional" added —
+   thesis p.11; turns ratios need it.]*
 
 He then turns this into a **synthesis algorithm**: given a spec
 `(target M(D), # reactances, # switches, # transistors, terminal-current properties,
@@ -54,9 +87,16 @@ coupling allowed?)`, the algorithm enumerates **all** PWM topologies that satisf
 boost, buck-boost, Ćuk, SEPIC, Zeta, and a handful of previously-unidentified topologies fall
 out as the complete enumeration for small *n*.
 
+*Scope note [added 2026-12-06]:* the completeness is relative to Maksimović's definition of a
+PWM network. His admissibility rule A3 forbids loops made only of capacitors (and the source)
+and cut-sets made only of inductors, so **switched-capacitor converters are excluded by
+definition** ("the conversion ratio cannot be controlled by varying the duty ratio D").
+Erickson 1983 excludes capacitor loops too. The stage taxonomy in this document was built
+without switched-capacitor or hybrid SC/inductive converters in view.
+
 The QR (quasi-resonant) half of the thesis does the same trick for soft-switched converters:
-take a 2-switch PWM "parent", add resonant L and/or C, enumerate the topologically distinct
-positions, and you get exactly **6 QR classes** (ZV, ZC, ZV-QSW, ZC-QSW, plus two new ones he
+take a 2-switch PWM "parent", add one resonant L and one resonant C (Definition 6.1), enumerate
+the topologically distinct positions, and you get exactly **6 QR classes** (ZV, ZC, ZV-QSW, ZC-QSW, plus two new ones he
 named Q<sub>n</sub>-PWM / Q<sub>f</sub>-PWM). Multi-resonant (MR) families fall out by the same
 construction.
 
@@ -121,7 +161,13 @@ has natural *parts* — (a) the **switching cell** that realises *M(D)*, and (b)
 **effective output filter** *(Le, Ce)*. Those are two stages. Adding a transformer adds an
 **isolation stage**. Adding an input EMI filter adds a **filter stage**. Etc.
 
-### Level 2 — Canonical switching cells (Ćuk's three-terminal cells)
+### Level 2 — Canonical switching cells (three-terminal cells: Landsman 1979; Tymerski & Vorpérian 1988)
+
+*[Corrected 2026-12-06: originally titled "Ćuk's three-terminal cells". The canonical
+three-terminal switching cell — one SPDT switch, one inductor, one capacitor, from which buck,
+boost and buck-boost follow by choosing the grounded terminal — is E. E. Landsman, "A unifying
+derivation of switching DC-DC converter topologies", PESC 1979, pp. 239–243. Tymerski &
+Vorpérian's three-terminal "converter cells" (IEEE TAES 1988) came later.]*
 
 The three primitive PWM cells, each containing one inductor and the active+passive switch pair:
 
@@ -131,11 +177,16 @@ The three primitive PWM cells, each containing one inductor and the active+passi
 | **Boost cell** | *1/(1−D)* | boost, PFC boost, boost-derived |
 | **Buck-boost cell** | *D/(1−D)* | buck-boost, flyback, Ćuk, SEPIC, Zeta (after rearrangement) |
 
-Cascading two cells gives quadratic converters (e.g. *D²/(1−D)²* for cascaded buck-boost).
-Stacking, paralleling, transformer-coupling, and inverting these cells generates **the entire
-isolated converter family** (forward = buck cell + transformer; flyback = buck-boost cell with
-the inductor split into a coupled pair; PSFB = buck cell + bridge + transformer; LLC = boost
-cell + resonant tank + rectifier; etc.).
+Cascading two cells gives quadratic converters (e.g. *D²/(1−D)²* for cascaded buck-boost),
+though not every quadratic converter is a cascade: Maksimović & Ćuk 1991 found single-transistor
+quadratic converters that "bear little resemblance to a cascade".
+Transformer insertion turns some of these cells into isolated converters (forward = buck cell +
+transformer; flyback = buck-boost cell with the inductor split into a coupled pair; PSFB = buck
+cell + bridge + transformer). *[Corrected 2026-12-06: the original sentence said these
+operations generate "the entire isolated converter family" and listed "LLC = boost cell +
+resonant tank + rectifier". Neither claim has support in the reviewed papers; both were
+removed. Resonant converters such as LLC/SRC also lie outside Maksimović's quasi-resonant class
+(see §4 question 4).]*
 
 This is the level where a **stage-based decomposition becomes natural and unambiguous**:
 - *front-end EMI filter* — passive 2-port LC, no switching
@@ -151,18 +202,24 @@ Each stage is a **port-wise sub-network**. Connections between stages are exactl
 already calls `wire` / `externalPort` connections — what changes is that we **group**
 components, not that we add a new connection type.
 
-### Level 3 — PWM-switch model (Vorpérian, 1990; Tymerski & Vorpérian, 1986)
+### Level 3 — PWM-switch model (Vorpérian, 1990; Tymerski & Vorpérian, 1988)
 
 > V. Vorpérian, *"Simplified analysis of PWM converters using model of PWM switch
 > Parts I & II"*, IEEE TAES 26(3), May 1990, pp. 490–505.
-> R. Tymerski & V. Vorpérian, *"Generation, classification and analysis of switched-mode
-> DC-to-DC converters by the use of converter cells"*, INTELEC 1986.
+> R. Tymerski & V. Vorpérian, *"Generation and classification of PWM DC-to-DC converters"*,
+> IEEE Trans. Aerospace and Electronic Systems 24(6), Nov. 1988, pp. 743–754,
+> DOI 10.1109/7.18641.
+> *[Corrected 2026-12-06: originally cited as "Generation, classification and analysis of
+> switched-mode DC-to-DC converters by the use of converter cells", INTELEC 1986. A 1986
+> conference record may exist, but its venue could not be confirmed; the journal paper above is
+> the one that was read.]*
 
 Vorpérian's PWM switch is a **3-terminal nonlinear element** (active switch a, passive switch
 p, common c) that, once averaged, has a small-signal equivalent independent of the
-surrounding linear network. This is the dual of Ćuk's cell view: instead of *"the cell is the
-LCL block + switches"*, it's *"the switches are the nonlinear primitive, everything else is
-linear and time-invariant"*.
+surrounding linear network. This is the dual of the switching-cell view of Level 2: instead of
+*"the cell is the LCL block + switches"*, it's *"the switches are the nonlinear primitive,
+everything else is linear and time-invariant"*. *[Corrected 2026-12-06: originally "Ćuk's cell
+view".]*
 
 Practically: if a stage in TAS is *"a switching cell that performs one M(D) operation"*, the
 PWM-switch model is what lets us derive the stage's small-signal model **independent of the
@@ -182,9 +239,15 @@ control-loop design, and per-stage loss attribution.
   transformer insertion, *(e)* synchronous-rectifier replacement of diodes. Each operation
   preserves the canonical-model structure.
 
-**These five operations are the complete generative grammar** for the converter families we
-care about. If our TAS "stage" abstraction can express them, it's expressive enough. If it
-can't, it's broken.
+**These five operations are common construction operations** for the converter families we
+care about — *not* a complete generative grammar. If our TAS "stage" abstraction cannot express
+them, it's broken; being able to express them does not by itself make it expressive enough.
+*[Corrected 2026-12-06: originally "the complete generative grammar". The primary sources
+contradict completeness: Maksimović & Ćuk 1991 found quadratic converters that "bear little
+resemblance to a cascade"; Erickson 1983 positions his systematic synthesis against cascade,
+inversion, duality and differential methods; Maksimović 1989 enumerated 522 four-switch
+converters, "most of which have not been considered before"; Tymerski & Vorpérian 1988 state
+that "the classification … as buck, boost, buck-boost and Ćuk is not complete".]*
 
 ---
 
@@ -257,7 +320,12 @@ What the literature warns us **not** to do:
    painful.
 4. **Resonant tanks** (LLC, LCC, series-resonant) — is the resonant tank its own stage, or
    part of the inverter, or part of the isolation stage? Maksimović's QR analysis treats
-   the resonant L and C as belonging to the **switching cell**, not as separate. Suggest:
+   the resonant L and C as belonging to the **switching cell**, not as separate — but his
+   quasi-resonant class does not cover LLC/SRC tanks: Definition 6.1 condition B2 ("Nr = N
+   at DC") excludes a resonant capacitor in series with an inductor, the source, the load or
+   a switch, which is exactly where the LLC/SRC series capacitor sits. So the literature gives
+   no placement rule here. *[Corrected 2026-12-06: the original text implied Maksimović's QR
+   analysis settles LLC tank placement.]* Suggest:
    `inverter` stage owns the resonant tank for series-resonant; `isolation` stage owns Lm
    and any parallel-resonant cap for LLC. Needs a documented convention.
 5. **Interleaved / multi-phase stages** (interleaved boost PFC, multi-phase buck) — one
@@ -278,7 +346,7 @@ What the literature warns us **not** to do:
 | 1 | Naming | **`stage`** |
 | 2 | Cascade enforcement | **enforced** (typed `inputPort` / `outputPorts[]`, `portType` enum) |
 | 3 | Chain vs tree | **tree** — only the `isolation` stage may have `outputPorts.length > 1` |
-| 4 | Resonant tank ownership | **Maksimović convention** — tank lives inside the `inverter` stage (and `Lm` etc. inside `isolation` for LLC) |
+| 4 | Resonant tank ownership | **TAS convention** — tank lives inside the `inverter` stage (and `Lm` etc. inside `isolation` for LLC). *[Corrected 2026-12-06: originally labelled "Maksimović convention", which is a misattribution — LLC/SRC tanks lie outside his quasi-resonant class (Def. 6.1, B2), so the choice is TAS's own, without a literature basis. Kirchhoff's builders do not follow it: Llc and Dab emit a single `switchingCell` stage holding tank and transformer together (Kirchhoff `src/Llc.cpp:849`, `src/Dab.cpp:534`).]* |
 | 5 | Interleaved phases | **one logical stage** with `phaseCount` integer field |
 | 6 | Controller | **`control` stage** with no power-chain position; references components via `senses[]` / `drives[]` |
 | 7 | Component ownership | **Option A** — each stage owns its `components[]` and internal `connections[]`; `topology.interStageCircuit` carries only cross-stage wires + `externalPort`s |
@@ -323,8 +391,15 @@ Implemented in commit/PR alongside this doc (see `schemas/topology.json`,
   TESLAco, 1981–83.
 - Vorpérian, V. *Simplified analysis of PWM converters using model of PWM switch, Parts I &
   II.* IEEE TAES 26(3), May 1990, 490–505.
-- Tymerski, R. & Vorpérian, V. *Generation, classification and analysis of switched-mode
-  DC-to-DC converters by the use of converter cells.* INTELEC 1986.
+- Tymerski, R. & Vorpérian, V. *Generation and classification of PWM DC-to-DC converters.*
+  IEEE Trans. Aerospace and Electronic Systems 24(6), Nov. 1988, 743–754,
+  DOI 10.1109/7.18641. *[Corrected 2026-12-06: originally cited as an INTELEC 1986 paper.]*
+- Landsman, E. E. *A unifying derivation of switching DC-DC converter topologies.* IEEE PESC
+  1979, 239–243, DOI 10.1109/PESC.1979.7081032. *[Added 2026-12-06.]*
+- Maksimović, D. & Ćuk, S. *Switching converters with wide DC conversion range.* IEEE TPEL
+  6(1), Jan 1991, 151–157. *[Added 2026-12-06.]*
+- Erickson, R. W. *Synthesis of switched-mode converters.* IEEE PESC 1983, 9–22.
+  *[Added 2026-12-06.]*
 - Liu, K.-H. & Lee, F. C. *Topological constraints on basic PWM converters.* IEEE PESC 1988.
 - Williams, B. W. *Generation and analysis of canonical switching cell DC-DC converters.*
   IEEE TIE 61(1), Jan 2014.
