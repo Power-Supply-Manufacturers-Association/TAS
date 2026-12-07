@@ -772,10 +772,40 @@ def test_high_vf_without_test_current_is_refused(tmp_path):
     assert len(found) == 1 and "forward drop" in found[0][2]
 
 
-def test_high_vf_with_only_a_series_citation_is_refused(tmp_path):
-    found = schottky_findings(tmp_path, schottky("V20150S-Y", 150.0, 1.43, vf_at=20.0,
-                                                 verification="seriesConfirmed"))
+def test_high_vf_with_a_series_citation_passes(tmp_path):
+    """Rewritten 2026-12-07 (Alf approved): the cap is now set by voltage class, not by
+    citation strength. A series-cited (seriesConfirmed) 150 V Schottky at 1.43 V with its
+    test current stated is a real TMBS figure and passes; it was refused before."""
+    assert schottky_findings(tmp_path, schottky("V20150S-Y", 150.0, 1.43, vf_at=20.0,
+                                                verification="seriesConfirmed")) == []
+
+
+# Schottky VF cap by voltage class (Alf, 2026-12-07): rows as the Vishay rectifier pull
+# writes them -- series datasheet, seriesConfirmed, VF max at the rated current, 25 degC.
+
+def test_200v_tmbs_schottky_vf_passes(tmp_path):
+    """Vishay VSSB420S (200 V TMBS) prints VF 1.9 V max at 4 A; V8P20 1.40 V at 8 A."""
+    assert schottky_findings(tmp_path,
+                             schottky("VSSB420S-M3/52T", 200.0, 1.9, vf_at=4.0,
+                                      verification="seriesConfirmed"),
+                             schottky("V8P20-M3/86A", 200.0, 1.40, vf_at=8.0,
+                                      verification="seriesConfirmed"),
+                             schottky("VI30150C-M3/4W", 150.0, 1.36, vf_at=15.0,
+                                      verification="seriesConfirmed")) == []
+
+
+def test_40v_schottky_at_1v9_still_fails(tmp_path):
+    """The same 1.9 V on a 40 V part is a rectifier column on a Schottky, cited or not."""
+    found = schottky_findings(tmp_path, schottky("SS34-X", 40.0, 1.9, vf_at=3.0))
     assert len(found) == 1 and "forward drop" in found[0][2]
+
+
+@pytest.mark.parametrize("vrrm,vf,ok", [(60.0, 1.2, True), (60.0, 1.25, False),
+                                         (100.0, 1.6, True), (120.0, 1.65, False),
+                                         (150.0, 2.0, True), (200.0, 2.05, False)])
+def test_schottky_vf_cap_class_edges(tmp_path, vrrm, vf, ok):
+    found = schottky_findings(tmp_path, schottky("EDGE-%g-%g" % (vrrm, vf), vrrm, vf, vf_at=5.0))
+    assert (found == []) == ok, found
 
 
 # ── manufacturer-aware denylist (ABT #2310) ───────────────────────────────────

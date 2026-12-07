@@ -718,14 +718,29 @@ def iter_parts(record, _nested=False):
 # recommended drop-in upgrade. Each rule rejects a combination that is impossible
 # in silicon, not one that is merely unusual.
 SCHOTTKY_MAX_VRRM = 300.0
-SCHOTTKY_MAX_VF = 1.2
-# A 150-200 V trench Schottky at its full rated current really does print more than
-# 1.2 V (Vishay V20150S: 1.43 V max at 20 A, 25 degC). Such a VF is accepted up to this
-# ceiling only when the row says WHERE it was measured (forwardVoltageAt) and cites a
-# document read for this part -- the mis-mapped BAS40 had neither.
-SCHOTTKY_HV_MIN_VRRM = 100.0
-SCHOTTKY_HV_MAX_VF = 2.0
-_PART_READ = {"partNamed", "valuesReadFromSource"}
+# Silicon Schottky VF max cap BY VOLTAGE CLASS (Alf chose "raise the Schottky VF cap by
+# voltage class", 2026-12-07). The drift region a Schottky needs to block more voltage
+# adds series resistance, so a 150-200 V trench (TMBS) part at its rated current really
+# prints a max VF far above a 40 V part's: Vishay V8P20 1.40 V, V10P20 1.34 V, VI30150C
+# 1.36 V, VSSB420S 1.9 V (200 V). A 40 V part at 1.9 V is still the BAS40 failure mode
+# (a rectifier's column mapped onto a Schottky) and stays refused.
+# Bounds from the live catalogue (diodes.ndjson 2026-12-07, 5,589 silicon Schottky rows
+# with VRRM and VF; in brackets the 1,384 whose VF provenance is the maker's datasheet):
+# VRRM < 100 V max 1.0 V of 4,195 (898); 100-149 V max 1.33 V of 865 (305); 150-300 V
+# max 1.7 V of 529 (181). No live row is within 10 % of its class cap.
+# Each cap is (lower VRRM bound, cap): the last row whose bound <= VRRM applies.
+SCHOTTKY_VF_CAPS = ((0.0, 1.2), (100.0, 1.6), (150.0, 2.0))
+SCHOTTKY_MAX_VF = SCHOTTKY_VF_CAPS[0][1]   # the cap when VRRM is not stated
+
+
+def schottky_vf_cap(vrrm):
+    """VF max cap [V] for a silicon Schottky of reverse rating `vrrm` [V] (None -> lowest)."""
+    cap = SCHOTTKY_MAX_VF
+    if vrrm is not None:
+        for lo, c in SCHOTTKY_VF_CAPS:
+            if vrrm >= lo:
+                cap = c
+    return cap
 
 
 def impossible_ratings(info, electrical):
@@ -739,14 +754,16 @@ def impossible_ratings(info, electrical):
     vrrm, vf = num(electrical.get("reverseVoltage")), num(electrical.get("forwardVoltage"))
     if vrrm is not None and vrrm > SCHOTTKY_MAX_VRRM:
         return f"silicon Schottky rated {vrrm:g} V reverse (barrier height caps this ~{SCHOTTKY_MAX_VRRM:g} V)"
-    if vf is not None and vf > SCHOTTKY_MAX_VF:
-        prov = (info.get("datasheetInfo") or {}).get("provenance") or []
-        cited = any(isinstance(e, dict) and e.get("verification") in _PART_READ
-                    and "electrical.forwardVoltage" in (e.get("fields") or []) for e in prov)
-        documented_hv = (vrrm is not None and vrrm >= SCHOTTKY_HV_MIN_VRRM
-                         and num(electrical.get("forwardVoltageAt")) is not None and cited)
-        if not (documented_hv and vf <= SCHOTTKY_HV_MAX_VF):
-            return f"Schottky with a {vf:g} V forward drop — mis-typed PN/ultrafast rectifier"
+    if vf is not None:
+        cap = schottky_vf_cap(vrrm)
+        if vf > cap:
+            return (f"Schottky with a {vf:g} V forward drop, above the {cap:g} V cap of its "
+                    f"voltage class — mis-typed PN/ultrafast rectifier")
+        # Above the low-voltage cap the row must say WHERE the VF was measured: a high
+        # VF is a full-current figure, and the mis-mapped BAS40 stated no test current.
+        if vf > SCHOTTKY_MAX_VF and num(electrical.get("forwardVoltageAt")) is None:
+            return (f"Schottky with a {vf:g} V forward drop and no forwardVoltageAt — "
+                    f"mis-typed PN/ultrafast rectifier")
     return None
 
 
