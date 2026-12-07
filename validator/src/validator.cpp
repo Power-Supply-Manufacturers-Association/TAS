@@ -389,13 +389,89 @@ bool is_first_party_url(const std::string& url, const std::string& mfr_norm) {
            host_label.find(mfr_norm) != std::string::npos;
 }
 
+// Exemption (Alf, 2026-12-07): a search URL is NOT flagged when it is the maker's
+// own exact-part listing backed by a per-part document. All three must hold:
+//   1. the search URL's host is the maker's own domain (first host label, after an
+//      optional "www.", equals the normalised manufacturer name or is its prefix);
+//   2. its query is exactly one parameter whose decoded value IS the record's
+//      datasheetInfo.part.partNumber (byte for byte, no normalisation);
+//   3. manufacturerInfo.datasheetUrl is a per-part document: not itself a search
+//      query, and its file name (last path segment, decoded) names that part number
+//      as a whole token.
+// Motivating case: 295,421 EDAC connectors cite edac.net/search?terms=<pn> for the
+// listing text and carry files.edac.net/.../<pn> - EDAC ....PDF as datasheetUrl. A
+// third-party search, a query for a different part, or a record without such a
+// per-part document stays flagged. Decided on the record's typed fields only.
+std::string url_decode(const std::string& s) {
+    std::string out;
+    out.reserve(s.size());
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        const char c = s[i];
+        if (c == '%' && i + 2 < s.size() && std::isxdigit(static_cast<unsigned char>(s[i + 1])) &&
+            std::isxdigit(static_cast<unsigned char>(s[i + 2]))) {
+            out += static_cast<char>(std::stoi(s.substr(i + 1, 2), nullptr, 16));
+            i += 2;
+        } else if (c == '+') {
+            out += ' ';
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
+bool is_maker_host(const std::string& url, const std::string& mfr_norm) {
+    const std::string label = url_host_label(url);
+    if (label.size() < 3 || mfr_norm.empty()) return false;
+    return mfr_norm.compare(0, label.size(), label) == 0;
+}
+
+bool search_query_is_exactly(const std::string& url, const std::string& part_number) {
+    const auto q = url.find('?');
+    if (q == std::string::npos) return false;
+    std::string query = url.substr(q + 1);
+    query = query.substr(0, query.find('#'));
+    if (query.find('&') != std::string::npos) return false;   // exactly one parameter
+    const auto eq = query.find('=');
+    if (eq == std::string::npos) return false;
+    return url_decode(query.substr(eq + 1)) == part_number;
+}
+
+bool is_per_part_document(const std::string& datasheet_url, const std::string& part_number) {
+    if (datasheet_url.empty() || is_search_query_url(datasheet_url)) return false;
+    std::string path = datasheet_url.substr(0, datasheet_url.find_first_of("?#"));
+    const auto slash = path.find_last_of('/');
+    const std::string file = url_decode(slash == std::string::npos ? path : path.substr(slash + 1));
+    for (auto pos = file.find(part_number); pos != std::string::npos;
+         pos = file.find(part_number, pos + 1)) {
+        const auto end = pos + part_number.size();
+        const bool left_ok = pos == 0 || !std::isalnum(static_cast<unsigned char>(file[pos - 1]));
+        const bool right_ok = end == file.size() || !std::isalnum(static_cast<unsigned char>(file[end]));
+        if (left_ok && right_ok) return true;
+    }
+    return false;
+}
+
+bool is_first_party_exact_part_listing(const std::string& search_url, const std::string& mfr_norm,
+                                       const std::string& part_number,
+                                       const std::string& datasheet_url) {
+    if (part_number.empty()) return false;
+    return is_maker_host(search_url, mfr_norm) && search_query_is_exactly(search_url, part_number) &&
+           is_per_part_document(datasheet_url, part_number);
+}
+
 void check_citation_search_query(const json& ds, const Ctx& ctx, std::vector<Finding>& out) {
     std::string mfr_norm;
+    std::string datasheet_url;
+    std::string part_number;
+    if (const json* pn = at(ds, "part", "partNumber"); pn != nullptr && pn->is_string())
+        part_number = pn->get<std::string>();
     if (ctx.component_obj != nullptr) {
         const json* mi = at(*ctx.component_obj, "manufacturerInfo");
         if (mi != nullptr) mfr_norm = norm_tech(at(*mi, "name"));
         if (mi != nullptr && mi->contains("datasheetUrl") && (*mi)["datasheetUrl"].is_string()) {
             const std::string url = (*mi)["datasheetUrl"].get<std::string>();
+            datasheet_url = url;
             if (is_search_query_url(url)) {
                 std::string msg = is_first_party_url(url, mfr_norm)
                     ? "manufacturerInfo.datasheetUrl is a product-finder/search query on the "
@@ -414,7 +490,8 @@ void check_citation_search_query(const json& ds, const Ctx& ctx, std::vector<Fin
             if (!p.is_object() || !p.contains("sourceUrl") || !p["sourceUrl"].is_string())
                 continue;
             const std::string url = p["sourceUrl"].get<std::string>();
-            if (is_search_query_url(url)) {
+            if (is_search_query_url(url) &&
+                !is_first_party_exact_part_listing(url, mfr_norm, part_number, datasheet_url)) {
                 std::string msg = is_first_party_url(url, mfr_norm)
                     ? "datasheetInfo.provenance cites a product-finder/search query on the "
                       "manufacturer's OWN site ('" + url + "'), not a direct link to the "

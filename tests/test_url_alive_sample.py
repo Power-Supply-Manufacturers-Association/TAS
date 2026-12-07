@@ -138,3 +138,21 @@ def test_search_form_is_not_a_candidate_next_citation_is():
     for doc in ('https://www.vishay.com/docs/91938/sihp065n60e.pdf', 'https://yageogroup.com/search/unique-parts/X1',
                 'https://www.example.com/Products/Detail.aspx?pn=X1'):
         assert not u.is_search_form_url(doc), doc
+
+
+def test_aggregate_leaves_non_document_checks_out_of_the_rate(tmp_path):
+    """a check logged before a URL was known to be a non-document (KOA ParametricSearch.aspx, scored `wrong`
+    2026-11-15..29) must not count in the rate; every other verdict still does"""
+    import datetime, json
+    koa = 'https://www.koaglobal.com/Parametric/public/ParametricSearch.aspx'
+    rows = [('ok', 'https://www.koaspeer.com/pdfs/RK73H.pdf'), ('series', 'https://www.koaspeer.com/pdfs/RK73H.pdf'),
+            ('wrong', koa), ('wrong', koa), ('series', koa), ('wrong', 'https://example.com/x.pdf'),
+            ('dead', 'https://api.harwin.com/v1/x'), ('blocked', 'https://example.com/y.pdf')]
+    f = tmp_path / 'url_checks.ndjson'
+    f.write_text(''.join(json.dumps({'date': '2026-12-01', 'catalogue': 'resistors.ndjson', 'pn': 'X', 'url': url,
+                                     'verdict': v}) + '\n' for v, url in rows))
+    r = u.aggregate(str(f), datetime.date(2026, 12, 7))['resistors.ndjson']
+    assert r['counts'] == {'ok': 1, 'series': 1, 'skip': 4, 'wrong': 1, 'blocked': 1}
+    assert abs(r['alive_rate'] - (1 + 0.6) / 3) < 1e-12
+    assert u.not_a_document(koa) == 'search-form' and u.not_a_document('https://api.harwin.com/v1/x') == 'api-endpoint'
+    assert u.not_a_document('https://www.koaspeer.com/pdfs/RK73H.pdf') is None

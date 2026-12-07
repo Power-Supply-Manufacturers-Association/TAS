@@ -121,6 +121,14 @@ is rejected.
   (the document covers the series, not this exact code), `existenceConfirmed` (an
   authoritative vendor catalogue confirms the part exists, no values read). Never claim more
   than you did.
+- **Series-table rows (Alf, 2026-12-07).** A series datasheet is `seriesConfirmed` (credit 0.6) by default, as
+  decided 2026-10-17. One exception: when a table of the series sheet has a row (or column) keyed by the part's
+  OWN type and size code, and that row prints the value of a field (KOA RK73H 2B: length, width, thickness,
+  maximum working voltage; Walsin likewise), the stored value equal to that printed value is
+  `valuesReadFromSource` (credit 1.0) for that field, with `verificationMethod` naming the row, e.g.
+  `"Table row 2B"`. Series-wide statements (one value for the whole series, a derating graph, technology,
+  operating range printed once for all sizes) stay `seriesConfirmed`. A value that only lies inside a printed
+  range, or needs a formula or a condition to match, is not read from the row.
 - `retrievedDate` is the real fetch date. `fields` lists the fields THIS source provided,
   as paths relative to `datasheetInfo` (`electrical.capacitance.nominal`), and nothing else.
 - `sourceName` is a noun phrase naming the document or table. No reasoning, no "why", no

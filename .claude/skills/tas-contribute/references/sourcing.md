@@ -11,7 +11,8 @@
   on it (a results page echoes whatever you searched for). A series product page that prints
   the exact orderable code is fine.
 - A series datasheet shared by many parts is honest evidence, stamped `seriesConfirmed`
-  unless its text prints the exact part number (then `partNamed`).
+  unless its text prints the exact part number (then `partNamed`), or a table row of the part's own
+  type/size prints the stored value (then `valuesReadFromSource` for those fields, see data-rules.md).
 - The cited URL is the document you read. Never construct a URL from a pattern and cite it
   without fetching it; a templated URL that 404s, or a filler id like `docs/99999/...`, is a
   fabricated citation.

@@ -75,6 +75,21 @@ def is_search_form_url(url):
     return re.fullmatch(r'[a-z0-9_-]*search[a-z0-9_-]*\.aspx', last[0].lower()) is not None
 
 
+# Citations that are not documents, so a static check can neither confirm nor refute them. Each entry is a
+# (reason, predicate) pair; the reason is the fixed tag recorded for the skip. Used twice: candidates() never
+# samples such a URL (the row's next citation is checked instead), and aggregate() leaves out checks of such a
+# URL logged before the rule existed (KOA ParametricSearch.aspx was scored `wrong` 2026-11-15..29, Alf 2026-12-07).
+NON_DOCUMENT_RULES = (
+    ('api-endpoint', lambda url: is_api_url(url)),
+    ('search-form', lambda url: is_search_form_url(url)),
+)
+
+
+def not_a_document(url):
+    """the NON_DOCUMENT_RULES reason tag that matches url, or None for a citable document"""
+    return next((reason for reason, rule in NON_DOCUMENT_RULES if rule(url)), None)
+
+
 def candidates(prov, datasheet_url):
     """ordered citations to try for one row: provenance sourceUrls strongest evidence first (ties keep file
     order), then datasheetUrl; API endpoints are not documents and are left out; duplicates dropped"""
@@ -82,7 +97,7 @@ def candidates(prov, datasheet_url):
                   key=lambda e: -RANK.get(e.get('verification'), 0))
     out, seen = [], set()
     for url, ver in [(e['sourceUrl'], e.get('verification')) for e in prov] + [(datasheet_url, None)]:
-        if url and url not in seen and not is_api_url(url) and not is_search_form_url(url):
+        if url and url not in seen and not_a_document(url) is None:
             seen.add(url); out.append((url, ver))
     return out
 
@@ -368,6 +383,22 @@ def resolve(pn, cands, series=''):
     return 'skip', 'no citation is a document', cands[-1][0], skipped
 
 
+def aggregate(checks_path, today):
+    """alive rate per catalogue over the last 8 weeks of checks. A check of a URL that is not a document
+    (NON_DOCUMENT_RULES) counts as `skip` whatever verdict it was logged with: it stays out of the rate."""
+    cutoff = (today - datetime.timedelta(weeks=8)).isoformat()
+    agg = collections.defaultdict(collections.Counter)
+    for line in open(checks_path):
+        d = json.loads(line)
+        if d['date'] >= cutoff:
+            agg[d['catalogue']]['skip' if not_a_document(d['url']) else d['verdict']] += 1
+    out = {}
+    for cat, c in agg.items():
+        known = c['ok'] + c['series'] + c['wrong'] + c['dead']
+        out[cat] = {'alive_rate': (c['ok'] + 0.6 * c['series']) / known if known else 0.0, 'counts': dict(c), 'since': cutoff}
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--per-catalogue', type=int, default=500)
@@ -375,8 +406,15 @@ def main():
     ap.add_argument('--catalogues', nargs='*')
     ap.add_argument('--out-dir', default=OUT, help='where url_checks.ndjson and url_alive.json go (default staging/metrics; '
                     'a scratch directory measures a fresh sample without touching the metric inputs)')
+    ap.add_argument('--aggregate-only', action='store_true',
+                    help='fetch nothing: recompute url_alive.json from the checks already logged')
     a = ap.parse_args()
     out_dir = os.path.abspath(a.out_dir); os.makedirs(out_dir, exist_ok=True)
+    if a.aggregate_only:
+        out = aggregate(os.path.join(out_dir, 'url_checks.ndjson'), datetime.date.today())
+        json.dump(out, open(os.path.join(out_dir, 'url_alive.json'), 'w'), indent=1)
+        print(json.dumps(out, indent=1))
+        return
     rng = random.Random(a.seed); today = datetime.date.today().isoformat()
     cats = a.catalogues or sorted(f for f in os.listdir(os.path.join(TAS, 'data'))
                                   if f.endswith('.ndjson') and f not in SKIP)
@@ -394,17 +432,7 @@ def main():
             rec['skippedUrls'] = skipped
         log.write(json.dumps(rec) + '\n'); log.flush()
     log.close()
-    # aggregate the last 8 weeks of checks
-    cutoff = (datetime.date.today() - datetime.timedelta(weeks=8)).isoformat()
-    agg = collections.defaultdict(collections.Counter)
-    for line in open(os.path.join(out_dir, 'url_checks.ndjson')):
-        d = json.loads(line)
-        if d['date'] >= cutoff:
-            agg[d['catalogue']][d['verdict']] += 1
-    out = {}
-    for cat, c in agg.items():
-        known = c['ok'] + c['series'] + c['wrong'] + c['dead']
-        out[cat] = {'alive_rate': (c['ok'] + 0.6 * c['series']) / known if known else 0.0, 'counts': dict(c), 'since': cutoff}
+    out = aggregate(os.path.join(out_dir, 'url_checks.ndjson'), datetime.date.today())
     json.dump(out, open(os.path.join(out_dir, 'url_alive.json'), 'w'), indent=1)
     print(json.dumps(out, indent=1))
     print(f"renders used {RENDERS['used']} of budget {MAX_RENDERS}; denied by budget {RENDERS['denied']}", flush=True)

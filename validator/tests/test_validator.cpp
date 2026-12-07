@@ -2350,6 +2350,84 @@ TEST_CASE("Generic: CitationSearchQueryFirstPartyWordingIsAccurate", "[generic]"
     CHECK(it2->message.find("not verified against a source") != std::string::npos);
 }
 
+// Alf, 2026-12-07: a FIRST-PARTY search URL whose query is the record's exact part
+// number, on a record whose datasheetUrl is a per-part document naming that part,
+// is the maker's own exact-part listing and is not flagged. The live shape is the
+// 295,421 EDAC connectors (edac.net/search?terms=<pn> + files.edac.net/<pn> PDF).
+// Every other search citation stays flagged; each guard below removes one leg.
+namespace {
+json edac_connector() {
+    return json::parse(R"json({"connector": {"manufacturerInfo": {
+      "name": "EDAC", "reference": "345-005-500-101",
+      "datasheetUrl": "https://files.edac.net/edac/content/345/345-005-500-101%20-%20EDAC%20Card%20Edge%20Connector.PDF",
+      "datasheetInfo": {"part": {"partNumber": "345-005-500-101", "series": "345"},
+        "mechanical": {"positions": 5, "rows": 1, "pitch": 0.00254},
+        "familyDetails": {"family": "cardEdge"},
+        "provenance": [
+          {"source": "manufacturerDatabase", "sourceName": "EDAC part search",
+           "sourceUrl": "https://edac.net/search?terms=345-005-500-101", "retrievedDate": "2026-12-05",
+           "fields": ["part.partNumber", "mechanical.positions"], "verification": "partNamed"},
+          {"source": "manufacturerDatasheet", "sourceName": "EDAC series page",
+           "sourceUrl": "https://edac.net/series/345", "retrievedDate": "2026-12-05",
+           "fields": ["environmental.operatingTemperature"], "verification": "seriesConfirmed"}]}}}})json");
+}
+json& edac_mi(json& p) { return p["connector"]["manufacturerInfo"]; }
+json& edac_search(json& p) { return edac_mi(p)["datasheetInfo"]["provenance"][0]["sourceUrl"]; }
+}  // namespace
+
+TEST_CASE("Generic: CitationSearchQuery first-party exact-part listing is quiet", "[generic][citation-search]") {
+    json p = edac_connector();
+    CHECK(!has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+}
+
+TEST_CASE("Generic: CitationSearchQuery third-party search stays flagged", "[generic][citation-search]") {
+    json p = edac_connector();
+    edac_search(p) = "https://datasheetpdf.com/search?q=345-005-500-101";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+    // a host that merely CONTAINS the maker's name is not the maker's domain
+    edac_search(p) = "https://partsedac.com/search?terms=345-005-500-101";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+}
+
+TEST_CASE("Generic: CitationSearchQuery for a different part stays flagged", "[generic][citation-search]") {
+    json p = edac_connector();
+    edac_search(p) = "https://edac.net/search?terms=345-005-500-102";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+    // a prefix of the part number is a different query, not the exact part
+    edac_search(p) = "https://edac.net/search?terms=345-005-500";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+    // a second parameter makes it a filtered search, not the exact-part listing
+    edac_search(p) = "https://edac.net/search?terms=345-005-500-101&series=345";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+}
+
+TEST_CASE("Generic: CitationSearchQuery without a per-part datasheetUrl stays flagged", "[generic][citation-search]") {
+    json missing = edac_connector();
+    edac_mi(missing).erase("datasheetUrl");
+    CHECK(has(V.validate(missing), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+
+    json series_pdf = edac_connector();   // a series document does not name the part
+    edac_mi(series_pdf)["datasheetUrl"] = "https://files.edac.net/edac/content/345/345%20Series.PDF";
+    CHECK(has(V.validate(series_pdf), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+
+    json sibling = edac_connector();      // names a longer sibling code, not this part
+    edac_mi(sibling)["datasheetUrl"] =
+        "https://files.edac.net/edac/content/345/345-005-500-1012%20-%20EDAC%20Card%20Edge%20Connector.PDF";
+    CHECK(has(V.validate(sibling), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+
+    json folder_only = edac_connector();  // the part in a folder name, not the document's own name
+    edac_mi(folder_only)["datasheetUrl"] = "https://files.edac.net/edac/content/345-005-500-101/catalog.PDF";
+    CHECK(has(V.validate(folder_only), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+
+    json search_ds = edac_connector();    // a search URL is never the per-part document
+    edac_mi(search_ds)["datasheetUrl"] = "https://edac.net/search?terms=345-005-500-101";
+    CHECK(has(V.validate(search_ds), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+
+    json no_pn = edac_connector();        // no typed part number to compare against
+    edac_mi(no_pn)["datasheetInfo"]["part"].erase("partNumber");
+    CHECK(has(V.validate(no_pn), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+}
+
 // ABT #1014/#1011-class letter-suffix cohort: a part-number stem + a run of
 // trailing letters, byte-identical on EVERY member of the family, forming a
 // contiguous alphabet run that includes 'I' or 'O'. Real specimen shape: onsemi
