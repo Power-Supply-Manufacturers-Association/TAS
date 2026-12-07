@@ -68,6 +68,13 @@ THE SEVEN RULES (each one is a defect that actually shipped)
     Refusal.rule is a CodeRule member. The gate cannot see whether a list came
     from the vendor or from a suffix grammar; the provenance entry is the claim
     a reviewer checks.
+ 9. A CURVE FAMILY'S MEMBERS STATE DIFFERENT CONDITIONS (PEAS curveFamily, Alf
+    approved 2026-12-07). JSON Schema rejects only exact copies; two members at
+    the same conditions map are refused. Refusal.rule is a CurveRule member.
+10. PRICE BREAKS ASCEND IN ONE CURRENCY (PEAS distributorInfo.priceBreaks, Alf
+    approved 2026-12-07). Within one list each tier's quantity is strictly above
+    the previous one, and every tier quotes the same currency. Refusal.rule is a
+    PriceBreakRule member.
 
 WHAT EACH RULE DELIBERATELY DOES *NOT* DO -- a gate that refuses everything is
 as useless as one that refuses nothing, so every rule carries its counter-example:
@@ -1087,6 +1094,107 @@ def variant_refusal(ident, owners):
 
 
 # ---------------------------------------------------------------------------
+# rules 9 and 10 -- what JSON Schema cannot compare (Alf approved 2026-12-07,
+# docs/proposals/curves_pricebreaks_2026-12-07)
+# ---------------------------------------------------------------------------
+
+class CurveRule(enum.StrEnum):
+    """Refusal.rule of rule 9 (PEAS curveFamily). Fixed codes: callers and tests switch on
+    these, never on the message text."""
+    SAME_CONDITIONS = "9-same-conditions"   # two members of one family state the same conditions
+
+
+class PriceBreakRule(enum.StrEnum):
+    """Refusal.rule of rule 10 (PEAS distributorInfo.priceBreaks). Fixed codes."""
+    NOT_ASCENDING = "10-not-ascending"      # a tier's quantity is not above the previous tier's
+    MIXED_CURRENCY = "10-mixed-currency"    # one priceBreaks list quotes more than one currency
+
+
+def _condition_key(conditions):
+    """Canonical form of a curve's conditions map: numbers compared as floats, so 25 and
+    25.0 are the same condition."""
+    def norm(v):
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+    return tuple(sorted((str(k), repr(norm(v))) for k, v in conditions.items()))
+
+
+def _curve_families(node, path=""):
+    """(slot path, family list) for every curve slot holding a list, anywhere in the body."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            p = "%s.%s" % (path, k) if path else k
+            if k == "curves" and isinstance(v, dict):
+                for slot, val in v.items():
+                    if isinstance(val, list):
+                        yield "%s.%s" % (p, slot), val
+            else:
+                yield from _curve_families(v, p)
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _curve_families(v, "%s[%d]" % (path, i))
+
+
+def check_curve_families(body):
+    """Rule 9: the members of one curve family state DIFFERENT conditions. The schema
+    requires each member's conditions and rejects exact copies (uniqueItems), but two
+    digitised curves at the same Tj with different points pass it: that is one condition
+    plotted twice, or a condition read wrong."""
+    ident = identity_of(body) or "<no identity>"
+    out = []
+    for slot, family in _curve_families(body):
+        seen = {}
+        for i, member in enumerate(family):
+            cond = member.get("conditions") if isinstance(member, dict) else None
+            if not isinstance(cond, dict):
+                continue          # rule 6: a member without conditions fails the schema
+            key = _condition_key(cond)
+            if key in seen:
+                out.append(Refusal(CurveRule.SAME_CONDITIONS, ident,
+                                   "%s[%d] states the same conditions as %s[%d] (%s): the "
+                                   "members of a curve family must differ in at least one "
+                                   "condition value" % (slot, i, slot, seen[key],
+                                                        json.dumps(cond, sort_keys=True))))
+            else:
+                seen[key] = i
+    return out
+
+
+def check_price_breaks(body):
+    """Rule 10: in each distributorInfo.priceBreaks list the quantities strictly increase
+    and every tier quotes the same currency (a tier's upper bound is the next tier's
+    quantity, so the order is the data)."""
+    ident = identity_of(body) or "<no identity>"
+    out = []
+    dists = body.get("distributorsInfo") if isinstance(body, dict) else None
+    for d_i, dist in enumerate(dists if isinstance(dists, list) else []):
+        tiers = dist.get("priceBreaks") if isinstance(dist, dict) else None
+        if not isinstance(tiers, list):
+            continue
+        where = "distributorsInfo[%d].priceBreaks" % d_i
+        prev = None
+        currencies = []
+        for t_i, tier in enumerate(tiers):
+            if not isinstance(tier, dict):
+                continue          # rule 6: a tier that is not an object fails the schema
+            q = tier.get("quantity")
+            if isinstance(q, (int, float)) and not isinstance(q, bool):
+                if prev is not None and q <= prev[1]:
+                    out.append(Refusal(PriceBreakRule.NOT_ASCENDING, ident,
+                                       "%s[%d].quantity %g is not above %s[%d].quantity %g: "
+                                       "tiers must be listed in strictly increasing quantity"
+                                       % (where, t_i, q, where, prev[0], prev[1])))
+                prev = (t_i, q)
+            c = tier.get("currency")
+            if c is not None and c not in currencies:
+                currencies.append(c)
+        if len(currencies) > 1:
+            out.append(Refusal(PriceBreakRule.MIXED_CURRENCY, ident,
+                               "%s quotes %s: one priceBreaks list holds one currency"
+                               % (where, " and ".join(map(str, currencies)))))
+    return out
+
+
+# ---------------------------------------------------------------------------
 # rule 1 -- identity is real
 # ---------------------------------------------------------------------------
 # A description is prose; a part number is a code. The signals below are the
@@ -1794,6 +1902,8 @@ class IngestGate:
                                             twin_reason(v[1])))
                 refusals += check_codes_against(body, self.known)
         refusals += check_orderable_codes(body)
+        refusals += check_curve_families(body)
+        refusals += check_price_breaks(body)
         refusals += check_citation(body)
         refusals += check_units(body, self.cat.fields)
         if self.cat.disc == ["semiconductor", "mosfet"]:
