@@ -6836,3 +6836,51 @@ TEST_CASE("MOS_BODY_DIODE_VF: each die is checked against its own channel",
         R"({"subType":"pChannel","electrical":{"bodyDiodeForwardVoltage":-9.0}})")),
               "MOS_BODY_DIODE_VF", Severity::Impossible));
 }
+
+// ---- BJT_VCESAT_RANGE scope (Alf, 2026-12-07) --------------------------------
+// The 2 V SUSPICIOUS bound applies only when the VCE(sat) test current is below
+// 4 A AND dcCurrentGain.minimum is below 400. A missing field leaves it applied.
+namespace {
+json bjt_vcesat(double vcesat, std::optional<double> ic_sat, std::optional<double> hfe_min) {
+    json e = {{"collectorEmitterVoltage", 100.0}, {"collectorCurrent", 8.0},
+              {"saturationVoltage", vcesat}};
+    if (ic_sat) e["saturationVoltageIc"] = *ic_sat;
+    if (hfe_min) e["dcCurrentGain"] = {{"minimum", *hfe_min}};
+    return {{"semiconductor",
+             {{"bjt", {{"manufacturerInfo",
+                        {{"reference", "X"},
+                         {"datasheetInfo", {{"part", {{"subType", "npn"}}},
+                                            {"electrical", e}}}}}}}}}};
+}
+}  // namespace
+
+TEST_CASE("BJT_VCESAT_RANGE: a Darlington at 2.5 V is quiet", "[bjt][vcesat-scope]") {
+    // onsemi BD681G: hFE min 750, VCE(sat) 2.5 V at 1.5 A; here hFE min 1000.
+    CHECK_FALSE(has_code(V.validate(bjt_vcesat(2.5, 1.5, 1000.0)), "BJT_VCESAT_RANGE"));
+}
+
+TEST_CASE("BJT_VCESAT_RANGE: 3 V at a 5 A test current is quiet", "[bjt][vcesat-scope]") {
+    CHECK_FALSE(has_code(V.validate(bjt_vcesat(3.0, 5.0, 50.0)), "BJT_VCESAT_RANGE"));
+    // PNP magnitudes: a -5 A test point is a 5 A test point.
+    CHECK_FALSE(has_code(V.validate(bjt_vcesat(-3.0, -5.0, 50.0)), "BJT_VCESAT_RANGE"));
+}
+
+TEST_CASE("BJT_VCESAT_RANGE: 3 V at 1 A with hFE 50 is flagged", "[bjt][vcesat-scope]") {
+    CHECK(has(V.validate(bjt_vcesat(3.0, 1.0, 50.0)), "BJT_VCESAT_RANGE", Severity::Suspicious));
+    // Just under both limits still flags.
+    CHECK(has(V.validate(bjt_vcesat(3.0, 3.99, 399.0)), "BJT_VCESAT_RANGE", Severity::Suspicious));
+}
+
+TEST_CASE("BJT_VCESAT_RANGE: a missing field keeps the bound applied", "[bjt][vcesat-scope]") {
+    // Missing test current: flagged even for a Darlington hFE.
+    CHECK(has(V.validate(bjt_vcesat(3.0, std::nullopt, 1000.0)), "BJT_VCESAT_RANGE",
+              Severity::Suspicious));
+    CHECK(has(V.validate(bjt_vcesat(3.0, std::nullopt, 50.0)), "BJT_VCESAT_RANGE",
+              Severity::Suspicious));
+    // Missing hFE minimum: flagged even at a 5 A test point (Central BU208 shape).
+    CHECK(has(V.validate(bjt_vcesat(5.0, 4.5, std::nullopt)), "BJT_VCESAT_RANGE",
+              Severity::Suspicious));
+    // At or below 2 V nothing fires, whatever is missing.
+    CHECK_FALSE(has_code(V.validate(bjt_vcesat(1.5, std::nullopt, std::nullopt)),
+                         "BJT_VCESAT_RANGE"));
+}

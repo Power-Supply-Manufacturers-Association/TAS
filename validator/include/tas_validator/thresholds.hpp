@@ -562,6 +562,14 @@ inline constexpr double IGBT_VCESAT_RATIO_LO = 3.0e-4, IGBT_VCESAT_RATIO_HI = 2.
 // VCE(sat) [V]: low-VCEsat parts ~50 mV, power BJTs up to ~1-2 V.
 inline constexpr double BJT_VCESAT_IMP_LO = 0.01, BJT_VCESAT_IMP_HI = 5.0;  // IMP outside
 inline constexpr double BJT_VCESAT_SUS_HI = 2.0;                            // SUS above
+// The 2 V SUSPICIOUS bound is a single-transistor, moderate-current bound. It
+// applies only when BOTH the VCE(sat) test current |saturationVoltageIc| is below
+// BJT_VCESAT_SUS_IC_MAX and dcCurrentGain.minimum is below BJT_VCESAT_SUS_HFE_MIN:
+// Darlingtons (hFE min >= 400) stack two base-emitter drops and print 2-4 V, and
+// power BJTs quote VCE(sat) at multi-ampere points where 2-5 V is normal. If either
+// field is absent the bound still applies (Alf, 2026-12-07).
+inline constexpr double BJT_VCESAT_SUS_IC_MAX = 4.0;     // [A]
+inline constexpr double BJT_VCESAT_SUS_HFE_MIN = 400.0;  // hFE minimum
 // DC current gain hFE: typ 10-500; Darlingtons reach ~30000.
 inline constexpr double BJT_HFE_SUS_LO = 5.0, BJT_HFE_SUS_HI = 5.0e4;
 // Transition frequency fT [Hz]: audio BJTs ~1 MHz, RF/SiGe up to ~hundreds of GHz.

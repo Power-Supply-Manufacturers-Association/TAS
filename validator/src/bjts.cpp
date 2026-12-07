@@ -44,9 +44,20 @@ void check_bjts(const json& datasheet, const Ctx& ctx, std::vector<Finding>& out
         else if (v < thr::BJT_VCESAT_IMP_LO || v > thr::BJT_VCESAT_IMP_HI)
             emit(out, ctx, "BJT_VCESAT_RANGE", Severity::Impossible, v, 0,
                  fmt("|Vce(sat)| outside (0.01,5) V", v));
-        else if (v > thr::BJT_VCESAT_SUS_HI)
-            emit(out, ctx, "BJT_VCESAT_RANGE", Severity::Suspicious, v, thr::BJT_VCESAT_SUS_HI,
-                 fmt("|Vce(sat)| high for a BJT [V]", v, thr::BJT_VCESAT_SUS_HI));
+        else if (v > thr::BJT_VCESAT_SUS_HI) {
+            // The 2 V bound holds only for a single transistor at a moderate test
+            // current; both facts must be stated to lift it (see thresholds.hpp).
+            // A missing test current or hFE minimum leaves the bound applied.
+            auto IcSat = scalar_at(*elec, {"saturationVoltageIc"});
+            auto hfeMin = scalar(at(*elec, "dcCurrentGain", "minimum"), "dcCurrentGain.minimum");
+            const bool exempt = IcSat && hfeMin &&
+                                (std::fabs(*IcSat) >= thr::BJT_VCESAT_SUS_IC_MAX ||
+                                 *hfeMin >= thr::BJT_VCESAT_SUS_HFE_MIN);
+            if (!exempt)
+                emit(out, ctx, "BJT_VCESAT_RANGE", Severity::Suspicious, v,
+                     thr::BJT_VCESAT_SUS_HI,
+                     fmt("|Vce(sat)| high for a BJT [V]", v, thr::BJT_VCESAT_SUS_HI));
+        }
     }
 
     // CHECK: VCE(sat) must be a small fraction of the rated VCEO.
