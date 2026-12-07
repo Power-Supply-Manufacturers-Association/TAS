@@ -18,9 +18,41 @@ from __future__ import annotations
 
 import json
 import sys
+from enum import Enum
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
+
+
+class Check(str, Enum):
+    """Fixed codes for the simulation.stimulus waveform checks.
+
+    Callers decide on these codes, never on the message wording.
+    """
+    UNKNOWN_WAVEFORM_TYPE = "unknownWaveformType"
+    LEVELS_EQUAL = "levelsEqual"
+    REFERENCE_UNKNOWN_COMPONENT = "referenceUnknownComponent"
+    REFERENCE_UNKNOWN_PIN = "referenceUnknownPin"
+    SCHEDULE_NOT_ASCENDING = "scheduleNotAscending"
+    LINE_FREQUENCY_MISMATCH = "lineFrequencyMismatch"
+    LINE_FREQUENCY_SPEC_MISSING = "lineFrequencySpecMissing"
+    LINE_FREQUENCY_OUTSIDE_SPEC = "lineFrequencyOutsideSpec"
+    INPUT_TYPE_NOT_AC = "inputTypeNotAc"
+    LINE_REFERENCE_UNKNOWN_KIND = "lineReferenceUnknownKind"
+    LINE_REFERENCE_PORT_NOT_AC_INPUT = "lineReferencePortNotAcInput"
+    LINE_REFERENCE_SAME_PORT = "lineReferenceSamePort"
+    PHASE_TO_NEUTRAL_NOT_THREE_PHASE = "phaseToNeutralNotThreePhase"
+
+
+class Finding(str):
+    """An integrity error: the message (a plain str, as before) plus an optional
+    fixed `code` (a Check). Errors without a code are the older name checks."""
+    code: "Check | None"
+
+    def __new__(cls, message: str, code: "Check | None" = None):
+        obj = super().__new__(cls, message)
+        obj.code = code
+        return obj
 
 
 # ---------------------------------------------------------------------------
@@ -136,13 +168,14 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
         if ports is not None and port_name not in ports:
             errs.append(f"{ctx}: stage {stage_name!r} has no port {port_name!r}")
 
-    def check_stage_comp(stage_name, comp_name, ctx):
+    def check_stage_comp(stage_name, comp_name, ctx, code=None):
         if stage_name not in stage_names:
-            errs.append(f"{ctx}: unknown stage {stage_name!r}")
+            errs.append(Finding(f"{ctx}: unknown stage {stage_name!r}", code))
             return
         comps = brick_comps.get(stage_name)
         if comps is not None and comp_name not in comps:
-            errs.append(f"{ctx}: stage {stage_name!r} has no component {comp_name!r}")
+            errs.append(Finding(f"{ctx}: stage {stage_name!r} has no component {comp_name!r}",
+                                code))
 
     for c in inter:
         for ep in c.get("endpoints", []):
@@ -164,22 +197,108 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
     sim = doc.get("simulation", {})
     for ov in sim.get("overrides", []):
         check_stage_comp(ov["stage"], ov["component"], "simulation override")
-    for i, st in enumerate(sim.get("stimulus", [])):
-        check_stage_comp(st["stage"], st["component"], "simulation stimulus")
-        w = st.get("waveform", {})
-        if w.get("type") != "pwm":
-            continue
-        ctx = f"simulation.stimulus[{i}].waveform"
+    def check_levels_and_reference(st, w, ctx):
+        """Shared by pwm and pwmSchedule: onLevel != offLevel, componentPin resolves."""
         if "onLevel" in w and "offLevel" in w and w["onLevel"] == w["offLevel"]:
-            errs.append(f"{ctx}: onLevel == offLevel ({w['onLevel']}) is not a drive")
+            errs.append(Finding(f"{ctx}: onLevel == offLevel ({w['onLevel']}) is not a drive",
+                                Check.LEVELS_EQUAL))
         ref = w.get("reference", {})
         if ref.get("kind") == "componentPin":
-            check_stage_comp(st["stage"], ref["component"], f"{ctx}.reference")
+            check_stage_comp(st["stage"], ref["component"], f"{ctx}.reference",
+                             Check.REFERENCE_UNKNOWN_COMPONENT)
             pins = brick_pins.get(st["stage"])
             if pins is not None and ref["component"] in (brick_comps.get(st["stage"]) or set()) \
                     and (ref["component"], ref["pin"]) not in pins:
-                errs.append(f"{ctx}.reference: component {ref['component']!r} in stage "
-                            f"{st['stage']!r} has no connected pin {ref['pin']!r}")
+                errs.append(Finding(f"{ctx}.reference: component {ref['component']!r} in stage "
+                                    f"{st['stage']!r} has no connected pin {ref['pin']!r}",
+                                    Check.REFERENCE_UNKNOWN_PIN))
+
+    # input-direction externalPort nets: the AC input terminals a lineReference may name
+    ac_input_ports = {c["name"] for c in inter
+                      if c.get("kind") == "externalPort" and c.get("direction") == "input"}
+    reqs = doc.get("inputs", {}).get("designRequirements", {})
+    input_type = reqs.get("inputType")
+
+    def check_pwm_schedule(w, ctx):
+        """The pwmSchedule checks of one waveform that need no other stimulus."""
+        phases = [bp.get("linePhase") for bp in w.get("schedule", [])]
+        for k in range(1, len(phases)):
+            if not phases[k] > phases[k - 1]:
+                errs.append(Finding(
+                    f"{ctx}.schedule[{k}]: linePhase {phases[k]} does not follow "
+                    f"{phases[k - 1]} in strictly ascending order",
+                    Check.SCHEDULE_NOT_ASCENDING))
+        lref = w.get("lineReference", {})
+        kind = lref.get("kind")
+        if kind == "lineToLine":
+            names = [("port", lref.get("port")), ("returnPort", lref.get("returnPort"))]
+            if lref.get("port") == lref.get("returnPort"):
+                errs.append(Finding(f"{ctx}.lineReference: port and returnPort are both "
+                                    f"{lref.get('port')!r}", Check.LINE_REFERENCE_SAME_PORT))
+        elif kind == "phaseToNeutral":
+            names = [("port", lref.get("port"))]
+            if input_type != "acThreePhase":
+                errs.append(Finding(f"{ctx}.lineReference: phaseToNeutral needs inputType "
+                                    f"acThreePhase, document has {input_type!r}",
+                                    Check.PHASE_TO_NEUTRAL_NOT_THREE_PHASE))
+        else:
+            errs.append(Finding(f"{ctx}.lineReference: unknown kind {kind!r}",
+                                Check.LINE_REFERENCE_UNKNOWN_KIND))
+            names = []
+        for field, port in names:
+            if port not in ac_input_ports:
+                errs.append(Finding(f"{ctx}.lineReference.{field}: {port!r} is not an "
+                                    f"interStageConnections externalPort of direction input",
+                                    Check.LINE_REFERENCE_PORT_NOT_AC_INPUT))
+
+    schedules: list[tuple[str, dict]] = []
+    for i, st in enumerate(sim.get("stimulus", [])):
+        check_stage_comp(st["stage"], st["component"], "simulation stimulus")
+        w = st.get("waveform", {})
+        ctx = f"simulation.stimulus[{i}].waveform"
+        wtype = w.get("type")
+        if wtype == "pwm":
+            check_levels_and_reference(st, w, ctx)
+        elif wtype == "pwmSchedule":
+            check_levels_and_reference(st, w, ctx)
+            check_pwm_schedule(w, ctx)
+            schedules.append((ctx, w))
+        elif wtype == "constant":
+            pass   # {value}: a number, nothing to cross-check beyond the stimulus target above
+        else:
+            errs.append(Finding(f"{ctx}: unknown waveform type {wtype!r}",
+                                Check.UNKNOWN_WAVEFORM_TYPE))
+
+    # document-level pwmSchedule checks: one line frequency, an AC input that states it
+    if schedules:
+        if input_type not in ("acSinglePhase", "acThreePhase"):
+            errs.append(Finding(f"simulation.stimulus: pwmSchedule needs inputs.designRequirements"
+                                f".inputType acSinglePhase or acThreePhase, document has "
+                                f"{input_type!r}", Check.INPUT_TYPE_NOT_AC))
+        freqs = sorted({w.get("lineFrequency") for _, w in schedules}, key=repr)
+        if len(freqs) > 1:
+            errs.append(Finding(f"simulation.stimulus: pwmSchedule drives state different "
+                                f"lineFrequency values {freqs}", Check.LINE_FREQUENCY_MISMATCH))
+        spec = reqs.get("lineFrequency")
+        if spec is None:
+            errs.append(Finding("simulation.stimulus: pwmSchedule present but inputs."
+                                "designRequirements.lineFrequency is absent",
+                                Check.LINE_FREQUENCY_SPEC_MISSING))
+        else:
+            # A range bounds on the sides it states; a nominal-only spec is the single value.
+            lo, hi = spec.get("minimum"), spec.get("maximum")
+            if lo is None and hi is None:
+                lo = hi = spec.get("nominal")
+            if lo is None and hi is None:
+                errs.append(Finding("inputs.designRequirements.lineFrequency states no value",
+                                    Check.LINE_FREQUENCY_SPEC_MISSING))
+            else:
+                for ctx, w in schedules:
+                    f = w.get("lineFrequency")
+                    if (lo is not None and f < lo) or (hi is not None and f > hi):
+                        errs.append(Finding(f"{ctx}: lineFrequency {f} Hz outside inputs."
+                                            f"designRequirements.lineFrequency [{lo}, {hi}]",
+                                            Check.LINE_FREQUENCY_OUTSIDE_SPEC))
 
     return errs, notes
 

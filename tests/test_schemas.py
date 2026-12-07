@@ -807,6 +807,147 @@ def test_topology_pwm_reference_unknown_pin_refused(flyback_doc):
     assert any("no connected pin 'source'" in e for e in errs), errs
 
 
+# --- validate_topology.py: waveform dispatch and the pwmSchedule checks (S9) ---
+
+def _ac_schedule_doc(flyback_doc, input_type="acSinglePhase"):
+    """The flyback example turned into an AC-input document driven by one pwmSchedule
+    referenced to its two input terminals (Vin, GND_in). Returns (doc, waveform)."""
+    reqs = flyback_doc["inputs"]["designRequirements"]
+    reqs["inputType"] = input_type
+    reqs["lineFrequency"] = {"minimum": 47.0, "nominal": 50.0, "maximum": 63.0}
+    w = _schedule(flyback_doc)
+    w["lineReference"] = {"kind": "lineToLine", "port": "Vin", "returnPort": "GND_in"}
+    return flyback_doc, w
+
+
+def _codes(doc):
+    errs, _ = _validate_topology().validate_tas(doc)
+    return [getattr(e, "code", None) for e in errs], errs
+
+
+def test_topology_pwm_schedule_single_phase_ok(tas_validator, flyback_doc):
+    doc, _ = _ac_schedule_doc(flyback_doc)
+    assert_valid(tas_validator, doc)
+    errs, _ = _validate_topology().validate_tas(doc)
+    assert errs == []
+
+
+def test_topology_constant_waveform_ok(flyback_doc):
+    flyback_doc["simulation"]["stimulus"][0]["waveform"] = {"type": "constant", "value": 1}
+    errs, _ = _validate_topology().validate_tas(flyback_doc)
+    assert errs == []
+
+
+@pytest.mark.parametrize("waveform", [{"type": "sine", "frequency": 50.0}, {}])
+def test_topology_unknown_waveform_type_refused(flyback_doc, waveform):
+    flyback_doc["simulation"]["stimulus"][0]["waveform"] = waveform
+    codes, errs = _codes(flyback_doc)
+    assert _validate_topology().Check.UNKNOWN_WAVEFORM_TYPE in codes, errs
+
+
+def test_topology_pwm_schedule_equal_levels_refused(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    w["onLevel"] = w["offLevel"] = 5.0
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.LEVELS_EQUAL in codes, errs
+
+
+@pytest.mark.parametrize("phases", [[0.0, 90.0, 90.0, 270.0], [0.0, 180.0, 90.0, 270.0]])
+def test_topology_pwm_schedule_not_ascending_refused(flyback_doc, phases):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    for bp, ph in zip(w["schedule"], phases):
+        bp["linePhase"] = ph
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.SCHEDULE_NOT_ASCENDING in codes, errs
+
+
+def test_topology_pwm_schedule_line_frequency_mismatch_refused(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    other = json.loads(json.dumps(doc["simulation"]["stimulus"][0]))
+    other["waveform"]["lineFrequency"] = 60.0
+    doc["simulation"]["stimulus"].append(other)
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.LINE_FREQUENCY_MISMATCH in codes, errs
+
+
+def test_topology_pwm_schedule_line_frequency_outside_spec_refused(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    w["lineFrequency"] = 400.0
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.LINE_FREQUENCY_OUTSIDE_SPEC in codes, errs
+
+
+def test_topology_pwm_schedule_line_frequency_spec_missing_refused(flyback_doc):
+    doc, _ = _ac_schedule_doc(flyback_doc)
+    del doc["inputs"]["designRequirements"]["lineFrequency"]
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.LINE_FREQUENCY_SPEC_MISSING in codes, errs
+
+
+def test_topology_pwm_schedule_dc_input_refused(flyback_doc):
+    doc, _ = _ac_schedule_doc(flyback_doc, input_type="dc")
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.INPUT_TYPE_NOT_AC in codes, errs
+
+
+@pytest.mark.parametrize("field,port", [("port", "Vout"), ("port", "sw_node"),
+                                        ("returnPort", "no_such_net")])
+def test_topology_pwm_schedule_line_reference_port_not_ac_input_refused(flyback_doc, field, port):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    w["lineReference"][field] = port
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.LINE_REFERENCE_PORT_NOT_AC_INPUT in codes, errs
+
+
+def test_topology_pwm_schedule_line_reference_same_port_refused(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    w["lineReference"]["returnPort"] = "Vin"
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.LINE_REFERENCE_SAME_PORT in codes, errs
+
+
+def test_topology_pwm_schedule_phase_to_neutral_three_phase_ok(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc, input_type="acThreePhase")
+    w["lineReference"] = {"kind": "phaseToNeutral", "port": "Vin"}
+    errs, _ = _validate_topology().validate_tas(doc)
+    assert errs == []
+
+
+def test_topology_pwm_schedule_phase_to_neutral_single_phase_refused(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    w["lineReference"] = {"kind": "phaseToNeutral", "port": "Vin"}
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.PHASE_TO_NEUTRAL_NOT_THREE_PHASE in codes, errs
+
+
+def test_topology_pwm_schedule_line_reference_unknown_kind_refused(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    w["lineReference"] = {"kind": "lineToStar", "port": "Vin"}
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.LINE_REFERENCE_UNKNOWN_KIND in codes, errs
+
+
+def test_topology_pwm_schedule_component_pin_reference_ok(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    w["reference"] = {"kind": "componentPin", "component": "Q1", "pin": "S"}
+    errs, _ = _validate_topology().validate_tas(doc)
+    assert errs == []
+
+
+def test_topology_pwm_schedule_reference_unknown_component_refused(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    w["reference"] = {"kind": "componentPin", "component": "Q9", "pin": "S"}
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.REFERENCE_UNKNOWN_COMPONENT in codes, errs
+
+
+def test_topology_pwm_schedule_reference_unknown_pin_refused(flyback_doc):
+    doc, w = _ac_schedule_doc(flyback_doc)
+    w["reference"] = {"kind": "componentPin", "component": "Q1", "pin": "source"}
+    codes, errs = _codes(doc)
+    assert _validate_topology().Check.REFERENCE_UNKNOWN_PIN in codes, errs
+
+
 def test_simulation_rejects_raw_spice_commands(tas_validator, flyback_doc):
     # The old SPICE-specific 'commands' key is gone; the block is closed.
     flyback_doc["simulation"] = {"commands": [{"text": ".tran 1u 10m"}]}
