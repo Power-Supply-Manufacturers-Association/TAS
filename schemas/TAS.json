@@ -122,10 +122,11 @@
 
     "waveform": {
       "title": "waveform",
-      "$comment": "Simulator-agnostic drive waveform. Closed variants discriminated by type; a translator maps each to its simulator's source primitive (e.g. pwm → a pulse V-source, constant → a DC level).",
+      "$comment": "Simulator-agnostic drive waveform. Closed variants discriminated by type; a translator maps each to its simulator's source primitive (e.g. pwm → a pulse V-source, constant → a DC level, pwmSchedule → a piecewise-linear gate source repeating every line period).",
       "oneOf": [
         { "$ref": "#/$defs/pwmWaveform" },
-        { "$ref": "#/$defs/constantWaveform" }
+        { "$ref": "#/$defs/constantWaveform" },
+        { "$ref": "#/$defs/pwmScheduleWaveform" }
       ]
     },
 
@@ -219,6 +220,114 @@
           "description": "Constant level (logic 0/1, or a DC voltage)."
         }
       }
+    },
+
+    "pwmScheduleWaveform": {
+      "title": "pwmScheduleWaveform",
+      "description": "A line-synchronous PWM gate drive whose duty cycle follows a schedule over the AC line period (open-loop drive of an AC-input stage, e.g. a PFC or Vienna rectifier, solved over the line period). The switching frequency is pulsesPerLinePeriod x lineFrequency, so the drive repeats exactly every line period. Line phase theta, in degrees, is 0 at the positive-going zero crossing of the fundamental of the line voltage named by lineReference and grows at 360 x lineFrequency degrees per second. Switching period k (k = 0 .. pulsesPerLinePeriod - 1) starts at line phase theta_k = 360 x (k + phase/360) / pulsesPerLinePeriod. Its duty d_k is the schedule evaluated at the line phase of the period's midpoint (theta_k + 180 / pulsesPerLinePeriod, modulo 360), and its on-interval is placed in the period by pulseAlignment. deadTime then delays every turn-on edge of the resulting gate signal; an on-interval not longer than deadTime vanishes. Levels and reference as in pwmWaveform; onLevel == offLevel is refused by scripts/validate_topology.py. Every field is required: nothing is implied.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "lineFrequency", "lineReference", "pulsesPerLinePeriod", "phase", "pulseAlignment", "interpolation", "schedule", "deadTime", "onLevel", "offLevel", "reference"],
+      "properties": {
+        "type": { "const": "pwmSchedule" },
+        "lineFrequency": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Line frequency this schedule is synchronous with, in Hz. The simulated line source runs at this frequency. Every pwmSchedule in one document states the same value, and it lies within inputs.designRequirements.lineFrequency (both checked by scripts/validate_topology.py)."
+        },
+        "lineReference": { "$ref": "#/$defs/lineVoltageReference" },
+        "pulsesPerLinePeriod": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of switching periods per line period (switching frequency = pulsesPerLinePeriod x lineFrequency, in Hz). An integer, so the gate signal is periodic over the line period."
+        },
+        "phase": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360,
+          "description": "Carrier phase offset, in degrees of the switching period: switching period 0 starts phase/360 of a switching period after the line-phase origin (theta = 0). 0 for a single-phase stage; 360/n steps for n interleaved phases."
+        },
+        "pulseAlignment": {
+          "type": "string",
+          "enum": ["periodStart", "periodCenter", "periodEnd"],
+          "description": "Where the on-interval sits in each switching period of length T = 1/(pulsesPerLinePeriod x lineFrequency). periodStart: [t_k, t_k + d_k T] (trailing-edge modulation, a sawtooth carrier). periodEnd: [t_k + (1 - d_k) T, t_k + T] (leading-edge modulation). periodCenter: [t_k + (1 - d_k) T/2, t_k + (1 + d_k) T/2] (a symmetric triangle carrier, regular-sampled). The complement of a periodStart drive is a periodEnd drive with duty 1 - d; a periodCenter drive has no single-pulse complement."
+        },
+        "interpolation": {
+          "type": "string",
+          "enum": ["linear"],
+          "description": "How the duty between breakpoints is obtained. linear: straight line in (linePhase, dutyCycle) between neighbouring breakpoints, and from the last breakpoint to the first breakpoint at linePhase + 360 (the schedule is periodic over the line period)."
+        },
+        "schedule": {
+          "type": "array",
+          "minItems": 2,
+          "description": "Duty-cycle breakpoints over one line period, strictly ascending in linePhase (checked by scripts/validate_topology.py; a schema cannot compare array items). A table with one breakpoint at each switching period's midpoint phase states every period's duty exactly.",
+          "items": { "$ref": "#/$defs/dutyBreakpoint" }
+        },
+        "deadTime": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Dead time before every turn-on edge (the edge into onLevel), in seconds. 0 states that no dead time is inserted."
+        },
+        "onLevel": {
+          "type": "number",
+          "description": "Drive voltage while the switch is commanded on, in volts, measured from reference. Signed."
+        },
+        "offLevel": {
+          "type": "number",
+          "description": "Drive voltage while the switch is commanded off, in volts, measured from reference. Signed."
+        },
+        "reference": { "$ref": "#/$defs/stimulusReference" }
+      }
+    },
+
+    "dutyBreakpoint": {
+      "title": "dutyBreakpoint",
+      "description": "One breakpoint of a duty schedule.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["linePhase", "dutyCycle"],
+      "properties": {
+        "linePhase": {
+          "type": "number",
+          "minimum": 0,
+          "exclusiveMaximum": 360,
+          "description": "Line phase theta of this breakpoint, in degrees, measured as defined on pwmScheduleWaveform."
+        },
+        "dutyCycle": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Duty cycle at this line phase, fraction of the switching period (0..1). 0 holds the switch off and 1 holds it on for the whole switching period."
+        }
+      }
+    },
+
+    "lineVoltageReference": {
+      "title": "lineVoltageReference",
+      "description": "The line voltage whose positive-going zero crossing is line phase 0: V(port) - V(return). Closed variants discriminated by kind.",
+      "oneOf": [
+        {
+          "title": "lineToLineReference",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "port", "returnPort"],
+          "properties": {
+            "kind": { "const": "lineToLine", "description": "The voltage between two AC input terminals of the converter (single-phase line to neutral, or a three-phase line-to-line voltage)." },
+            "port": { "type": "string", "minLength": 1, "description": "Name of an interStageConnections entry of kind externalPort, direction input: the positive terminal of the reference voltage." },
+            "returnPort": { "type": "string", "minLength": 1, "description": "Name of another input externalPort: the negative terminal. Must differ from port (validate_topology.py)." }
+          }
+        },
+        {
+          "title": "phaseToNeutralReference",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "port"],
+          "properties": {
+            "kind": { "const": "phaseToNeutral", "description": "A three-phase input's phase voltage, from the phase terminal to the star point of the AC source (acThreePhase only; the star point need not be a converter terminal)." },
+            "port": { "type": "string", "minLength": 1, "description": "Name of an interStageConnections entry of kind externalPort, direction input: the phase terminal." }
+          }
+        }
+      ]
     },
 
     "analysis": {

@@ -614,6 +614,163 @@ def test_pwm_level_must_be_a_number(tas_validator, flyback_doc):
     assert_invalid(tas_validator, flyback_doc)
 
 
+# --- pwmSchedule stimulus: duty schedule over the line cycle (proposal S9) ---
+
+PWM_SCHEDULE_FIELDS = ["type", "lineFrequency", "lineReference", "pulsesPerLinePeriod", "phase",
+                       "pulseAlignment", "interpolation", "schedule", "deadTime", "onLevel",
+                       "offLevel", "reference"]
+
+
+def _schedule(flyback_doc):
+    """Replace the example's pwm stimulus with a single-phase pwmSchedule; return it."""
+    w = {
+        "type": "pwmSchedule",
+        "lineFrequency": 50.0,
+        "lineReference": {"kind": "lineToLine", "port": "ac_l", "returnPort": "ac_n"},
+        "pulsesPerLinePeriod": 2000,
+        "phase": 0.0,
+        "pulseAlignment": "periodStart",
+        "interpolation": "linear",
+        "schedule": [
+            {"linePhase": 0.0, "dutyCycle": 1.0},
+            {"linePhase": 90.0, "dutyCycle": 0.2},
+            {"linePhase": 180.0, "dutyCycle": 1.0},
+            {"linePhase": 270.0, "dutyCycle": 0.2},
+        ],
+        "deadTime": 0.0,
+        "onLevel": 12.0,
+        "offLevel": 0.0,
+        "reference": {"kind": "ground"},
+    }
+    flyback_doc["simulation"]["stimulus"][0]["waveform"] = w
+    return w
+
+
+def test_pwm_schedule_single_phase_valid(tas_validator, flyback_doc):
+    _schedule(flyback_doc)
+    assert_valid(tas_validator, flyback_doc)
+
+
+def _phase_to_neutral(w):
+    w["lineReference"] = {"kind": "phaseToNeutral", "port": "ac_a"}
+
+
+def _period_center(w):
+    w["pulseAlignment"] = "periodCenter"
+
+
+def _interleaved(w):
+    w["phase"] = 180.0
+
+
+def _bipolar(w):
+    w["onLevel"], w["offLevel"] = 15.0, -4.0
+
+
+def _component_pin_referenced(w):
+    w["reference"] = {"kind": "componentPin", "component": "Q1", "pin": "source"}
+
+
+@pytest.mark.parametrize("change", [
+    _phase_to_neutral, _period_center, _interleaved, _bipolar, _component_pin_referenced,
+])
+def test_pwm_schedule_variants_valid(tas_validator, flyback_doc, change):
+    change(_schedule(flyback_doc))
+    assert_valid(tas_validator, flyback_doc)
+
+
+@pytest.mark.parametrize("field", PWM_SCHEDULE_FIELDS)
+def test_pwm_schedule_missing_field_rejected(tas_validator, flyback_doc, field):
+    del _schedule(flyback_doc)[field]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def _extra_frequency(w):
+    w["frequency"] = 100e3
+
+
+def _duty_above_one(w):
+    w["schedule"][1]["dutyCycle"] = 1.2
+
+
+def _line_phase_360(w):
+    w["schedule"][3]["linePhase"] = 360.0
+
+
+def _one_breakpoint(w):
+    w["schedule"] = w["schedule"][:1]
+
+
+def _breakpoint_extra_key(w):
+    w["schedule"][0]["voltage"] = 0.0
+
+
+def _fractional_pulses(w):
+    w["pulsesPerLinePeriod"] = 2000.5
+
+
+def _zero_pulses(w):
+    w["pulsesPerLinePeriod"] = 0
+
+
+def _spline(w):
+    w["interpolation"] = "spline"
+
+
+def _unknown_alignment(w):
+    w["pulseAlignment"] = "trailing"
+
+
+def _phase_360(w):
+    w["phase"] = 360.0
+
+
+def _zero_line_frequency(w):
+    w["lineFrequency"] = 0.0
+
+
+def _line_to_line_without_return(w):
+    del w["lineReference"]["returnPort"]
+
+
+def _phase_to_neutral_with_return(w):
+    w["lineReference"] = {"kind": "phaseToNeutral", "port": "ac_a", "returnPort": "ac_b"}
+
+
+def _unknown_reference_kind(w):
+    w["lineReference"]["kind"] = "lineToGround"
+
+
+def _negative_dead_time(w):
+    w["deadTime"] = -1e-9
+
+
+def _pwm_fields_under_schedule(w):
+    w["frequency"], w["dutyCycle"] = 100e3, 0.5
+
+
+@pytest.mark.parametrize("change", [
+    _extra_frequency, _duty_above_one, _line_phase_360, _one_breakpoint, _breakpoint_extra_key,
+    _fractional_pulses, _zero_pulses, _spline, _unknown_alignment, _phase_360,
+    _zero_line_frequency, _line_to_line_without_return, _phase_to_neutral_with_return,
+    _unknown_reference_kind, _negative_dead_time, _pwm_fields_under_schedule,
+])
+def test_pwm_schedule_invalid_rejected(tas_validator, flyback_doc, change):
+    change(_schedule(flyback_doc))
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_pwm_stimulus_still_valid_beside_schedule(tas_validator, flyback_doc):
+    assert _pwm(flyback_doc)["type"] == "pwm"
+    assert_valid(tas_validator, flyback_doc)
+
+
+def test_pwm_with_schedule_field_rejected(tas_validator, flyback_doc):
+    _pwm(flyback_doc)["schedule"] = [{"linePhase": 0.0, "dutyCycle": 0.5},
+                                     {"linePhase": 180.0, "dutyCycle": 0.5}]
+    assert_invalid(tas_validator, flyback_doc)
+
+
 # validate_topology.py: the cross-field checks the schema cannot express
 
 def _validate_topology():
