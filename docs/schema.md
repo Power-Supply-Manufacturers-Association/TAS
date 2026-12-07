@@ -128,7 +128,7 @@ while that group is off, apart from dead time). Structural only: timing stays in
 at most one group. The cross-field rules (members resolve to switch components; unique
 membership; complement symmetric and not self; equal frequency/duty/phase inside a group;
 complementary groups at equal frequency with non-overlapping on-intervals) belong to
-`validate_topology.py` because a schema cannot compare fields (not implemented yet).
+`validate_topology.py` because a schema cannot compare fields. Each finding carries a fixed `Check` code. A member is a switch when its part is a SAS mosfet, igbt, bjt, jfet or thyristor (inline or by catalogue URI); a member in a brick given by URI gets a note, not a check. Inside a group, drives must be equal in type, signal and every timing field, with pwm `phase` and `deadTime` compared as stated: stated vs absent is a mismatch. A complementary pwm pair needs `phase` stated on both drives (`complementPhaseUnstated` otherwise); its on-intervals `[phase/360, phase/360 + dutyCycle)` must not overlap, a dead band on either edge being allowed. A complementary pwmSchedule pair must be periodStart/periodEnd, at the same breakpoints, with duties summing to 1; periodCenter is refused. A group may complement only one group. When a document has any stimulus, every member must be driven. The only numeric tolerance is `PERIOD_FRACTION_TOLERANCE` = 1e-9 of a switching period, which absorbs float rounding of phase = 360·D.
 
 ### interStageConnection — `oneOf` (discriminated by `kind`)
 

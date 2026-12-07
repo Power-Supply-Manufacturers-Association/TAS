@@ -1282,3 +1282,247 @@ def test_initial_condition_cannot_mix_voltage_and_current(tas_validator, flyback
         {"node": "Vout", "voltage": 12.0, "stage": "cell", "component": "T1", "current": 1.0}]))
     assert_invalid(tas_validator, _with_ics(flyback_doc, [
         {"stage": "cell", "component": "T1", "winding": -1, "current": 1.0}]))
+
+
+# ---------------------------------------------------------------------------
+# validate_topology.py: topology.gateSignalGroups consistency (S3)
+# ---------------------------------------------------------------------------
+
+def _add_switch(doc, name):
+    """Add a placeholder MOSFET `name` to the buck brick, in parallel with D1 (drain at
+    sw_node, source at return), with its gate on a new brick port. Returns nothing."""
+    brick = doc["topology"]["stages"][0]["circuit"]
+    brick["components"].append({"name": name, "data": f"TAS/data/mosfets.ndjson?placeholder={name}"})
+    brick["ports"].append({"name": f"gate_{name}"})
+    for conn in brick["connections"]:
+        if conn["name"] == "sw_node":
+            conn["endpoints"].append({"component": name, "pin": "D"})
+        elif conn["name"] == "return":
+            conn["endpoints"].append({"component": name, "pin": "S"})
+    brick["connections"].append({"name": f"gate_{name}", "endpoints": [
+        {"component": name, "pin": "G"}, {"port": f"gate_{name}"}]})
+
+
+def _pwm_stimulus(component, duty, phase=None):
+    w = {"type": "pwm", "frequency": 500000, "dutyCycle": duty, "onLevel": 5, "offLevel": 0,
+         "reference": {"kind": "ground"}}
+    if phase is not None:
+        w["phase"] = phase
+    return {"stage": "power_stage", "component": component, "signal": "gate", "waveform": w}
+
+
+@pytest.fixture
+def sync_buck_doc():
+    """The buck example made synchronous in memory: low-side Q2 beside D1, two groups S1 = {Q1}
+    and S1bar = {Q2} complementary. Q1 duty 0.42 at phase 0, stated explicitly (the example
+    omits it, and a complement with an unstated phase is refused); Q2 duty 1 - 0.42 - 2*0.01 at phase 360*(0.42 + 0.01), the Kirchhoff buck rule
+    (dead band 0.01 of the period on each edge)."""
+    doc = json.loads((EXAMPLES_DIR / "02_buck_12v_to_5v.json").read_text())
+    _add_switch(doc, "Q2")
+    _stim(doc, "Q1")["waveform"]["phase"] = 0.0
+    doc["simulation"]["stimulus"].append(_pwm_stimulus("Q2", 1 - 0.42 - 2 * 0.01, (0.42 + 0.01) * 360))
+    doc["topology"]["gateSignalGroups"] = [
+        {"name": "S1", "members": [{"stage": "power_stage", "component": "Q1"}],
+         "complementOf": "S1bar"},
+        {"name": "S1bar", "members": [{"stage": "power_stage", "component": "Q2"}],
+         "complementOf": "S1"},
+    ]
+    return doc
+
+
+def _group(doc, name):
+    return next(g for g in doc["topology"]["gateSignalGroups"] if g["name"] == name)
+
+
+def _stim(doc, component):
+    return next(st for st in doc["simulation"]["stimulus"] if st["component"] == component)
+
+
+def _schedule_pair(doc, align_b="periodEnd", duty_b=None):
+    """Turn the sync buck into an AC document whose S1/S1bar are pwmSchedule drives."""
+    reqs = doc["inputs"]["designRequirements"]
+    reqs["inputType"] = "acSinglePhase"
+    reqs["lineFrequency"] = {"minimum": 47.0, "maximum": 63.0}
+    duties = [0.9, 0.2, 0.9, 0.2]
+    for comp, align, ds in (("Q1", "periodStart", duties),
+                            ("Q2", align_b, duty_b or [1 - d for d in duties])):
+        _stim(doc, comp)["waveform"] = {
+            "type": "pwmSchedule", "lineFrequency": 50.0,
+            "lineReference": {"kind": "lineToLine", "port": "Vin", "returnPort": "GND"},
+            "pulsesPerLinePeriod": 2000, "phase": 0.0, "pulseAlignment": align,
+            "interpolation": "linear",
+            "schedule": [{"linePhase": p, "dutyCycle": d}
+                         for p, d in zip([0.0, 90.0, 180.0, 270.0], ds)],
+            "deadTime": 0.0, "onLevel": 5.0, "offLevel": 0.0, "reference": {"kind": "ground"}}
+
+
+def test_gate_groups_sync_buck_ok(tas_validator, sync_buck_doc):
+    assert_valid(tas_validator, sync_buck_doc)
+    errs, _ = _validate_topology().validate_tas(sync_buck_doc)
+    assert errs == []
+
+
+def test_gate_groups_exact_complement_ok(sync_buck_doc):
+    # phase_b = phase_a + 360*D_a and D_a + D_b = 1: no gap, no overlap
+    _stim(sync_buck_doc, "Q2")["waveform"].update(dutyCycle=1 - 0.42, phase=0.42 * 360)
+    errs, _ = _validate_topology().validate_tas(sync_buck_doc)
+    assert errs == []
+
+
+def test_gate_groups_pwm_schedule_complement_ok(tas_validator, sync_buck_doc):
+    _schedule_pair(sync_buck_doc)
+    assert_valid(tas_validator, sync_buck_doc)
+    errs, _ = _validate_topology().validate_tas(sync_buck_doc)
+    assert errs == []
+
+
+def test_gate_groups_opaque_brick_member_is_a_note(flyback_doc):
+    flyback_doc["topology"]["gateSignalGroups"] = [
+        {"name": "F", "members": [{"stage": "filter", "component": "L1"}]}]
+    flyback_doc["simulation"].pop("stimulus")
+    errs, notes = _validate_topology().validate_tas(flyback_doc)
+    assert errs == []
+    assert any("gateSignalGroups[0]" in n for n in notes), notes
+
+
+def test_gate_groups_undriven_member_ok_without_stimuli(sync_buck_doc):
+    sync_buck_doc["simulation"].pop("stimulus")
+    errs, _ = _validate_topology().validate_tas(sync_buck_doc)
+    assert errs == []
+
+
+def test_gate_groups_member_unknown_stage_refused(sync_buck_doc):
+    _group(sync_buck_doc, "S1")["members"][0]["stage"] = "no_such_stage"
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.GROUP_MEMBER_UNRESOLVED in codes, errs
+
+
+def test_gate_groups_member_not_a_switch_refused(sync_buck_doc):
+    _group(sync_buck_doc, "S1")["members"].append({"stage": "power_stage", "component": "D1"})
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.GROUP_MEMBER_NOT_SWITCH in codes, errs
+
+
+def test_gate_groups_duplicate_name_refused(sync_buck_doc):
+    _group(sync_buck_doc, "S1bar")["name"] = "S1"
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.GROUP_NAME_DUPLICATE in codes, errs
+
+
+def test_gate_groups_switch_in_two_groups_refused(sync_buck_doc):
+    sync_buck_doc["topology"]["gateSignalGroups"].append(
+        {"name": "S2", "members": [{"stage": "power_stage", "component": "Q1"}]})
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.GROUP_MEMBER_IN_TWO_GROUPS in codes, errs
+
+
+def test_gate_groups_complement_unknown_group_refused(sync_buck_doc):
+    _group(sync_buck_doc, "S1bar")["complementOf"] = "S9"
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.COMPLEMENT_UNKNOWN_GROUP in codes, errs
+
+
+def test_gate_groups_complement_self_refused(sync_buck_doc):
+    _group(sync_buck_doc, "S1bar")["complementOf"] = "S1bar"
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.COMPLEMENT_SELF in codes, errs
+
+
+def _third_group(doc, complement_of=None):
+    _add_switch(doc, "Q3")
+    doc["simulation"]["stimulus"].append(_pwm_stimulus("Q3", 0.42))
+    g = {"name": "S2", "members": [{"stage": "power_stage", "component": "Q3"}]}
+    if complement_of:
+        g["complementOf"] = complement_of
+    doc["topology"]["gateSignalGroups"].append(g)
+
+
+def test_gate_groups_complement_asymmetric_refused(sync_buck_doc):
+    _third_group(sync_buck_doc)
+    _group(sync_buck_doc, "S1bar")["complementOf"] = "S2"
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.COMPLEMENT_ASYMMETRIC in codes, errs
+
+
+def test_gate_groups_complement_named_twice_refused(sync_buck_doc):
+    _third_group(sync_buck_doc, complement_of="S1")
+    del _group(sync_buck_doc, "S1")["complementOf"]
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.COMPLEMENT_NAMED_TWICE in codes, errs
+
+
+def test_gate_groups_member_undriven_refused(sync_buck_doc):
+    sync_buck_doc["simulation"]["stimulus"].remove(_stim(sync_buck_doc, "Q2"))
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.GROUP_MEMBER_UNDRIVEN in codes, errs
+
+
+def test_gate_groups_member_multiple_stimuli_refused(sync_buck_doc):
+    sync_buck_doc["simulation"]["stimulus"].append(copy.deepcopy(_stim(sync_buck_doc, "Q2")))
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.GROUP_MEMBER_MULTIPLE_STIMULI in codes, errs
+
+
+@pytest.mark.parametrize("field,value", [("dutyCycle", 0.40), ("phase", 10.0),
+                                         ("frequency", 400000), ("deadTime", 50e-9)])
+def test_gate_groups_member_drive_mismatch_refused(sync_buck_doc, field, value):
+    _add_switch(sync_buck_doc, "Q3")
+    st = _pwm_stimulus("Q3", 0.42)
+    st["waveform"][field] = value
+    sync_buck_doc["simulation"]["stimulus"].append(st)
+    _group(sync_buck_doc, "S1")["members"].append({"stage": "power_stage", "component": "Q3"})
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.GROUP_DRIVE_MISMATCH in codes, errs
+
+
+@pytest.mark.parametrize("waveform", [{"frequency": 400000},
+                                      {"type": "constant", "value": 0}])
+def test_gate_groups_complement_drive_mismatch_refused(sync_buck_doc, waveform):
+    w = _stim(sync_buck_doc, "Q2")["waveform"]
+    if waveform.get("type") == "constant":
+        _stim(sync_buck_doc, "Q2")["waveform"] = waveform
+    else:
+        w.update(waveform)
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.COMPLEMENT_DRIVE_MISMATCH in codes, errs
+
+
+@pytest.mark.parametrize("duty,phase", [(0.58, 0.0), (0.6, 0.42 * 360), (0.58, 0.40 * 360)])
+def test_gate_groups_complement_overlap_refused(sync_buck_doc, duty, phase):
+    _stim(sync_buck_doc, "Q2")["waveform"].update(dutyCycle=duty, phase=phase)
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.COMPLEMENT_OVERLAP in codes, errs
+
+
+@pytest.mark.parametrize("align_b,duty_b", [("periodEnd", [0.1, 0.8, 0.1, 0.7]),
+                                            ("periodStart", None)])
+def test_gate_groups_schedule_complement_not_inverse_refused(sync_buck_doc, align_b, duty_b):
+    _schedule_pair(sync_buck_doc, align_b=align_b, duty_b=duty_b)
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.COMPLEMENT_SCHEDULE_NOT_INVERSE in codes, errs
+
+
+def test_gate_groups_schedule_complement_period_center_refused(sync_buck_doc):
+    _schedule_pair(sync_buck_doc, align_b="periodCenter")
+    codes, errs = _codes(sync_buck_doc)
+    assert _validate_topology().Check.COMPLEMENT_PERIOD_CENTER in codes, errs
+
+
+def test_gate_groups_complement_unstated_phase_refused(sync_buck_doc):
+    # A pwm phase is optional and its absence has no stated meaning, so a complement pair
+    # whose phase is absent cannot be overlap-checked and is refused (Alf, 2026-12-07).
+    del _stim(sync_buck_doc, "Q1")["waveform"]["phase"]
+    codes, _ = _codes(sync_buck_doc)
+    assert "complementPhaseUnstated" in codes
+
+
+def test_gate_groups_stated_vs_absent_dead_time_is_a_group_mismatch(sync_buck_doc):
+    # Inside one group, deadTime stated on one member and absent on another is a mismatch,
+    # never 'absent = 0'.
+    _add_switch(sync_buck_doc, "Q3")
+    st = _pwm_stimulus("Q3", 0.42, 0.0)
+    st["waveform"]["deadTime"] = 0.0
+    sync_buck_doc["simulation"]["stimulus"].append(st)
+    _group(sync_buck_doc, "S1")["members"].append({"stage": "power_stage", "component": "Q3"})
+    codes, _ = _codes(sync_buck_doc)
+    assert "groupDriveMismatch" in codes

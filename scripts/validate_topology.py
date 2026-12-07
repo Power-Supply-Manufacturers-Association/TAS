@@ -25,7 +25,8 @@ REPO = Path(__file__).resolve().parents[1]
 
 
 class Check(str, Enum):
-    """Fixed codes for the simulation.stimulus waveform checks.
+    """Fixed codes for the simulation.stimulus waveform checks and the
+    topology.gateSignalGroups checks.
 
     Callers decide on these codes, never on the message wording.
     """
@@ -42,6 +43,40 @@ class Check(str, Enum):
     LINE_REFERENCE_PORT_NOT_AC_INPUT = "lineReferencePortNotAcInput"
     LINE_REFERENCE_SAME_PORT = "lineReferenceSamePort"
     PHASE_TO_NEUTRAL_NOT_THREE_PHASE = "phaseToNeutralNotThreePhase"
+    # topology.gateSignalGroups (S3)
+    GROUP_MEMBER_UNRESOLVED = "groupMemberUnresolved"
+    GROUP_MEMBER_NOT_SWITCH = "groupMemberNotSwitch"
+    GROUP_NAME_DUPLICATE = "groupNameDuplicate"
+    GROUP_MEMBER_IN_TWO_GROUPS = "groupMemberInTwoGroups"
+    COMPLEMENT_UNKNOWN_GROUP = "complementUnknownGroup"
+    COMPLEMENT_SELF = "complementSelf"
+    COMPLEMENT_ASYMMETRIC = "complementAsymmetric"
+    COMPLEMENT_NAMED_TWICE = "complementNamedTwice"
+    GROUP_MEMBER_UNDRIVEN = "groupMemberUndriven"
+    GROUP_MEMBER_MULTIPLE_STIMULI = "groupMemberMultipleStimuli"
+    GROUP_DRIVE_MISMATCH = "groupDriveMismatch"
+    COMPLEMENT_DRIVE_MISMATCH = "complementDriveMismatch"
+    COMPLEMENT_OVERLAP = "complementOverlap"
+    COMPLEMENT_SCHEDULE_NOT_INVERSE = "complementScheduleNotInverse"
+    COMPLEMENT_PERIOD_CENTER = "complementPeriodCenter"
+    COMPLEMENT_PHASE_UNSTATED = "complementPhaseUnstated"
+
+
+# A brick component is a switch when its part is a gate-controlled semiconductor: an inline
+# PEAS document {"semiconductor": {<kind>: ...}} with <kind> in SWITCH_SAS_KINDS, or a URI
+# into the TAS catalogue that holds that kind (each TAS catalogue holds one part type).
+# SAS 'module' is not a switch here: it packs several switch positions under one component
+# name, and a switchRef cannot name one position. Diodes, passives, PEAS 'switch' (mechanical
+# switches) and nested bricks are not gate-driven switches.
+SWITCH_SAS_KINDS = frozenset({"mosfet", "igbt", "bjt", "jfet", "thyristor"})
+SWITCH_CATALOGUES = frozenset({"mosfets.ndjson", "igbts.ndjson", "bjts.ndjson",
+                               "jfets.ndjson", "thyristors.ndjson"})
+
+# Complementary on-intervals may overlap by at most this much, and a pwmSchedule complement
+# duty may differ from 1 - d by at most this much. Unit: fraction of one switching period
+# (1e-9 of a period is 1 fs at 1 MHz). It absorbs float rounding of phase = 360 * D written
+# by a generator; it is not a physical allowance. Every other comparison is exact equality.
+PERIOD_FRACTION_TOLERANCE = 1e-9
 
 
 class Finding(str):
@@ -300,7 +335,265 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
                                             f"designRequirements.lineFrequency [{lo}, {hi}]",
                                             Check.LINE_FREQUENCY_OUTSIDE_SPEC))
 
+    _check_gate_signal_groups(topo, sim, errs, notes)
     return errs, notes
+
+
+# ---------------------------------------------------------------------------
+# topology.gateSignalGroups (S3)
+# ---------------------------------------------------------------------------
+
+def _is_switch(data) -> bool:
+    """True when a brick component's `data` is a gate-controlled semiconductor
+    (see SWITCH_SAS_KINDS / SWITCH_CATALOGUES)."""
+    if isinstance(data, str):
+        return data.split("?", 1)[0].rsplit("/", 1)[-1] in SWITCH_CATALOGUES
+    if isinstance(data, dict):
+        semi = data.get("semiconductor")
+        return isinstance(semi, dict) and any(k in SWITCH_SAS_KINDS for k in semi)
+    return False
+
+
+def _drive_timing(st: dict):
+    """What must be equal for switches commanded on and off together: the waveform type,
+    the signal and every timing field. Levels and reference are left out: the members of
+    one set may sit at different potentials (a high-side and a low-side switch)."""
+    w = st.get("waveform", {})
+    t = w.get("type")
+    if t == "pwm":
+        # phase and deadTime are optional and the schema gives absence no meaning, so they
+        # are compared as stated: stated vs absent is a mismatch, never read as 0 (Alf,
+        # 2026-12-07).
+        timing = (w.get("frequency"), w.get("dutyCycle"), w.get("phase"), w.get("deadTime"))
+    elif t == "pwmSchedule":
+        timing = tuple(json.dumps(w.get(k), sort_keys=True) for k in (
+            "lineFrequency", "lineReference", "pulsesPerLinePeriod", "phase",
+            "pulseAlignment", "interpolation", "schedule", "deadTime"))
+    elif t == "constant":
+        timing = (w.get("value"),)
+    else:
+        timing = (json.dumps(w, sort_keys=True),)
+    return (t, st.get("signal"), timing)
+
+
+def _circular_overlap(start_a: float, len_a: float, start_b: float, len_b: float) -> float:
+    """Length of the intersection of two arcs of a circle of circumference 1
+    ([start, start + len) taken modulo 1, 0 <= len <= 1)."""
+    d = (start_b - start_a) % 1.0
+    total = 0.0
+    for s in (d, d - 1.0):   # arc b, and arc b shifted one turn back
+        lo, hi = max(0.0, s), min(len_a, s + len_b)
+        if hi > lo:
+            total += hi - lo
+    return total
+
+
+def _check_gate_signal_groups(topo: dict, sim: dict, errs: list, notes: list) -> None:
+    groups = topo.get("gateSignalGroups")
+    if not groups:
+        return
+    stages = {s["name"]: s for s in topo.get("stages", [])}
+    vc_drives = {(d["stage"], d["component"])
+                 for s in stages.values() if s.get("controlImplementation") == "virtual"
+                 for d in s.get("drives", [])}
+    stimuli = sim.get("stimulus", [])
+    open_loop = bool(stimuli)
+
+    # 1. members resolve to switch components
+    for gi, g in enumerate(groups):
+        for mi, m in enumerate(g.get("members", [])):
+            ctx = f"topology.gateSignalGroups[{gi}] ({g.get('name')!r}).members[{mi}]"
+            stage = stages.get(m["stage"])
+            if stage is None:
+                errs.append(Finding(f"{ctx}: unknown stage {m['stage']!r}",
+                                    Check.GROUP_MEMBER_UNRESOLVED))
+                continue
+            if "circuit" not in stage:
+                errs.append(Finding(f"{ctx}: stage {m['stage']!r} has no circuit, so it holds no "
+                                    f"switch", Check.GROUP_MEMBER_UNRESOLVED))
+                continue
+            brick = _brick_of(stage)
+            if brick is None:
+                notes.append(f"{ctx}: stage {m['stage']!r} references its brick by URI; "
+                             f"component {m['component']!r} not checked as a switch")
+                continue
+            data = {c["name"]: c.get("data") for c in brick.get("components", [])}
+            if m["component"] not in data:
+                errs.append(Finding(f"{ctx}: stage {m['stage']!r} has no component "
+                                    f"{m['component']!r}", Check.GROUP_MEMBER_UNRESOLVED))
+            elif not _is_switch(data[m["component"]]):
+                errs.append(Finding(f"{ctx}: component {m['component']!r} of stage "
+                                    f"{m['stage']!r} is not a gate-controlled switch "
+                                    f"(data {data[m['component']]!r:.120})",
+                                    Check.GROUP_MEMBER_NOT_SWITCH))
+
+    # 2. unique group names, a switch in at most one group
+    names = [g.get("name") for g in groups]
+    for n in sorted(_dups(names), key=repr):
+        errs.append(Finding(f"topology.gateSignalGroups: group name {n!r} is used more than once",
+                            Check.GROUP_NAME_DUPLICATE))
+    owner: dict[tuple, str] = {}
+    for g in groups:
+        for m in g.get("members", []):
+            key = (m["stage"], m["component"])
+            if key in owner and owner[key] != g.get("name"):
+                errs.append(Finding(f"topology.gateSignalGroups: switch {key[0]}.{key[1]} is in "
+                                    f"groups {owner[key]!r} and {g.get('name')!r}",
+                                    Check.GROUP_MEMBER_IN_TWO_GROUPS))
+            owner.setdefault(key, g.get("name"))
+
+    # 3. complementOf: existing group, not itself, symmetric when stated on both sides
+    by_name = {g.get("name"): g for g in groups}
+    pairs: set[frozenset] = set()
+    for gi, g in enumerate(groups):
+        c = g.get("complementOf")
+        if c is None:
+            continue
+        ctx = f"topology.gateSignalGroups[{gi}] ({g.get('name')!r}).complementOf"
+        if c == g.get("name"):
+            errs.append(Finding(f"{ctx}: a group cannot complement itself", Check.COMPLEMENT_SELF))
+        elif c not in by_name:
+            errs.append(Finding(f"{ctx}: no group named {c!r}", Check.COMPLEMENT_UNKNOWN_GROUP))
+        else:
+            back = by_name[c].get("complementOf")
+            if back is not None and back != g.get("name"):
+                errs.append(Finding(f"{ctx}: names {c!r}, but {c!r} names {back!r}",
+                                    Check.COMPLEMENT_ASYMMETRIC))
+            else:
+                pairs.add(frozenset((g.get("name"), c)))
+    partners: dict[str, set] = {}
+    for p in pairs:
+        a, b = tuple(p)
+        partners.setdefault(a, set()).add(b)
+        partners.setdefault(b, set()).add(a)
+    for n, ps in sorted(partners.items(), key=lambda kv: repr(kv[0])):
+        if len(ps) > 1:
+            errs.append(Finding(f"topology.gateSignalGroups: group {n!r} is the complement of "
+                                f"{sorted(ps)}; groups on at the same instants are one group",
+                                Check.COMPLEMENT_NAMED_TWICE))
+
+    # 4./5. drive consistency against simulation.stimulus
+    # group name -> ("stimulus", stimulus dict) | ("virtual", None) | None (undecidable/undriven)
+    group_drive: dict[str, tuple | None] = {}
+    for gi, g in enumerate(groups):
+        gctx = f"topology.gateSignalGroups[{gi}] ({g.get('name')!r})"
+        sources = []
+        for m in g.get("members", []):
+            key = (m["stage"], m["component"])
+            sts = [st for st in stimuli if (st.get("stage"), st.get("component")) == key]
+            if len(sts) > 1:
+                errs.append(Finding(f"{gctx}: switch {key[0]}.{key[1]} has {len(sts)} stimuli",
+                                    Check.GROUP_MEMBER_MULTIPLE_STIMULI))
+                sources.append(None)
+            elif sts:
+                sources.append(("stimulus", sts[0]))
+            elif key in vc_drives:
+                sources.append(("virtual", None))
+            else:
+                if open_loop:
+                    errs.append(Finding(f"{gctx}: switch {key[0]}.{key[1]} has no stimulus and "
+                                        f"no virtualControl drive, but the document drives "
+                                        f"other switches open loop", Check.GROUP_MEMBER_UNDRIVEN))
+                sources.append(None)
+        if not sources or any(s is None for s in sources):
+            group_drive[g.get("name")] = None
+            continue
+        kinds = {s[0] for s in sources}
+        if kinds == {"virtual"}:
+            group_drive[g.get("name")] = ("virtual", None)
+            continue
+        if kinds != {"stimulus"}:
+            errs.append(Finding(f"{gctx}: members mix simulation.stimulus and virtualControl "
+                                f"drives", Check.GROUP_DRIVE_MISMATCH))
+            group_drive[g.get("name")] = None
+            continue
+        timings = {_drive_timing(s[1]) for s in sources}
+        if len(timings) > 1:
+            errs.append(Finding(f"{gctx}: members are driven with different waveforms "
+                                f"(type, signal, frequency, duty, phase, dead time or schedule "
+                                f"differ): {sorted(timings, key=repr)}",
+                                Check.GROUP_DRIVE_MISMATCH))
+            group_drive[g.get("name")] = None
+            continue
+        group_drive[g.get("name")] = sources[0]
+
+    for p in sorted(pairs, key=lambda q: sorted(q)):
+        a, b = sorted(p)
+        ctx = f"topology.gateSignalGroups: complementary groups {a!r} and {b!r}"
+        da, db = group_drive.get(a), group_drive.get(b)
+        if da is None or db is None:
+            # No usable drive: either an error above says why (open-loop document), or the
+            # document has no stimuli and the group no drive (structural only: no timing).
+            continue
+        if da[0] == "virtual" and db[0] == "virtual":
+            continue   # closed loop: TAS states no timing to compare
+        if da[0] != db[0]:
+            errs.append(Finding(f"{ctx}: one is driven by simulation.stimulus, the other by a "
+                                f"virtualControl drive", Check.COMPLEMENT_DRIVE_MISMATCH))
+            continue
+        _check_complement_timing(ctx, da[1], db[1], errs)
+
+
+def _check_complement_timing(ctx: str, sa: dict, sb: dict, errs: list) -> None:
+    wa, wb = sa.get("waveform", {}), sb.get("waveform", {})
+    ta, tb = wa.get("type"), wb.get("type")
+    if sa.get("signal") != sb.get("signal"):
+        errs.append(Finding(f"{ctx}: drive signals differ ({sa.get('signal')!r}, "
+                            f"{sb.get('signal')!r})", Check.COMPLEMENT_DRIVE_MISMATCH))
+        return
+    if ta != tb or ta not in ("pwm", "pwmSchedule"):
+        errs.append(Finding(f"{ctx}: waveform types {ta!r} and {tb!r}; a complement needs two pwm "
+                            f"or two pwmSchedule drives", Check.COMPLEMENT_DRIVE_MISMATCH))
+        return
+    if ta == "pwm":
+        if wa.get("frequency") != wb.get("frequency"):
+            errs.append(Finding(f"{ctx}: frequencies differ ({wa.get('frequency')} Hz, "
+                                f"{wb.get('frequency')} Hz)", Check.COMPLEMENT_DRIVE_MISMATCH))
+            return
+        # The overlap test needs both phases; the schema gives an absent phase no meaning,
+        # so it is refused, not read as 0 (Alf, 2026-12-07).
+        unstated = [n for n, w in (("first", wa), ("second", wb)) if "phase" not in w]
+        if unstated:
+            errs.append(Finding(f"{ctx}: pwm phase not stated on the {' and '.join(unstated)} "
+                                f"group's drive; a complement's on-intervals cannot be checked "
+                                f"without it", Check.COMPLEMENT_PHASE_UNSTATED))
+            return
+        # On-interval of a pwm drive, in switching periods: [phase/360, phase/360 + dutyCycle).
+        # Dead time only shortens an on-interval, so the commanded intervals are compared.
+        ov = _circular_overlap(wa["phase"] / 360.0, wa["dutyCycle"],
+                               wb["phase"] / 360.0, wb["dutyCycle"])
+        if ov > PERIOD_FRACTION_TOLERANCE:
+            errs.append(Finding(f"{ctx}: on-intervals overlap by {ov:.6g} of a switching period "
+                                f"(duty {wa['dutyCycle']} at phase {wa['phase']} deg, "
+                                f"duty {wb['dutyCycle']} at phase {wb['phase']} deg)",
+                                Check.COMPLEMENT_OVERLAP))
+        return
+    # pwmSchedule (S9): periodStart <-> periodEnd with duty 1 - d at the same breakpoints
+    aligns = {wa.get("pulseAlignment"), wb.get("pulseAlignment")}
+    if "periodCenter" in aligns:
+        errs.append(Finding(f"{ctx}: a periodCenter pwmSchedule has no single-pulse complement",
+                            Check.COMPLEMENT_PERIOD_CENTER))
+        return
+    for k in ("lineFrequency", "lineReference", "pulsesPerLinePeriod", "phase", "interpolation"):
+        if wa.get(k) != wb.get(k):
+            errs.append(Finding(f"{ctx}: pwmSchedule {k} differs ({wa.get(k)!r}, {wb.get(k)!r})",
+                                Check.COMPLEMENT_DRIVE_MISMATCH))
+            return
+    if aligns != {"periodStart", "periodEnd"}:
+        errs.append(Finding(f"{ctx}: pulseAlignment {wa.get('pulseAlignment')!r} and "
+                            f"{wb.get('pulseAlignment')!r}; the complement of periodStart is "
+                            f"periodEnd", Check.COMPLEMENT_SCHEDULE_NOT_INVERSE))
+        return
+    sa_, sb_ = wa.get("schedule", []), wb.get("schedule", [])
+    if [bp.get("linePhase") for bp in sa_] != [bp.get("linePhase") for bp in sb_]:
+        errs.append(Finding(f"{ctx}: schedules have different breakpoint linePhase values",
+                            Check.COMPLEMENT_SCHEDULE_NOT_INVERSE))
+        return
+    for k, (pa, pb) in enumerate(zip(sa_, sb_)):
+        if abs(pa["dutyCycle"] + pb["dutyCycle"] - 1.0) > PERIOD_FRACTION_TOLERANCE:
+            errs.append(Finding(f"{ctx}: schedule[{k}] duties {pa['dutyCycle']} and "
+                                f"{pb['dutyCycle']} do not sum to 1",
+                                Check.COMPLEMENT_SCHEDULE_NOT_INVERSE))
 
 
 def _dups(items):
