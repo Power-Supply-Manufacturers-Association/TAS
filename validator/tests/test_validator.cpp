@@ -6648,3 +6648,113 @@ TEST_CASE("MAG_DCR_PER_H/GEOM: Abracon AIAP-0001 (60 ohm at 10 uH, width 0) stay
     CHECK(has(v, "MAG_DCR_PER_H", Severity::Suspicious));
     CHECK(has(v, "MAG_DIM_NONPOSITIVE", Severity::Suspicious));
 }
+
+// ---- 2026-12-07: body-diode V_SD, number or dimensionWithTolerance (SAS, Alf approved 2026-12-07) ----
+// V_SD = V_S - V_D: positive on n-channel, negative on p-channel, object bounds in
+// numeric order. Every printed end is checked (band, sign, order).
+namespace {
+json mosfet_vsd(const char* ref, const char* subtype, const char* vsd) {
+    std::string part = subtype ? std::string(R"("part":{"technology":"Si","subType":")") + subtype + "\"}"
+                               : std::string(R"("part":{"technology":"Si"})");
+    return json::parse(std::string(R"({"semiconductor":{"mosfet":{"manufacturerInfo":{"reference":")") +
+                       ref + R"(","datasheetInfo":{)" + part +
+                       R"(,"electrical":{"bodyDiodeForwardVoltage":)" + vsd + "}}}}}}");
+}
+json mosfet_vsd_dies(const char* ref, const char* die0, const char* die1) {
+    return json::parse(std::string(R"({"semiconductor":{"mosfet":{"manufacturerInfo":{"reference":")") +
+                       ref + R"(","datasheetInfo":{"part":{"technology":"Si"},"dies":[)" + die0 + "," + die1 +
+                       "]}}}}}");
+}
+bool any_vsd_code(const Verdict& v) {
+    return has_code(v, "MOS_BODY_DIODE_VF") || has_code(v, "MOS_BODY_DIODE_VF_SIGN") ||
+           has_code(v, "MOS_BODY_DIODE_VF_ORDER");
+}
+}  // namespace
+
+TEST_CASE("MOS_BODY_DIODE_VF: sane n- and p-channel values in both forms are quiet",
+          "[mosfet][body-diode]") {
+    // Plain number (the typical), n-channel.
+    CHECK_FALSE(any_vsd_code(V.validate(mosfet_vsd("N1", "nChannel", "0.85"))));
+    // Infineon IRF8736 (SAS example 19): "VSD ... 1.0 V TJ = 25 C, IS = 14.4A, VGS = 0V", max only.
+    CHECK_FALSE(any_vsd_code(V.validate(mosfet_vsd("IRF8736", "nChannel", R"({"maximum":1.0})"))));
+    // AOS AO4407A (p-channel): "VSD ... IS = -1A, VGS = 0V  -0.7  -1  V" -> numeric order.
+    CHECK_FALSE(any_vsd_code(V.validate(
+        mosfet_vsd("AO4407A", "pChannel", R"({"nominal":-0.7,"minimum":-1.0})"))));
+    // p-channel max-only, stored negated in numeric order.
+    CHECK_FALSE(any_vsd_code(V.validate(mosfet_vsd("P1", "pChannel", R"({"minimum":-1.2})"))));
+}
+
+TEST_CASE("MOS_BODY_DIODE_VF: every printed end is band-checked, on both channels",
+          "[mosfet][body-diode]") {
+    // The old check read the nominal only: a 9 V maximum beside it went unseen.
+    Verdict a = V.validate(mosfet_vsd("X1", "nChannel", R"({"nominal":0.85,"maximum":9.0})"));
+    CHECK(has(a, "MOS_BODY_DIODE_VF", Severity::Impossible));
+    CHECK_FALSE(a.valid);
+    // The old check fired only on vf > 0: a p-channel -9 V was never checked.
+    CHECK(has(V.validate(mosfet_vsd("X2", "pChannel", "-9.0")), "MOS_BODY_DIODE_VF",
+              Severity::Impossible));
+    // The band ends at 8 V (Alf approved 2026-12-07): Vishay IRF9620 prints a V_SD
+    // maximum of -7.0 V and IRF9630 -6.5 V; real sheets are not impossible.
+    CHECK_FALSE(any_vsd_code(V.validate(mosfet_vsd("IRF9620", "pChannel", R"({"minimum":-7.0})"))));
+    CHECK_FALSE(any_vsd_code(V.validate(mosfet_vsd("IRF9630", "pChannel", R"({"minimum":-6.5})"))));
+    // 0.05 V: no body diode conducts there.
+    CHECK(has(V.validate(mosfet_vsd("X3", "nChannel", R"({"maximum":0.05})")), "MOS_BODY_DIODE_VF",
+              Severity::Impossible));
+}
+
+TEST_CASE("MOS_BODY_DIODE_VF_SIGN: a value against its channel's sign is suspicious",
+          "[mosfet][body-diode]") {
+    // onsemi FQP27P06 (p-channel) is stored live as +0.85 (sheet not yet re-read).
+    Verdict p = V.validate(mosfet_vsd("FQP27P06", "pChannel", "0.85"));
+    CHECK(has(p, "MOS_BODY_DIODE_VF_SIGN", Severity::Suspicious));
+    CHECK_FALSE(has(p, "MOS_BODY_DIODE_VF", Severity::Impossible));
+    // Only the offending end: {nominal -0.8, maximum 1.0} on p-channel flags the maximum.
+    Verdict pm = V.validate(mosfet_vsd("X4", "pChannel", R"({"nominal":-0.8,"maximum":1.0})"));
+    CHECK(has(pm, "MOS_BODY_DIODE_VF_SIGN", Severity::Suspicious));
+    CHECK(std::count_if(pm.findings.begin(), pm.findings.end(), [](const Finding& f) {
+              return f.code == "MOS_BODY_DIODE_VF_SIGN";
+          }) == 1);
+    CHECK(has(V.validate(mosfet_vsd("X5", "nChannel", "-0.8")), "MOS_BODY_DIODE_VF_SIGN",
+              Severity::Suspicious));
+    // No subType: the sign cannot be judged, so it is skipped, not guessed.
+    Verdict u = V.validate(mosfet_vsd("X6", nullptr, "-0.8"));
+    CHECK_FALSE(has_code(u, "MOS_BODY_DIODE_VF_SIGN"));
+    CHECK(skipped_has(u, "MOS_BODY_DIODE_VF_SIGN"));
+    Verdict pb = V.validate(mosfet_vsd("X7", "powerBlock", "-0.8"));
+    CHECK_FALSE(has_code(pb, "MOS_BODY_DIODE_VF_SIGN"));
+    CHECK(skipped_has(pb, "MOS_BODY_DIODE_VF_SIGN"));
+}
+
+TEST_CASE("MOS_BODY_DIODE_VF_ORDER: bounds out of numeric order are impossible",
+          "[mosfet][body-diode]") {
+    CHECK(has(V.validate(mosfet_vsd("X8", "nChannel", R"({"nominal":1.2,"maximum":0.9})")),
+              "MOS_BODY_DIODE_VF_ORDER", Severity::Impossible));
+    CHECK(has(V.validate(mosfet_vsd("X9", "nChannel", R"({"minimum":1.0,"maximum":0.7})")),
+              "MOS_BODY_DIODE_VF_ORDER", Severity::Impossible));
+    // A p-channel row stored column-faithful ("typ -0.85, max -1.2" as maximum -1.2)
+    // breaks numeric order.
+    Verdict p = V.validate(mosfet_vsd("X10", "pChannel", R"({"nominal":-0.85,"maximum":-1.2})"));
+    CHECK(has(p, "MOS_BODY_DIODE_VF_ORDER", Severity::Impossible));
+    CHECK_FALSE(has_code(p, "MOS_BODY_DIODE_VF_SIGN"));
+}
+
+TEST_CASE("MOS_BODY_DIODE_VF: each die is checked against its own channel",
+          "[mosfet][body-diode]") {
+    // A complementary pair: the n-channel die positive, the p-channel die negative.
+    CHECK_FALSE(any_vsd_code(V.validate(mosfet_vsd_dies("C1",
+        R"({"subType":"nChannel","electrical":{"bodyDiodeForwardVoltage":0.8}})",
+        R"({"subType":"pChannel","electrical":{"bodyDiodeForwardVoltage":{"nominal":-0.8,"minimum":-1.2}}})"))));
+    // AOS AO4612 is stored live with +1.0 on its p-channel die.
+    Verdict v = V.validate(mosfet_vsd_dies("AO4612",
+        R"({"subType":"nChannel","electrical":{"bodyDiodeForwardVoltage":1.0}})",
+        R"({"subType":"pChannel","electrical":{"bodyDiodeForwardVoltage":1.0}})"));
+    CHECK(has(v, "MOS_BODY_DIODE_VF_SIGN", Severity::Suspicious));
+    CHECK(std::count_if(v.findings.begin(), v.findings.end(), [](const Finding& f) {
+              return f.code == "MOS_BODY_DIODE_VF_SIGN";
+          }) == 1);
+    // A die out of band is impossible too.
+    CHECK(has(V.validate(mosfet_vsd_dies("C2",
+        R"({"subType":"nChannel","electrical":{"bodyDiodeForwardVoltage":0.8}})",
+        R"({"subType":"pChannel","electrical":{"bodyDiodeForwardVoltage":-9.0}})")),
+              "MOS_BODY_DIODE_VF", Severity::Impossible));
+}

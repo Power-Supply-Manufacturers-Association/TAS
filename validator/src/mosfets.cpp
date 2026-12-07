@@ -75,6 +75,88 @@ bool is_isolated_power_package(const std::string& pkg_norm) {
     return std::regex_search(pkg_norm, ISO_SUFFIX);
 }
 
+// SAS mosfet subType, on the part or on one die. powerBlock describes a package
+// (both halves of a bridge), not one channel.
+enum class MosChannel { N, P, PowerBlock };
+
+// nullopt when `obj` is null or carries no subType; MalformedField when the value is
+// not a SAS mosfet subType.
+std::optional<MosChannel> mosfet_channel(const json* obj, const std::string& label) {
+    if (obj == nullptr || !obj->is_object()) return std::nullopt;
+    const auto st = string_at(*obj, "subType", label);
+    if (!st) return std::nullopt;
+    if (*st == "nChannel") return MosChannel::N;
+    if (*st == "pChannel") return MosChannel::P;
+    if (*st == "powerBlock") return MosChannel::PowerBlock;
+    throw MalformedField(label + " '" + *st + "' is not a SAS mosfet subType");
+}
+
+// Body-diode forward voltage on one electrical block (the package's or one die's).
+// SAS mosfet.json (Alf approved 2026-12-07): bodyDiodeForwardVoltage is a number
+// (the typical) OR a dimensionWithTolerance holding the ends the sheet prints, and
+// V_SD = V_S - V_D across the conducting body diode -- positive on an n-channel
+// part, negative on a p-channel one, with the object's bounds in NUMERIC order
+// (p-channel "typ -0.85, max -1.2" is {nominal -0.85, minimum -1.2}).
+//
+// The checks read every printed end (printed_ends / band_end), never one end
+// chosen to stand for the others: the old check read only the first end present
+// and only when it was positive, so a p-channel value was never checked at all.
+//   MOS_BODY_DIODE_VF        IMPOSSIBLE  a printed |V_SD| outside (0.2, 8) V: no
+//                                        silicon, SiC or GaN reverse-conduction
+//                                        drop lies there.
+//   MOS_BODY_DIODE_VF_SIGN   SUSPICIOUS  a printed end against the channel's sign
+//                                        (positive on p-channel, negative on
+//                                        n-channel): the stored sign breaks the
+//                                        schema convention; the magnitude may well
+//                                        be the sheet's. Skipped when the channel
+//                                        is unknown or the block is a powerBlock.
+//   MOS_BODY_DIODE_VF_ORDER  IMPOSSIBLE  minimum <= nominal <= maximum violated
+//                                        among the printed ends.
+void check_body_diode_vf(const json& elec, const std::string& where,
+                         const std::optional<MosChannel>& channel, const Ctx& ctx,
+                         std::vector<Finding>& out, std::vector<std::string>& skipped) {
+    const std::string label = where + "bodyDiodeForwardVoltage";
+    const json* vf = at(elec, "bodyDiodeForwardVoltage");
+    const auto ends = printed_ends(vf, label);
+    if (ends.empty()) {
+        skipped.push_back("MOS_BODY_DIODE_VF");
+        return;
+    }
+
+    for (const auto& [end, v] : ends)
+        if (std::fabs(v) < thr::MOS_BODY_VF_LO || std::fabs(v) > thr::MOS_BODY_VF_HI)
+            emit(out, ctx, "MOS_BODY_DIODE_VF", Severity::Impossible, v, 0,
+                 fmt(label + "." + end + ": |V_SD| outside (0.2,8) V", v));
+
+    if (!channel || *channel == MosChannel::PowerBlock) {
+        skipped.push_back("MOS_BODY_DIODE_VF_SIGN");
+    } else {
+        const bool p = *channel == MosChannel::P;
+        for (const auto& [end, v] : ends)
+            if (p ? v > 0 : v < 0)
+                emit(out, ctx, "MOS_BODY_DIODE_VF_SIGN", Severity::Suspicious, v, 0,
+                     fmt(label + "." + end +
+                             (p ? " is positive on a p-channel part (V_SD = V_S - V_D is negative)"
+                                : " is negative on an n-channel part (V_SD = V_S - V_D is positive)"),
+                         v));
+    }
+
+    const auto mn = band_end(vf, "minimum", label);
+    const auto nom = band_end(vf, "nominal", label);
+    const auto mx = band_end(vf, "maximum", label);
+    auto order = [&](const std::optional<double>& lo, const char* lo_name,
+                     const std::optional<double>& hi, const char* hi_name) {
+        if (lo && hi && *lo > *hi)
+            emit(out, ctx, "MOS_BODY_DIODE_VF_ORDER", Severity::Impossible, *lo, *hi,
+                 fmt(label + "." + lo_name + " > " + label + "." + hi_name +
+                         " (bounds are in numeric order; p-channel values are negative)",
+                     *lo, *hi));
+    };
+    order(mn, "minimum", nom, "nominal");
+    order(nom, "nominal", mx, "maximum");
+    if (!nom) order(mn, "minimum", mx, "maximum");
+}
+
 }  // namespace
 
 // --- electrical.ambientRatings[] (SAS e2586d7) --------------------------------
@@ -525,11 +607,18 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
         // level; each die's ambientRatings are checked against that die's own T_C
         // rating. The rest of the discrete checks read the package block only.
         if (const json* dies = array_at(datasheet, "dies", "dies")) {
+            const auto part_channel = mosfet_channel(at(datasheet, "part"), "part.subType");
             for (size_t i = 0; i < dies->size(); ++i) {
                 const json* de = at((*dies)[i], "electrical");
                 if (de == nullptr || !de->is_object()) continue;
+                const std::string where = "dies[" + std::to_string(i) + "].";
                 check_ambient_ratings(*de, scalar_at(*de, {"continuousDrainCurrent"}), tjmax_amb,
-                                      "dies[" + std::to_string(i) + "].", ctx, out, skipped);
+                                      where, ctx, out, skipped);
+                // A die states its own channel (a complementary pair has one of each);
+                // a die that does not inherits the part's.
+                auto channel = mosfet_channel(&(*dies)[i], where + "subType");
+                if (!channel) channel = part_channel;
+                check_body_diode_vf(*de, where + "electrical.", channel, ctx, out, skipped);
             }
         }
         skipped.push_back("MOS_*");
@@ -661,12 +750,9 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
              fmt("|pulsedDrainCurrent| < |continuousDrainCurrent|", std::fabs(*ipulse),
                  std::fabs(*idc)));
 
-    // CHECK (NEW): body-diode / reverse-conduction forward drop.
-    if (auto vf = scalar_at(*elec, {"bodyDiodeForwardVoltage"})) {
-        if (*vf > 0 && (*vf < thr::MOS_BODY_VF_LO || *vf > thr::MOS_BODY_VF_HI))
-            emit(out, ctx, "MOS_BODY_DIODE_VF", Severity::Impossible, *vf, 0,
-                 fmt("body-diode forward voltage outside (0.2,5) V", *vf));
-    }
+    // CHECK: body-diode forward voltage (band, sign by channel, bound order).
+    check_body_diode_vf(*elec, "electrical.", mosfet_channel(at(datasheet, "part"), "part.subType"),
+                        ctx, out, skipped);
 
     // CHECK (NEW): power vs thermal consistency Pdiss ~ (Tjmax-25)/Rth(j-c).
     auto pdiss = scalar_at(*elec, {"powerDissipation"});

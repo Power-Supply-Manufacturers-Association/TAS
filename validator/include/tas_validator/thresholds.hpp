@@ -239,8 +239,11 @@ inline constexpr double MOS_QG_SUM_SLACK = 1.05;
 inline constexpr double MOS_VTH_SI_LO = 0.14, MOS_VTH_SI_HI = 10.0;
 inline constexpr double MOS_VTH_SIC_LO = 1.5, MOS_VTH_SIC_HI = 6.0;
 inline constexpr double MOS_VTH_GAN_LO = 0.7, MOS_VTH_GAN_HI = 2.5;
-// Body-diode / reverse-conduction forward drop [V].
-inline constexpr double MOS_BODY_VF_LO = 0.2, MOS_BODY_VF_HI = 5.0;
+// Body-diode / reverse-conduction forward drop |V_SD| [V]. The upper end is 8 V (Alf
+// approved 2026-12-07): legacy Vishay p-channel sheets print a V_SD maximum of
+// 5.5-7.0 V (IRF9630 -6.5 V, IRF9620 -7.0 V, IRF9Z34 -6.3 V), so 5 V would flag real
+// sheets as impossible.
+inline constexpr double MOS_BODY_VF_LO = 0.2, MOS_BODY_VF_HI = 8.0;
 // Power-vs-thermal consistency factor: Pdiss should track (Tjmax-25)/Rth(j-c).
 inline constexpr double MOS_PTHERMAL_RATIO_SUS = 3.0;
 // electrical.ambientRatings[] (SAS e2586d7). P_D vs (Tjmax - T_A)/R_th(j-a),max of
