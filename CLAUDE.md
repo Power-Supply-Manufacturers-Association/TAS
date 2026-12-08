@@ -73,7 +73,8 @@ bricks, `capacitors.ndjson` 984 MB / 253,832, `connectors.ndjson` 641 MB / 393,7
 records in total. Active catalogs: `mosfets`, `diodes`, `igbts`, `bjts`, `capacitors`,
 `resistors`, `varistors`, `magnetics`, `controllers`, `analog_ics`, `connectors`,
 `relays`, `switches`, `thermistors`, `potentiometers`, `timing_devices`,
-`connector_accessories`, plus `circuits` (CIAS bricks) and `converters` (34 full TAS
+`connector_accessories`, `filters` (FAS EMI line filters, `{"filter": {"signalLineFilter": …}}`),
+plus `circuits` (CIAS bricks) and `converters` (34 full TAS
 documents). A single `quarantine.ndjson` (96,751 rows) holds
 parts with verified data errors or incomplete data — excluded from queries, typically
 carrying a `quarantineReason`. The per-catalog `*.quarantine_*.ndjson` siblings this

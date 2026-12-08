@@ -745,6 +745,13 @@ const std::vector<std::string>* core_fields(const std::string& c, const json& da
         // Thermistor: R25 is the single universal field; B constant is NTC-only and
         // absent on PTC, so it is not in the core manifest (would false-flag PTC).
         {"thermistor", {"resistanceAt25C"}},
+        // FAS line filters. A signal-line filter states its current and voltage
+        // rating and EITHER a per-line capacitance (feedthrough / T types) OR a
+        // cut-off frequency (LC arrays): '|'-joined, since Murata prints only one
+        // of them for 45 of the first 141 rows. Power line: a voltage (AC or DC)
+        // and the rated-current table.
+        {"signalLineFilter", {"ratedCurrent", "ratedVoltageDC", "capacitance|cutOffFrequency"}},
+        {"powerLineFilter", {"ratedVoltageAC|ratedVoltageDC", "ratedCurrents"}},
         // Time bases (TDAS). The oscillator schema requires no electrical field at
         // all, so the manifest comes from what a timing-device datasheet always
         // publishes: the nominal/resonant frequency, an accuracy figure, and the
@@ -945,7 +952,7 @@ Verdict PartValidator::validate(const json& part) const {
     static const char* DISCRIMINATORS[] = {
         "magnetic", "capacitor", "resistor", "varistor", "thermistor", "connector", "controller",
         "semiconductor", "timeBase", "relay", "switch", "protection", "potentiometer",
-        "connectorAccessory", "thermalManagement",
+        "connectorAccessory", "thermalManagement", "filter",
         "operationalAmplifier", "comparator", "instrumentationAmplifier", "differenceAmplifier",
         "programmableGainAmplifier", "buffer", "sampleHold", "analogSwitch", "multiplexer",
         "adc", "dac", "multiplier", "integrator", "summer", "digitalIsolator",
@@ -1013,6 +1020,24 @@ Verdict PartValidator::validate(const json& part) const {
         // TMAS: one discriminator for every family; the family is the pinned
         // `family` const inside the object, read by check_thermal_management.
         run("thermalManagement", part["thermalManagement"], &check_thermal_management);
+    } else if (part.contains("filter")) {
+        // FAS: the single family key is the discriminator; filter_family() turns it
+        // into an enum (or throws) and the switch below is exhaustive over it.
+        const json& flt = part["filter"];
+        const std::optional<FilterFamily> fam = filter_family(flt);
+        if (!fam) {
+            v.skipped.push_back("filter:no-datasheetInfo");  // empty pre-sourcing seed
+        } else {
+            const char* key = to_string(*fam);
+            switch (*fam) {
+                case FilterFamily::SignalLine:
+                    run(key, flt[key], &check_signal_line_filters);
+                    break;
+                case FilterFamily::PowerLine:
+                    run(key, flt[key], &check_power_line_filters);
+                    break;
+            }
+        }
     } else if (part.contains("controller")) {
         run("controller", part["controller"], &check_controllers);
     } else if (part.contains("timeBase")) {

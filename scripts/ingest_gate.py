@@ -532,6 +532,28 @@ _CATALOGUES = [
         Field("inputForwardCurrentMax", _di("electrical", "inputForwardCurrentMax"),
               bound=10),
     ]),
+    # ---- FAS EMI line filters (Alf approved filters.ndjson 2026-12-07) -----------
+    # {"filter": {"signalLineFilter"|"powerLineFilter": ...}}: the family key is the
+    # discriminator and names its own FAS schema, as for analog_ics/timing_devices.
+    # A path a family does not have is skipped, so the fields fan out across both.
+    # Bounds are unit traps, not typical values: signal-line LC/pi filters carry
+    # pF..uF per line, < 30 A and < 1 kV; the largest three-phase power-line
+    # filters reach a few kA and 1 kV AC; insulation resistance stays below
+    # ~1e13 ohm. Only capacitance and resistances carry a unit: rule 3 can parse
+    # F and ohm from a description, not amperes or volts.
+    Catalogue("filters.ndjson", ["filter", "*"], "FAS", "*", [
+        Field("capacitance", _di("electrical", "capacitance", "nominal"), "F", bound=1e-2),
+        Field("ratedCurrent", _di("electrical", "ratedCurrent"), bound=1e3),
+        Field("ratedVoltageDC", _di("electrical", "ratedVoltageDC"), bound=1e5),
+        Field("ratedVoltageAC", _di("electrical", "ratedVoltageAC"), bound=1e5),
+        Field("ratedCurrents", _di("electrical", "ratedCurrents", "*", "current"),
+              bound=1e4, batch=False),
+        Field("dcResistance", _di("electrical", "dcResistance", "maximum"), "OHM",
+              bound=1e6),
+        Field("insulationResistance", _di("electrical", "insulationResistance"),
+              "OHM", bound=1e16),
+        Field("cutOffFrequency", _di("electrical", "cutOffFrequency"), bound=1e12),
+    ]),
 ]
 
 CATALOGUES = {c.name: c for c in _CATALOGUES}

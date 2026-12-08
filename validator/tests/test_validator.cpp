@@ -6884,3 +6884,252 @@ TEST_CASE("BJT_VCESAT_RANGE: a missing field keeps the bound applied", "[bjt][vc
     CHECK_FALSE(has_code(V.validate(bjt_vcesat(1.5, std::nullopt, std::nullopt)),
                          "BJT_VCESAT_RANGE"));
 }
+
+
+// --- FAS EMI line filters (filters.cpp) --------------------------------------
+// The good records are two of the first 141 Murata rows, verbatim from
+// staging/vendor_pull/w11_murata_r2/candidates.filters.ndjson (hand-checked
+// against the rendered productdetail pages): NFE61HT102F2A9K carries a per-line
+// capacitance, NFA18SL487V1A45L (a 4-line array) a cut-off frequency instead.
+namespace {
+json good_flt_nfe() {
+    return json::parse(R"FLTJ({"filter": {"signalLineFilter": {"manufacturerInfo": {"name": "Murata", "reference": "NFE61HT102F2A9K", "status": "nrnd", "datasheetUrl": "https://www.murata.com/en-us/products/productdetail?partno=NFE61HT102F2A9K", "datasheetInfo": {"part": {"partNumber": "NFE61HT102F2A9K", "case": "6816/2706"}, "electrical": {"topology": "lc", "numberOfLines": 1, "ratedCurrent": 2.0, "ratedVoltageDC": 100.0, "insulationResistance": 1000000000.0, "capacitance": {"nominal": 1e-09, "minimum": 8e-10, "maximum": 1.8e-09}}, "mechanical": {"length": {"nominal": 0.0068, "minimum": 0.0063, "maximum": 0.0071}, "width": {"nominal": 0.0016, "minimum": 0.0013, "maximum": 0.0019}, "height": {"nominal": 0.0016, "minimum": 0.0013, "maximum": 0.0019}, "shapeType": "SMD", "weight": 6.2e-05}, "thermal": {"operatingTemperature": {"minimum": -55.0, "maximum": 125.0}}, "provenance": [{"source": "manufacturerParametric", "sourceName": "Murata product detail page (rendered)", "sourceUrl": "https://www.murata.com/en-us/products/productdetail?partno=NFE61HT102F2A9K", "retrievedDate": "2026-12-07", "fields": ["part.partNumber", "part.case", "electrical.topology", "electrical.numberOfLines", "electrical.ratedCurrent", "electrical.ratedVoltageDC", "electrical.insulationResistance", "electrical.capacitance", "mechanical", "thermal.operatingTemperature", "manufacturerInfo.status"], "verification": "valuesReadFromSource", "verificationDate": "2026-12-07", "verificationMethod": "Rendered (browser) productdetail page read; the page prints this exact orderable code in its packaging table; every value is the one the page prints for this part; topology lc is the page's category 'LC combined filters'."}]}}}}})FLTJ");
+}
+json good_flt_nfa() {
+    return json::parse(R"FLTJ({"filter": {"signalLineFilter": {"manufacturerInfo": {"name": "Murata", "reference": "NFA18SL487V1A45L", "status": "nrnd", "datasheetUrl": "https://www.murata.com/en-us/products/productdetail?partno=NFA18SL487V1A45L", "datasheetInfo": {"part": {"partNumber": "NFA18SL487V1A45L", "case": "1608/0603"}, "electrical": {"topology": "lc", "numberOfLines": 4, "ratedCurrent": 0.1, "ratedVoltageDC": 10.0, "insulationResistance": 1000000000.0, "cutOffFrequency": 480000000.0}, "mechanical": {"length": {"nominal": 0.0016, "minimum": 0.0015, "maximum": 0.0017}, "width": {"nominal": 0.0008, "minimum": 0.0007, "maximum": 0.0009}, "height": {"nominal": 0.0005, "minimum": 0.0004, "maximum": 0.0006}, "shapeType": "SMD", "weight": 4e-06}, "thermal": {"operatingTemperature": {"minimum": -55.0, "maximum": 125.0}}, "provenance": [{"source": "manufacturerParametric", "sourceName": "Murata product detail page (rendered)", "sourceUrl": "https://www.murata.com/en-us/products/productdetail?partno=NFA18SL487V1A45L", "retrievedDate": "2026-12-07", "fields": ["part.partNumber", "part.case", "electrical.topology", "electrical.numberOfLines", "electrical.ratedCurrent", "electrical.ratedVoltageDC", "electrical.insulationResistance", "electrical.cutOffFrequency", "mechanical", "thermal.operatingTemperature", "manufacturerInfo.status"], "verification": "valuesReadFromSource", "verificationDate": "2026-12-07", "verificationMethod": "Rendered (browser) productdetail page read; the page prints this exact orderable code in its packaging table; every value is the one the page prints for this part; topology lc is the page's category 'LC combined filters'."}]}}}}})FLTJ");
+}
+json& flt_elec(json& p) {
+    return p["filter"]["signalLineFilter"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
+}
+// A powerLineFilter built to the provisional FAS field set (no live row yet).
+json good_flt_power() {
+    return json::parse(R"FLTJ({"filter": {"powerLineFilter": {"manufacturerInfo": {
+        "name": "Example", "reference": "PLF-TEST-10A",
+        "datasheetInfo": {"part": {"partNumber": "PLF-TEST-10A"},
+          "electrical": {"ratedVoltageAC": 250.0, "ratedVoltageDC": 300.0,
+            "lineFrequency": {"minimum": 50.0, "maximum": 60.0},
+            "ratedCurrents": [{"current": 10.0, "ambientTemperature": 40.0},
+                              {"current": 8.5, "ambientTemperature": 50.0}]},
+          "thermal": {"operatingTemperature": {"minimum": -25.0, "maximum": 85.0}}}}}}})FLTJ");
+}
+json& pwr_elec(json& p) {
+    return p["filter"]["powerLineFilter"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
+}
+}  // namespace
+
+TEST_CASE("filter: the Murata NFE / NFA rows and a power-line row carry no FLT finding",
+          "[filter]") {
+    for (const json& p : {good_flt_nfe(), good_flt_nfa(), good_flt_power()}) {
+        const Verdict v = V.validate(p);
+        CHECK(v.valid);
+        for (const auto& f : v.findings) {
+            INFO(f.code << ": " << f.message);
+            CHECK(f.severity != Severity::Impossible);
+            CHECK(f.code.rfind("FLT_", 0) != 0);
+        }
+        CHECK(v.completeness == Catch::Approx(1.0));
+    }
+}
+
+TEST_CASE("filter: the dispatcher reaches the family checks, not a skip", "[filter]") {
+    const Verdict v = V.validate(good_flt_nfe());
+    CHECK(std::find(v.skipped.begin(), v.skipped.end(), "FLT_*") == v.skipped.end());
+    json p = good_flt_nfe();
+    flt_elec(p)["ratedCurrent"] = -2.0;
+    const Verdict bad = V.validate(p);
+    REQUIRE(has(bad, "FLT_POSITIVITY", Severity::Impossible));
+    for (const auto& f : bad.findings)
+        if (f.code == "FLT_POSITIVITY") {
+            CHECK(f.component == "signalLineFilter");
+            CHECK(f.reference == "NFE61HT102F2A9K");
+        }
+}
+
+TEST_CASE("filter: family keys parse to the FilterFamily enum", "[filter]") {
+    CHECK(filter_family(json::parse(R"({"signalLineFilter": {}})")) == FilterFamily::SignalLine);
+    CHECK(filter_family(json::parse(R"({"powerLineFilter": {}})")) == FilterFamily::PowerLine);
+    CHECK_FALSE(filter_family(json::object()).has_value());
+    CHECK(std::string(to_string(FilterFamily::SignalLine)) == "signalLineFilter");
+    CHECK(std::string(to_string(FilterFamily::PowerLine)) == "powerLineFilter");
+}
+
+TEST_CASE("filter: an unknown family key is malformed, not skipped", "[filter]") {
+    json p = good_flt_nfe();
+    p["filter"]["rfFilter"] = p["filter"]["signalLineFilter"];
+    p["filter"].erase("signalLineFilter");
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+
+TEST_CASE("filter: two family keys in one filter object are malformed", "[filter]") {
+    json p = good_flt_nfe();
+    p["filter"]["powerLineFilter"] = good_flt_power()["filter"]["powerLineFilter"];
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+
+TEST_CASE("filter: an unknown topology value is malformed", "[filter]") {
+    json p = good_flt_nfe();
+    flt_elec(p)["topology"] = "butterworth";
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+
+TEST_CASE("filter: the empty pre-sourcing seed is skipped, never judged", "[filter]") {
+    const Verdict v = V.validate(json::parse(R"({"filter": {}})"));
+    CHECK(v.findings.empty());
+    CHECK(std::find(v.skipped.begin(), v.skipped.end(), "filter:no-datasheetInfo") !=
+          v.skipped.end());
+}
+
+TEST_CASE("filter: a record with a second discriminator fires GEN_MULTI_DISCRIMINATOR",
+          "[filter]") {
+    json p = good_flt_nfa();
+    p["capacitor"] = json::object();
+    CHECK(has(V.validate(p), "GEN_MULTI_DISCRIMINATOR", Severity::Impossible));
+}
+
+TEST_CASE("FLT_POSITIVITY: zero rated current, zero rated voltage, negative capacitance fire",
+          "[filter]") {
+    for (const char* key : {"ratedCurrent", "ratedVoltageDC"}) {
+        json p = good_flt_nfe();
+        flt_elec(p)[key] = 0.0;
+        INFO(key);
+        CHECK(has(V.validate(p), "FLT_POSITIVITY", Severity::Impossible));
+    }
+    json p = good_flt_nfe();
+    flt_elec(p)["capacitance"]["minimum"] = -1e-10;
+    CHECK(has(V.validate(p), "FLT_POSITIVITY", Severity::Impossible));
+    json q = good_flt_nfa();
+    flt_elec(q)["cutOffFrequency"] = 0.0;
+    CHECK(has(V.validate(q), "FLT_POSITIVITY", Severity::Impossible));
+    json w = good_flt_power();
+    pwr_elec(w)["ratedCurrents"][1]["current"] = 0.0;
+    CHECK(has(V.validate(w), "FLT_POSITIVITY", Severity::Impossible));
+}
+TEST_CASE("FLT_POSITIVITY: the real rows stay quiet", "[filter]") {
+    for (const json& p : {good_flt_nfe(), good_flt_nfa(), good_flt_power()})
+        CHECK_FALSE(has_code(V.validate(p), "FLT_POSITIVITY"));
+}
+
+TEST_CASE("FLT_CAPACITANCE_RANGE: 1 nF written as 1000 F is impossible, 47 uF quiet, "
+          "0.5 pF suspicious", "[filter]") {
+    json p = good_flt_nfe();
+    flt_elec(p)["capacitance"] = {{"nominal", 1000.0}};
+    CHECK(has(V.validate(p), "FLT_CAPACITANCE_RANGE", Severity::Impossible));
+    json q = good_flt_nfe();
+    flt_elec(q)["capacitance"] = {{"nominal", 4.7e-5}};
+    CHECK_FALSE(has_code(V.validate(q), "FLT_CAPACITANCE_RANGE"));
+    json r = good_flt_nfe();
+    flt_elec(r)["capacitance"] = {{"nominal", 5e-13}};
+    CHECK(has(V.validate(r), "FLT_CAPACITANCE_RANGE", Severity::Suspicious));
+    CHECK_FALSE(has(V.validate(r), "FLT_CAPACITANCE_RANGE", Severity::Impossible));
+    CHECK_FALSE(has_code(V.validate(good_flt_nfe()), "FLT_CAPACITANCE_RANGE"));
+}
+
+TEST_CASE("FLT_TOLERANCE_ORDER: capacitance minimum above maximum, or nominal outside, fires",
+          "[filter]") {
+    json p = good_flt_nfe();
+    flt_elec(p)["capacitance"] = {{"nominal", 1e-9}, {"minimum", 1.8e-9}, {"maximum", 8e-10}};
+    CHECK(has(V.validate(p), "FLT_TOLERANCE_ORDER", Severity::Impossible));
+    json q = good_flt_nfe();
+    flt_elec(q)["capacitance"] = {{"nominal", 2e-9}, {"minimum", 8e-10}, {"maximum", 1.8e-9}};
+    CHECK(has(V.validate(q), "FLT_TOLERANCE_ORDER", Severity::Impossible));
+    // Murata's +80 % / -20 % asymmetric band is ordered and stays quiet.
+    CHECK_FALSE(has_code(V.validate(good_flt_nfe()), "FLT_TOLERANCE_ORDER"));
+}
+
+TEST_CASE("FLT_RATED_CURRENT: 2 kA on a signal-line part is impossible, 60 A suspicious",
+          "[filter]") {
+    json p = good_flt_nfe();
+    flt_elec(p)["ratedCurrent"] = 2000.0;
+    CHECK(has(V.validate(p), "FLT_RATED_CURRENT", Severity::Impossible));
+    json q = good_flt_nfe();
+    flt_elec(q)["ratedCurrent"] = 60.0;
+    CHECK(has(V.validate(q), "FLT_RATED_CURRENT", Severity::Suspicious));
+    json w = good_flt_power();
+    pwr_elec(w)["ratedCurrents"][0]["current"] = 2e4;
+    CHECK(has(V.validate(w), "FLT_RATED_CURRENT", Severity::Impossible));
+    for (const json& g : {good_flt_nfe(), good_flt_nfa(), good_flt_power()})
+        CHECK_FALSE(has_code(V.validate(g), "FLT_RATED_CURRENT"));
+}
+
+TEST_CASE("FLT_RATED_VOLTAGE: 100 V written in mV is impossible, 5 kV DC suspicious",
+          "[filter]") {
+    json p = good_flt_nfe();
+    flt_elec(p)["ratedVoltageDC"] = 1e5 + 1.0;
+    CHECK(has(V.validate(p), "FLT_RATED_VOLTAGE", Severity::Impossible));
+    json q = good_flt_nfe();
+    flt_elec(q)["ratedVoltageDC"] = 5000.0;
+    CHECK(has(V.validate(q), "FLT_RATED_VOLTAGE", Severity::Suspicious));
+    json w = good_flt_power();
+    pwr_elec(w)["ratedVoltageAC"] = 250000.0;
+    CHECK(has(V.validate(w), "FLT_RATED_VOLTAGE", Severity::Impossible));
+    for (const json& g : {good_flt_nfe(), good_flt_nfa(), good_flt_power()})
+        CHECK_FALSE(has_code(V.validate(g), "FLT_RATED_VOLTAGE"));
+}
+
+TEST_CASE("FLT_CUTOFF_RANGE: 480 MHz quiet, 4.8e14 Hz impossible, 5 kHz suspicious",
+          "[filter]") {
+    CHECK_FALSE(has_code(V.validate(good_flt_nfa()), "FLT_CUTOFF_RANGE"));
+    json p = good_flt_nfa();
+    flt_elec(p)["cutOffFrequency"] = 4.8e14;
+    CHECK(has(V.validate(p), "FLT_CUTOFF_RANGE", Severity::Impossible));
+    json q = good_flt_nfa();
+    flt_elec(q)["cutOffFrequency"] = 5e3;
+    CHECK(has(V.validate(q), "FLT_CUTOFF_RANGE", Severity::Suspicious));
+}
+
+TEST_CASE("FLT_INSULATION_RESISTANCE: 1 GOhm quiet, 10 kOhm suspicious, 1e18 impossible",
+          "[filter]") {
+    CHECK_FALSE(has_code(V.validate(good_flt_nfe()), "FLT_INSULATION_RESISTANCE"));
+    json p = good_flt_nfe();
+    flt_elec(p)["insulationResistance"] = 1e4;
+    CHECK(has(V.validate(p), "FLT_INSULATION_RESISTANCE", Severity::Suspicious));
+    json q = good_flt_nfe();
+    flt_elec(q)["insulationResistance"] = 1e18;
+    CHECK(has(V.validate(q), "FLT_INSULATION_RESISTANCE", Severity::Impossible));
+}
+
+TEST_CASE("FLT_DC_RESISTANCE: 50 mOhm quiet, 5 kOhm suspicious", "[filter]") {
+    json p = good_flt_nfe();
+    flt_elec(p)["dcResistance"] = {{"maximum", 0.05}};
+    CHECK_FALSE(has_code(V.validate(p), "FLT_DC_RESISTANCE"));
+    flt_elec(p)["dcResistance"] = {{"maximum", 5000.0}};
+    CHECK(has(V.validate(p), "FLT_DC_RESISTANCE", Severity::Suspicious));
+}
+
+TEST_CASE("FLT_LINES: zero lines impossible, a one-line 'array' suspicious", "[filter]") {
+    json p = good_flt_nfa();
+    flt_elec(p)["numberOfLines"] = 0;
+    CHECK(has(V.validate(p), "FLT_LINES", Severity::Impossible));
+    json q = good_flt_nfe();
+    flt_elec(q)["topology"] = "array";
+    CHECK(has(V.validate(q), "FLT_LINES", Severity::Suspicious));
+    json r = good_flt_nfa();
+    flt_elec(r)["topology"] = "array";  // 4 lines: a real array
+    CHECK_FALSE(has_code(V.validate(r), "FLT_LINES"));
+    CHECK_FALSE(has_code(V.validate(good_flt_nfe()), "FLT_LINES"));
+}
+
+TEST_CASE("filter: operating temperature minimum above maximum fires GEN_TEMP_ORDER",
+          "[filter]") {
+    json p = good_flt_nfe();
+    p["filter"]["signalLineFilter"]["manufacturerInfo"]["datasheetInfo"]["thermal"]
+     ["operatingTemperature"] = {{"minimum", 125.0}, {"maximum", -55.0}};
+    CHECK(has(V.validate(p), "GEN_TEMP_ORDER", Severity::Impossible));
+    CHECK_FALSE(has_code(V.validate(good_flt_nfe()), "GEN_TEMP_ORDER"));
+}
+
+TEST_CASE("FLT_TOLERANCE_ORDER: a power-line line-frequency band minimum above maximum fires",
+          "[filter]") {
+    json w = good_flt_power();
+    pwr_elec(w)["lineFrequency"] = {{"minimum", 60.0}, {"maximum", 50.0}};
+    CHECK(has(V.validate(w), "FLT_TOLERANCE_ORDER", Severity::Impossible));
+    CHECK_FALSE(has_code(V.validate(good_flt_power()), "FLT_TOLERANCE_ORDER"));
+}
+
+TEST_CASE("filter: a signal-line row carrying only its current rating is sparse", "[filter]") {
+    json p = good_flt_nfa();
+    flt_elec(p) = {{"topology", "lc"}, {"numberOfLines", 4}, {"ratedCurrent", 0.1}};
+    const Verdict v = V.validate(p);
+    CHECK(v.completeness == Catch::Approx(1.0 / 3.0));
+    CHECK(has(v, "GEN_SPARSE", Severity::Suspicious));
+}

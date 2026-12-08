@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -187,6 +188,14 @@ void check_connector_accessories(const json& datasheet, const Ctx&, std::vector<
 // TMAS thermal management: dispatches on the pinned `family` of the
 // thermalManagement object (read from ctx.component_obj) -- see thermal.cpp.
 void check_thermal_management(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
+// FAS EMI line filters: {"filter": {"signalLineFilter"|"powerLineFilter": ...}}. The
+// family key is parsed ONCE into FilterFamily by filter_family(): nullopt for the
+// empty pre-sourcing seed, MalformedField for an unknown key or more than one.
+enum class FilterFamily { SignalLine, PowerLine };
+const char* to_string(FilterFamily f);  // the FAS family key, e.g. "signalLineFilter"
+std::optional<FilterFamily> filter_family(const json& filter_obj);
+void check_signal_line_filters(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
+void check_power_line_filters(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 // Shared by relays AND switches: EMAS models both families' switched circuit
 // with the same contactSet/isolation types, so the contact physics lives once
 // (contacts.cpp) instead of being mirrored into two files. Takes the family's

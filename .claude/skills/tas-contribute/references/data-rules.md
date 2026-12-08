@@ -30,6 +30,7 @@ in `data/<catalogue>.ndjson` (stream it, e.g. `grep -m5 '"<manufacturer>"' data/
 | `switches.ndjson` | `{"switch": ...}` | EMAS/switch.json |
 | `protection.ndjson` | `{"protection": ...}` | EMAS/protection.json |
 | `thermal_management.ndjson` | `{"thermalManagement": ...}` | TMAS/thermalManagement.json |
+| `filters.ndjson` | `{"filter": {"<kind>": ...}}` (signalLineFilter, powerLineFilter) | FAS/<kind>.json |
 
 `circuits.ndjson` (CIAS bricks) and `converters.ndjson` (whole designs) are not part
 catalogues and are out of scope for this skill.

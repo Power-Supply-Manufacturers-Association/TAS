@@ -41,6 +41,9 @@
 # heatsink mounting hardware), added 2026-10-18 with the PEAS `thermalManagement`
 # discriminator.
 !/data/thermal_management.ndjson
+# FAS EMI line filters (signalLineFilter, powerLineFilter), added 2026-12-07 with the
+# PEAS `filter` discriminator.
+!/data/filters.ndjson
 # The single consolidated quarantine sink. Per-catalogue quarantine files
 # (*.quarantine_*.ndjson), backups, vendor dumps and staging live local-only.
 !/data/quarantine.ndjson

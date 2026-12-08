@@ -1287,4 +1287,33 @@ inline constexpr double CORPUS_LEAK_BAND_HIGH_V = 10.0;  // [7, 10) V transition
 // -- counts and examples in corpus.cpp above leakage_band_label.
 inline constexpr double CORPUS_LEAK_MAD_FLOOR_DECADES = 0.30;
 
+// --- FAS EMI line filters (filters.cpp) -------------------------------------
+// Signal-line LC / pi / T feedthrough filters (Murata NFE/NFL/NFA/NFW/NFM,
+// TDK MEM/YFF/ACF, AVX/KYOCERA W2F, Vishay/Tusonix): per-line capacitance from
+// a few pF (NFA arrays, ~7 pF) to a few uF (large feedthroughs); rated current
+// 10 mA .. ~20 A; rated DC voltage 2.5 V .. a few hundred V; cut-off frequency
+// ~1 MHz .. a few GHz. The IMPOSSIBLE bounds are unit traps (pF written as F,
+// mA as A, MHz as Hz), several decades outside any real part; SUSPICIOUS marks
+// the edge of the real range.
+inline constexpr double FLT_CAP_IMP_LO = 1e-14;      // < 10 fF: below a pad's parasitic
+inline constexpr double FLT_CAP_IMP_HI = 1e-2;       // > 10 mF: a bulk capacitor, not a line filter
+inline constexpr double FLT_CAP_SUS_LO = 1e-12;      // < 1 pF
+inline constexpr double FLT_CAP_SUS_HI = 1e-4;       // > 100 uF
+inline constexpr double FLT_SIG_CURRENT_IMP_HI = 1e3;  // > 1 kA on a signal line: unit slip
+inline constexpr double FLT_SIG_CURRENT_SUS_HI = 50.0; // > 50 A: power-line class
+inline constexpr double FLT_SIG_VOLTAGE_IMP_HI = 1e5;  // > 100 kV
+inline constexpr double FLT_SIG_VOLTAGE_SUS_HI = 2e3;  // > 2 kV DC on a signal-line part
+inline constexpr double FLT_CUTOFF_IMP_LO = 1.0;       // < 1 Hz: not an EMI filter corner
+inline constexpr double FLT_CUTOFF_IMP_HI = 1e12;      // > 1 THz
+inline constexpr double FLT_CUTOFF_SUS_LO = 1e4;       // < 10 kHz
+inline constexpr double FLT_CUTOFF_SUS_HI = 2e10;      // > 20 GHz
+inline constexpr double FLT_IR_SUS_LO = 1e5;           // insulation below 100 kOhm is a leak
+inline constexpr double FLT_IR_IMP_HI = 1e16;          // > 1e16 Ohm: beyond any datasheet figure
+inline constexpr double FLT_DCR_SUS_HI = 1e3;          // > 1 kOhm series resistance per line
+inline constexpr int FLT_LINES_SUS_HI = 64;            // more lines than any filter array
+// Power-line filters (Schaffner/TE Corcom/TDK-EPCOS B84/Murata BNX/Wurth WE-CLFS):
+// single-phase 1 A .. three-phase ~2.5 kA; up to ~1 kV AC / 1.5 kV DC.
+inline constexpr double FLT_PWR_CURRENT_IMP_HI = 1e4;  // > 10 kA
+inline constexpr double FLT_PWR_VOLTAGE_IMP_HI = 1e5;  // > 100 kV
+
 }  // namespace tas::thr

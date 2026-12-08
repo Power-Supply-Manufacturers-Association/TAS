@@ -109,6 +109,7 @@ Each record is a single-line JSON object wrapped in its PEAS discriminator, and 
 | `analog_ics.ndjson` | 3,607 | `{"analog": …}` (e.g. `{"analog": {"operationalAmplifier": …}}`) | AAS `AAS.json` |
 | `connectors.ndjson` | 391,073 | `{"connector": …}` | CONAS `connector.json` |
 | `thermistors.ndjson` | 535 | `{"thermistor": …}` | RAS `thermistor.json` |
+| `filters.ndjson` | 141 | `{"filter": …}` (e.g. `{"filter": {"signalLineFilter": …}}`) | FAS `filter.json` |
 | `timing_devices.ndjson` | 23,634 | `{"timeBase": …}` (e.g. `{"timeBase": {"oscillator": …}}`) | TDAS `tdas.json` |
 | `circuits.ndjson` | 25,243 | CIAS brick `{name, ports, components, connections}` | CIAS `CIAS.json` |
 | `converters.ndjson` | 47 | full TAS documents (reference designs) | TAS `TAS.json` |
