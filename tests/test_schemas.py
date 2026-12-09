@@ -1526,3 +1526,99 @@ def test_gate_groups_stated_vs_absent_dead_time_is_a_group_mismatch(sync_buck_do
     _group(sync_buck_doc, "S1")["members"].append({"stage": "power_stage", "component": "Q3"})
     codes, _ = _codes(sync_buck_doc)
     assert "groupDriveMismatch" in codes
+
+
+# --- negative-polarity DC input (draft) ------------------------------------
+
+def _neg_doc():
+    return json.loads((EXAMPLES_DIR / "03_negative_input_dc_48v_to_14v5.json").read_text())
+
+
+def test_negative_dc_input_example_valid(tas_validator):
+    assert_valid(tas_validator, _neg_doc())
+
+
+def test_negative_dc_input_mixed_sign_rejected(tas_validator):
+    d = _neg_doc()
+    d["inputs"]["designRequirements"]["inputVoltage"] = {"minimum": -60, "nominal": -48, "maximum": 35}
+    for op in d["inputs"]["operatingPoints"]:
+        op["inputVoltage"] = abs(op["inputVoltage"])  # isolate the design-requirement rule
+    assert_invalid(tas_validator, d)
+
+
+def test_dc_input_zero_bound_rejected(tas_validator):
+    d = _neg_doc()
+    d["inputs"]["designRequirements"]["inputVoltage"] = {"minimum": -60, "maximum": 0}
+    for op in d["inputs"]["operatingPoints"]:
+        op["inputVoltage"] = abs(op["inputVoltage"])  # isolate the design-requirement rule
+    assert_invalid(tas_validator, d)
+
+
+def test_operating_point_zero_input_rejected(tas_validator):
+    d = _neg_doc()
+    d["inputs"]["operatingPoints"][0]["inputVoltage"] = 0
+    assert_invalid(tas_validator, d)
+
+
+def test_ac_negative_input_rejected(tas_validator, flyback_doc):
+    dr = flyback_doc["inputs"]["designRequirements"]
+    dr["inputType"] = "acSinglePhase"
+    dr["inputVoltage"] = {"nominal": -230}
+    dr["lineFrequency"] = {"nominal": 50}
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_dc_input_zero_nominal_rejected(tas_validator):
+    d = _neg_doc()
+    d["inputs"]["designRequirements"]["inputVoltage"] = {"nominal": 0}
+    for op in d["inputs"]["operatingPoints"]:
+        op["inputVoltage"] = abs(op["inputVoltage"])  # isolate the design-requirement rule
+    assert_invalid(tas_validator, d)
+
+
+def test_dc_input_positive_range_with_zero_minimum_rejected(tas_validator, flyback_doc):
+    flyback_doc["inputs"]["designRequirements"]["inputVoltage"] = {
+        "minimum": 0, "nominal": 48, "maximum": 60}
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_dc_input_mixed_sign_positive_nominal_rejected(tas_validator, flyback_doc):
+    flyback_doc["inputs"]["designRequirements"]["inputVoltage"] = {
+        "minimum": -5, "nominal": 48, "maximum": 60}
+    assert_invalid(tas_validator, flyback_doc)
+
+
+# --- validate_topology: operating-point input sign vs the requirement's ----
+
+def test_topology_negative_input_example_clean():
+    codes, errs = _codes(_neg_doc())
+    assert errs == [], errs
+
+
+def test_topology_positive_examples_have_no_input_sign_finding(flyback_doc):
+    vt = _validate_topology()
+    codes, errs = _codes(flyback_doc)
+    assert vt.Check.INPUT_VOLTAGE_SIGN_MISMATCH not in codes, errs
+    assert vt.Check.INPUT_VOLTAGE_SPEC_SIGN_UNDEFINED not in codes, errs
+
+
+def test_topology_positive_op_under_negative_requirement_refused(tas_validator):
+    d = _neg_doc()
+    d["inputs"]["operatingPoints"][1]["inputVoltage"] = 35.0
+    assert_valid(tas_validator, d)   # schema alone cannot see it
+    codes, errs = _codes(d)
+    assert codes.count(_validate_topology().Check.INPUT_VOLTAGE_SIGN_MISMATCH) == 1, errs
+
+
+def test_topology_negative_op_under_positive_requirement_refused(tas_validator, flyback_doc):
+    flyback_doc["inputs"]["operatingPoints"][0]["inputVoltage"] *= -1
+    assert_valid(tas_validator, flyback_doc)   # schema alone cannot see it
+    codes, errs = _codes(flyback_doc)
+    assert _validate_topology().Check.INPUT_VOLTAGE_SIGN_MISMATCH in codes, errs
+
+
+def test_topology_mixed_sign_requirement_reported_not_skipped():
+    d = _neg_doc()
+    d["inputs"]["designRequirements"]["inputVoltage"] = {"minimum": -60, "maximum": 35}
+    codes, errs = _codes(d)
+    assert _validate_topology().Check.INPUT_VOLTAGE_SPEC_SIGN_UNDEFINED in codes, errs

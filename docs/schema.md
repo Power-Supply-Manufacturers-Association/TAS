@@ -62,7 +62,7 @@ TAS
 |-------|------|-------|
 | `efficiency` | `number` (0–1) | Target efficiency, fraction |
 | `inputType` | `string` | `dc` / `acSinglePhase` / `acThreePhase` |
-| `inputVoltage` | `dimensionWithTolerance` | Volts |
+| `inputVoltage` | `dimensionWithTolerance` | Volts, from the return/GND terminal. AC: RMS, positive. DC: the **sign is the polarity** (same convention as output `voltage` and COAS port voltages) — a negative-input converter states `{minimum:-60, nominal:-48, maximum:-35}`; all stated bounds share one sign, none is 0; ordering is numeric (`minimum` is the most negative end) |
 | `lineFrequency` | `dimensionWithTolerance` | Hz (ac input) |
 | `switchingFrequency` | `dimensionWithTolerance` | Hz |
 | `isolationVoltage` | `number` | Volts; absent = non-isolated |
@@ -73,14 +73,15 @@ TAS
 
 `inputType: "dc"` **forbids** `lineFrequency`, `powerFactorMinimum` and
 `holdUpTimeMinimum`; any AC `inputType` (`acSinglePhase`/`acThreePhase`)
-**requires** `lineFrequency`.
+**requires** `lineFrequency`. A `dc` `inputVoltage` is either all-positive or all-negative
+(never 0, never mixed); an AC `inputVoltage` is positive.
 
 ### operatingPoints — `minItems: 1`, each `required: [name, inputVoltage, ambientTemperature, outputs]`
 
 | Field | Type | Notes |
 |-------|------|-------|
 | `name` | `string` | e.g. "full_load_Vin_min" |
-| `inputVoltage` | `number` | Volts at this point |
+| `inputVoltage` | `number` | Volts at this point, from the return/GND terminal; non-zero; sign = polarity (negative for a negative-input DC converter), same sign as `designRequirements.inputVoltage` (checked by `scripts/validate_topology.py`: `inputVoltageSignMismatch`, or `inputVoltageSpecSignUndefined` when the requirement has no single non-zero sign); positive for AC |
 | `ambientTemperature` | `number` | °C |
 | `outputs[]` | array | Per-rail `operatingPointOutput`, `required: [name]`: `{name, voltage?, current|power (exactly one, required), loadType?}` — `voltage` overrides the nominal setpoint for this OP; `loadType` ∈ `resistive \| constantCurrent \| constantPower` (default `resistive`) |
 

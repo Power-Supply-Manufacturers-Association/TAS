@@ -1,0 +1,274 @@
+{
+  "inputs": {
+    "designRequirements": {
+      "efficiency": 0.93,
+      "inputType": "dc",
+      "inputVoltage": {
+        "minimum": -60.0,
+        "nominal": -48.0,
+        "maximum": -35.0
+      },
+      "outputs": [
+        {
+          "name": "VOUT",
+          "voltage": {
+            "nominal": 14.5
+          },
+          "regulation": "voltage"
+        }
+      ]
+    },
+    "operatingPoints": [
+      {
+        "name": "full_load_Vin_m48",
+        "inputVoltage": -48.0,
+        "ambientTemperature": 25.0,
+        "outputs": [
+          {
+            "name": "VOUT",
+            "current": 8.5
+          }
+        ]
+      },
+      {
+        "name": "full_load_Vin_m35",
+        "inputVoltage": -35.0,
+        "ambientTemperature": 25.0,
+        "outputs": [
+          {
+            "name": "VOUT",
+            "current": 8.5
+          }
+        ]
+      },
+      {
+        "name": "full_load_Vin_m60",
+        "inputVoltage": -60.0,
+        "ambientTemperature": 25.0,
+        "outputs": [
+          {
+            "name": "VOUT",
+            "current": 8.5
+          }
+        ]
+      }
+    ]
+  },
+  "topology": {
+    "stages": [
+      {
+        "name": "power_stage",
+        "role": "switchingCell",
+        "circuit": {
+          "name": "buck-cell",
+          "ports": [
+            {
+              "name": "in"
+            },
+            {
+              "name": "out"
+            },
+            {
+              "name": "gnd"
+            },
+            {
+              "name": "gate"
+            }
+          ],
+          "components": [
+            {
+              "name": "Q1",
+              "data": "TAS/data/mosfets.ndjson?partNumber=BSC010N04LS"
+            },
+            {
+              "name": "D1",
+              "data": "TAS/data/diodes.ndjson?partNumber=SS34"
+            },
+            {
+              "name": "L1",
+              "data": "TAS/data/magnetics.ndjson?partNumber=XAL5050-223MEC"
+            },
+            {
+              "name": "C_in",
+              "data": "TAS/data/capacitors.ndjson?placeholder=C_in"
+            },
+            {
+              "name": "C_out",
+              "data": "TAS/data/capacitors.ndjson?placeholder=C_out"
+            }
+          ],
+          "connections": [
+            {
+              "name": "vin",
+              "endpoints": [
+                {
+                  "component": "Q1",
+                  "pin": "D"
+                },
+                {
+                  "component": "C_in",
+                  "pin": "1"
+                },
+                {
+                  "port": "in"
+                }
+              ]
+            },
+            {
+              "name": "sw_node",
+              "endpoints": [
+                {
+                  "component": "Q1",
+                  "pin": "S"
+                },
+                {
+                  "component": "D1",
+                  "pin": "K"
+                },
+                {
+                  "component": "L1",
+                  "pin": "1"
+                }
+              ]
+            },
+            {
+              "name": "vout",
+              "endpoints": [
+                {
+                  "component": "L1",
+                  "pin": "2"
+                },
+                {
+                  "component": "C_out",
+                  "pin": "1"
+                },
+                {
+                  "port": "out"
+                }
+              ]
+            },
+            {
+              "name": "return",
+              "endpoints": [
+                {
+                  "component": "D1",
+                  "pin": "A"
+                },
+                {
+                  "component": "C_in",
+                  "pin": "2"
+                },
+                {
+                  "component": "C_out",
+                  "pin": "2"
+                },
+                {
+                  "port": "gnd"
+                }
+              ]
+            },
+            {
+              "name": "gate",
+              "endpoints": [
+                {
+                  "component": "Q1",
+                  "pin": "G"
+                },
+                {
+                  "port": "gate"
+                }
+              ]
+            }
+          ]
+        },
+        "inputPort": {
+          "port": "in",
+          "type": "dcBus"
+        },
+        "outputPort": {
+          "port": "out",
+          "type": "dcOutput"
+        }
+      },
+      {
+        "name": "controller",
+        "role": "control",
+        "controlImplementation": "virtual",
+        "senses": [
+          {
+            "net": "Vout",
+            "signal": "voltage"
+          }
+        ],
+        "drives": [
+          {
+            "stage": "power_stage",
+            "component": "Q1",
+            "signal": "gate"
+          }
+        ]
+      }
+    ],
+    "interStageConnections": [
+      {
+        "name": "Vin",
+        "kind": "externalPort",
+        "direction": "input",
+        "endpoints": [
+          {
+            "stage": "power_stage",
+            "port": "in"
+          }
+        ]
+      },
+      {
+        "name": "GND",
+        "kind": "externalPort",
+        "direction": "input",
+        "endpoints": [
+          {
+            "stage": "power_stage",
+            "port": "gnd"
+          }
+        ]
+      },
+      {
+        "name": "Vout",
+        "kind": "externalPort",
+        "direction": "output",
+        "endpoints": [
+          {
+            "stage": "power_stage",
+            "port": "out"
+          }
+        ]
+      }
+    ]
+  },
+  "simulation": {
+    "analyses": [
+      {
+        "type": "transient",
+        "stopTime": 0.0005,
+        "maximumTimeStep": 2e-08
+      }
+    ],
+    "stimulus": [
+      {
+        "stage": "power_stage",
+        "component": "Q1",
+        "signal": "gate",
+        "waveform": {
+          "type": "pwm",
+          "frequency": 500000,
+          "dutyCycle": 0.42,
+          "onLevel": 5,
+          "offLevel": 0,
+          "reference": {
+            "kind": "ground"
+          }
+        }
+      }
+    ]
+  }
+}

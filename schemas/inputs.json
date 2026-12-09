@@ -35,7 +35,7 @@
         },
         "inputVoltage": {
           "$ref": "./utils.json#/$defs/dimensionWithTolerance",
-          "description": "Allowed input-voltage range, V. For AC inputs this is RMS line voltage."
+          "description": "Allowed input-voltage range, V, measured from the return/GND terminal. For AC inputs this is RMS line voltage and must be positive. For dc inputs the SIGN ENCODES POLARITY, exactly as for output voltages and COAS port voltages: a negative-input converter (inverting input, e.g. -35 V to -60 V with respect to GND) states negative values. All stated fields (minimum / nominal / maximum) must share one sign and none may be 0. Bounds are ordered numerically (minimum <= nominal <= maximum), so for a negative range minimum is the most negative (largest magnitude) end."
         },
         "lineFrequency": {
           "$ref": "./utils.json#/$defs/dimensionWithTolerance",
@@ -82,10 +82,25 @@
                 { "required": ["powerFactorMinimum"] },
                 { "required": ["holdUpTimeMinimum"] }
               ]
+            },
+            "properties": {
+              "inputVoltage": {
+                "$comment": "dc: one sign for every stated bound, never 0 (sign = polarity w.r.t. the return terminal).",
+                "anyOf": [
+                  { "properties": { "minimum": { "exclusiveMinimum": 0 }, "nominal": { "exclusiveMinimum": 0 }, "maximum": { "exclusiveMinimum": 0 } } },
+                  { "properties": { "minimum": { "exclusiveMaximum": 0 }, "nominal": { "exclusiveMaximum": 0 }, "maximum": { "exclusiveMaximum": 0 } } }
+                ]
+              }
             }
           },
           "else": {
-            "required": ["lineFrequency"]
+            "required": ["lineFrequency"],
+            "properties": {
+              "inputVoltage": {
+                "$comment": "ac: RMS line voltage, always positive.",
+                "properties": { "minimum": { "exclusiveMinimum": 0 }, "nominal": { "exclusiveMinimum": 0 }, "maximum": { "exclusiveMinimum": 0 } }
+              }
+            }
           }
         }
       ]
@@ -141,8 +156,8 @@
         },
         "inputVoltage": {
           "type": "number",
-          "exclusiveMinimum": 0,
-          "description": "Vin at this point, V (RMS for AC)."
+          "not": { "const": 0 },
+          "description": "Vin at this point, V, measured from the return/GND terminal (RMS for AC). Sign encodes polarity (negative for a negative-input converter), the same convention as output voltages; 0 is not a supply. It must have the same sign as designRequirements.inputVoltage, and be positive for AC inputs; that cross-check is a validate_topology.py rule (JSON Schema cannot compare the two)."
         },
         "ambientTemperature": {
           "type": "number",

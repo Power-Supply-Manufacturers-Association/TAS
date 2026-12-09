@@ -43,6 +43,9 @@ class Check(str, Enum):
     LINE_REFERENCE_PORT_NOT_AC_INPUT = "lineReferencePortNotAcInput"
     LINE_REFERENCE_SAME_PORT = "lineReferenceSamePort"
     PHASE_TO_NEUTRAL_NOT_THREE_PHASE = "phaseToNeutralNotThreePhase"
+    # inputs: sign of the input voltage (sign = polarity w.r.t. the return terminal)
+    INPUT_VOLTAGE_SPEC_SIGN_UNDEFINED = "inputVoltageSpecSignUndefined"
+    INPUT_VOLTAGE_SIGN_MISMATCH = "inputVoltageSignMismatch"
     # topology.gateSignalGroups (S3)
     GROUP_MEMBER_UNRESOLVED = "groupMemberUnresolved"
     GROUP_MEMBER_NOT_SWITCH = "groupMemberNotSwitch"
@@ -335,8 +338,47 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
                                             f"designRequirements.lineFrequency [{lo}, {hi}]",
                                             Check.LINE_FREQUENCY_OUTSIDE_SPEC))
 
+    _check_input_voltage_sign(doc.get("inputs", {}), errs)
     _check_gate_signal_groups(topo, sim, errs, notes)
     return errs, notes
+
+
+# ---------------------------------------------------------------------------
+# inputs: operating-point input sign vs the requirement's
+# ---------------------------------------------------------------------------
+
+def _sign(x) -> int:
+    return (x > 0) - (x < 0)
+
+
+def _check_input_voltage_sign(inputs: dict, errs: list) -> None:
+    """Every operating point's inputVoltage has the sign of designRequirements.inputVoltage.
+
+    The sign of an input voltage is its polarity w.r.t. the return/GND terminal (TAS
+    sign-is-polarity). The schema makes each side non-zero and the requirement bounds
+    share one sign; it cannot compare an operating point with the requirement, so that
+    comparison lives here. A requirement whose sign is not one value (no bound stated,
+    a 0 bound, mixed signs) is reported, never skipped."""
+    ops = inputs.get("operatingPoints", [])
+    if not ops:
+        return
+    spec = inputs.get("designRequirements", {}).get("inputVoltage")
+    bounds = [spec[k] for k in ("minimum", "nominal", "maximum")
+              if isinstance(spec, dict) and k in spec]
+    signs = {_sign(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+             for v in bounds}
+    if len(signs) != 1 or 0 in signs or None in signs:
+        errs.append(Finding(f"inputs.designRequirements.inputVoltage {spec!r} has no single "
+                            f"non-zero sign to compare the operating points with",
+                            Check.INPUT_VOLTAGE_SPEC_SIGN_UNDEFINED))
+        return
+    want = signs.pop()
+    for i, op in enumerate(ops):
+        v = op.get("inputVoltage")
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or _sign(v) != want:
+            errs.append(Finding(f"inputs.operatingPoints[{i}] ({op.get('name')!r}): inputVoltage "
+                                f"{v} does not have the sign of inputs.designRequirements."
+                                f"inputVoltage {spec!r}", Check.INPUT_VOLTAGE_SIGN_MISMATCH))
 
 
 # ---------------------------------------------------------------------------
