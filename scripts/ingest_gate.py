@@ -532,6 +532,28 @@ _CATALOGUES = [
         Field("inputForwardCurrentMax", _di("electrical", "inputForwardCurrentMax"),
               bound=10),
     ]),
+    # ---- SAS LEDs -----------------------------------------------------------------
+    # {"semiconductor": {"led": ...}}. Ratings sit per emitter (datasheetInfo.emitters[]),
+    # so every field is a per-row bound only (batch=False): the emitters of one RGB part
+    # are different dies at different wavelengths, not one comparable quantity. Bounds are
+    # unit traps: a wavelength written in nm (940) lands far past 2e-5 m; a forward current
+    # written in mA lands past 20 A whenever the rating is 20 mA or more (the largest COB
+    # emitters stay below 20 A); a COB string's forward voltage stays under 200 V.
+    Catalogue("leds.ndjson", ["semiconductor", "led"], "SAS", "led.json", [
+        Field("forwardVoltage", _di("emitters", "*", "electrical", "forwardVoltage", "nominal"),
+              bound=2e2, batch=False),
+        Field("forwardCurrentMax", _di("emitters", "*", "electrical", "forwardCurrentMax"),
+              bound=20, batch=False),
+        Field("reverseVoltageMax", _di("emitters", "*", "electrical", "reverseVoltageMax"),
+              bound=1e2, batch=False),
+        Field("powerDissipationMax", _di("emitters", "*", "electrical", "powerDissipationMax"),
+              bound=1e3, batch=False),
+        Field("peakWavelength", _di("emitters", "*", "optical", "peakWavelength", "nominal"),
+              bound=2e-5, batch=False),
+        Field("dominantWavelength",
+              _di("emitters", "*", "optical", "dominantWavelength", "nominal"),
+              bound=2e-5, batch=False),
+    ]),
     # ---- FAS EMI line filters (Alf approved filters.ndjson 2026-12-07) -----------
     # {"filter": {"signalLineFilter"|"powerLineFilter": ...}}: the family key is the
     # discriminator and names its own FAS schema, as for analog_ics/timing_devices.

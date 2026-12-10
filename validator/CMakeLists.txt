@@ -134,6 +134,7 @@ add_library(tas_validator_core STATIC
   src/thyristor.cpp
   src/jfet.cpp
   src/optocoupler.cpp
+  src/leds.cpp
   src/potentiometers.cpp
   src/connector_accessories.cpp
   src/thermal.cpp

@@ -32,7 +32,7 @@ void check_family_coherence(const json& ds, const Ctx& ctx, std::vector<Finding>
         desc += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     auto group = [](const std::string& c) -> std::string {
         if (c == "mosfet" || c == "diode" || c == "igbt" || c == "bjt" || c == "thyristor" ||
-            c == "jfet" || c == "optocoupler" || c == "module")
+            c == "jfet" || c == "optocoupler" || c == "led" || c == "module")
             return "semiconductor";
         // A connector ACCESSORY is named after the connector it fits -- that is
         // what an accessory is. "Backshell for ... Connector", "Connector Cap",
@@ -1075,12 +1075,13 @@ Verdict PartValidator::validate(const json& part) const {
         else if (semi.contains("jfet")) run("jfet", semi["jfet"], &check_jfets);
         else if (semi.contains("optocoupler"))
             run("optocoupler", semi["optocoupler"], &check_optocouplers);
+        else if (semi.contains("led")) run("led", semi["led"], &check_leds);
         else if (semi.contains("module"))
             run("module", semi["module"], &check_power_modules);
         else
             throw std::invalid_argument(
                 "semiconductor record has no mosfet/diode/igbt/bjt/thyristor/jfet/optocoupler/"
-                "module sub-object");
+                "led/module sub-object");
     } else {
         // AAS analog ICs. The subtype (operationalAmplifier / comparator / analogSwitch /
         // multiplexer / adc / dac / ...) is the discriminator. It appears either at the top

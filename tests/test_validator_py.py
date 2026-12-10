@@ -899,3 +899,42 @@ def test_corpus_splits_peak_pulse_current_by_waveform():
     assert not flagged(cohort("8/20"))
     assert not flagged(cohort(None))   # unstated: its own cohort, never a default
     assert flagged(cohort("10/1000"))
+
+
+# --- SAS LEDs: {"semiconductor": {"led": ...}} reaches check_leds through the binding ---
+_LED_CODES = {
+    "LED_BAND_ORDER", "LED_BIN_ORDER", "LED_POSITIVITY", "LED_WAVELENGTH_RANGE",
+    "LED_EMISSION_CLASS", "LED_VF_PHOTON_ENERGY", "LED_TEST_CURRENT",
+    "LED_CURRENT_RATING_ORDER", "LED_OPTICAL_POWER_EXCEEDS_INPUT", "LED_EFFICACY_LIMIT",
+}
+
+
+def _led(vf):
+    """Vishay VSMB10941X01 (SAS examples/17), trimmed to the fields the checks read."""
+    return {"semiconductor": {"led": {"manufacturerInfo": {
+        "name": "Vishay", "reference": "VSMB10941X01",
+        "datasheetInfo": {
+            "part": {"partNumber": "VSMB10941X01", "emission": "infrared"},
+            "emitters": [{
+                "electrical": {"forwardVoltage": vf, "forwardVoltageCurrent": 0.02,
+                               "forwardCurrentMax": 0.1, "peakForwardCurrent": 0.2,
+                               "surgeForwardCurrent": 1.0},
+                "optical": {"testCurrent": 0.02,
+                            "peakWavelength": {"minimum": 9.2e-07, "nominal": 9.4e-07,
+                                               "maximum": 9.6e-07}}}]}}}}}
+
+
+def test_led_codes_are_published():
+    assert _LED_CODES <= set(tas_validator.check_codes())
+
+
+def test_led_record_is_judged_not_refused():
+    v = tas_validator.validate(_led({"minimum": 1.0, "nominal": 1.2, "maximum": 1.5}))
+    assert v.valid
+    assert not [f.code for f in v.findings if f.code.startswith("LED_")]
+
+
+def test_led_forward_voltage_in_kilovolts_is_impossible():
+    v = tas_validator.validate(_led({"nominal": 1.2e-3}))
+    assert not v.valid
+    assert any(f.code == "LED_VF_PHOTON_ENERGY" and f.severity == "IMPOSSIBLE" for f in v.findings)

@@ -44,6 +44,9 @@
 # FAS EMI line filters (signalLineFilter, powerLineFilter), added 2026-12-07 with the
 # PEAS `filter` discriminator.
 !/data/filters.ndjson
+# SAS LEDs (indicator, white, IR, UV, RGB emitters), wrapped {"semiconductor": {"led": ...}},
+# validated against SAS/schemas/led.json (schema approved 2026-11-29).
+!/data/leds.ndjson
 # The single consolidated quarantine sink. Per-catalogue quarantine files
 # (*.quarantine_*.ndjson), backups, vendor dumps and staging live local-only.
 !/data/quarantine.ndjson

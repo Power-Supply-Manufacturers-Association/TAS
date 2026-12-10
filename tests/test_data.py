@@ -280,7 +280,7 @@ def _manufacturer_ref(rec):
     "thyristors.ndjson", "jfets.ndjson", "optocouplers.ndjson",
     "thermal_management.ndjson",
     "potentiometers.ndjson",
-    "filters.ndjson",
+    "leds.ndjson", "filters.ndjson",
 ])
 def test_part_library_references_unique(fname):
     """No (manufacturer, reference) may appear more than once in a part library.

@@ -58,9 +58,13 @@ void check_fuse(const json& e, const Ctx& ctx, std::vector<Finding>& out,
     // CHECK PRT_FUSE_BREAK_VS_RATED / PRT_FUSE_BREAK_VOLTAGE. A breaking capacity
     // is the largest prospective current the link interrupts at a stated voltage.
     // Below the link's own rated current it would be unable to clear an ordinary
-    // overload it is designed to carry (same physics as SWT_INTERRUPT_CAPACITY);
-    // above the link's rated voltage for that kind of supply it was tested at a
-    // voltage the part is not rated for.
+    // overload it is designed to carry (same physics as SWT_INTERRUPT_CAPACITY).
+    // A line stated above the link's nominal rated voltage for that kind of supply
+    // is SUSPICIOUS, not IMPOSSIBLE (Alf, 2026-12-10): agencies print their own
+    // interrupting ratings at their own test voltages, and a real sheet can list
+    // one above the nominal rating -- Bel Fuse RST (250 V AC rated) prints a UL
+    // "277V AC @ 100A" interrupting rating beside "250V AC @ 35A". Such a line is
+    // worth a re-read, not proof the record is wrong.
     const json* bcs = array_at(e, "breakingCapacities", "electrical.breakingCapacities");
     if (bcs == nullptr) {
         skipped.push_back("PRT_FUSE_BREAK_VS_RATED");
@@ -93,7 +97,7 @@ void check_fuse(const json& e, const Ctx& ctx, std::vector<Finding>& out,
                 continue;
             }
             if (*volt > *limit)
-                emit(out, ctx, "PRT_FUSE_BREAK_VOLTAGE", Severity::Impossible, *volt, *limit,
+                emit(out, ctx, "PRT_FUSE_BREAK_VOLTAGE", Severity::Suspicious, *volt, *limit,
                      fmt(where + ".voltage [V] is above the fuse's rated voltage for that supply "
                                  "type",
                          *volt, *limit));

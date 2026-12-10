@@ -1316,4 +1316,29 @@ inline constexpr int FLT_LINES_SUS_HI = 64;            // more lines than any fi
 inline constexpr double FLT_PWR_CURRENT_IMP_HI = 1e4;  // > 10 kA
 inline constexpr double FLT_PWR_VOLTAGE_IMP_HI = 1e5;  // > 100 kV
 
+// --- SAS LEDs (leds.cpp) ------------------------------------------------------
+// Exact SI constants (2019 SI definitions) and the photometric maximum.
+inline constexpr double PLANCK_H = 6.62607015e-34;          // J s
+inline constexpr double SPEED_OF_LIGHT = 299792458.0;       // m/s
+inline constexpr double ELEMENTARY_CHARGE = 1.602176634e-19;  // C
+inline constexpr double LUMINOUS_EFFICACY_MAX = 683.0;      // lm/W, monochromatic 555 nm (K_m)
+// LED dies emit from ~210 nm (AlN) to ~5 um (InAs/InAsSb mid-IR); outside 100 nm .. 10 um
+// a wavelength is a unit slip (nm or um stored as m), not an LED.
+inline constexpr double LED_LAMBDA_IMP_LO = 1e-7;
+inline constexpr double LED_LAMBDA_IMP_HI = 1e-5;
+// Emission classes. Visible = the CIE 1931 photopic response span, 360 .. 830 nm. An
+// "infrared" emitter peaks at 700 nm or beyond (the red end of the visible); vendors
+// sell 400..420 nm violet dies as "UV", so an "ultraviolet" emitter must peak at or
+// below 430 nm, where the blue begins.
+inline constexpr double LED_VIS_LAMBDA_MIN = 3.6e-7;
+inline constexpr double LED_VIS_LAMBDA_MAX = 8.3e-7;
+inline constexpr double LED_IR_LAMBDA_MIN = 7.0e-7;
+inline constexpr double LED_UV_LAMBDA_MAX = 4.3e-7;
+// V_F against the photon energy hc/(q lambda). Real parts sit at V_F >= ~0.9 E_ph/q at
+// their test current (GaAs 940 nm: 1.2 V typ vs 1.32 V; InGaN 450 nm: 2.9 V vs 2.76 V);
+// thermally assisted emission gives up to a few kT (~0.1 V) of deficit. 0.75 leaves
+// room for the lowest real readings and still catches V_F stored in the wrong unit or
+// another emitter's wavelength.
+inline constexpr double LED_VF_PHOTON_RATIO = 0.75;
+
 }  // namespace tas::thr

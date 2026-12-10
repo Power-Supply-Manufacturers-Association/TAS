@@ -4559,11 +4559,23 @@ TEST_CASE("PRT_FUSE_BREAK_VS_RATED: 50 A breaking on a 1 A link stays quiet", "[
     CHECK_FALSE(has_code(V.validate(good_prot_fuse()), "PRT_FUSE_BREAK_VS_RATED"));
 }
 
-TEST_CASE("PRT_FUSE_BREAK_VOLTAGE: a DC breaking test above the DC rating fires",
+TEST_CASE("PRT_FUSE_BREAK_VOLTAGE: a DC breaking test above the DC rating is suspicious",
           "[protection]") {
     json p = good_prot_fuse();
     prt_el(p)["breakingCapacities"][1]["voltage"] = 250;   // dc, rated 125 V DC
-    CHECK(has(V.validate(p), "PRT_FUSE_BREAK_VOLTAGE", Severity::Impossible));
+    const Verdict v = V.validate(p);
+    CHECK(has(v, "PRT_FUSE_BREAK_VOLTAGE", Severity::Suspicious));
+    CHECK_FALSE(has(v, "PRT_FUSE_BREAK_VOLTAGE", Severity::Impossible));
+}
+TEST_CASE("PRT_FUSE_BREAK_VOLTAGE: Bel Fuse RST 500's printed UL 277 V AC line is suspicious, "
+          "and the part stays valid", "[protection]") {
+    // The candidate row, verbatim: ratedVoltageAc 250 V; the approvals table prints
+    // "80mA-6.3A/250V AC @ 35A" and "80mA-6.3A/277V AC @ 100A" (Rev. RST Dec2023).
+    const json p = json::parse(R"json({"protection": {"manufacturerInfo": {"name": "Bel Fuse", "reference": "RST 500", "status": "obsolete", "datasheetUrl": "https://www.belfuse.com/media/datasheets/products/circuit-protection/ds-cp-rst-series.pdf", "datasheetInfo": {"part": {"family": "fuse", "formFactor": "throughHoleRadial", "partNumber": "RST 500", "series": "RST"}, "electrical": {"ratedCurrent": 0.5, "ratedVoltageAc": 250.0, "breakingCapacities": [{"current": 35.0, "voltage": 250.0, "voltageType": "ac"}, {"current": 100.0, "voltage": 277.0, "voltageType": "ac"}], "speed": "timeLag", "coldResistance": 0.18, "voltageDrop": {"maximum": 0.114}, "powerDissipation": {"maximum": 0.29}, "openingTimes": [{"currentMultiple": 1.5, "minimumTime": 3600.0}, {"currentMultiple": 2.1, "maximumTime": 120.0}, {"currentMultiple": 2.75, "minimumTime": 0.4, "maximumTime": 10.0}, {"currentMultiple": 4.0, "minimumTime": 0.15, "maximumTime": 3.0}, {"currentMultiple": 10.0, "minimumTime": 0.02, "maximumTime": 0.15}]}, "thermal": {"operatingTemperature": {"minimum": -55.0, "maximum": 125.0}}, "provenance": [{"source": "manufacturerDatasheet", "sourceName": "Bel Fuse Type RST time lag radial lead micro fuse datasheet, Rev. RST Dec2023", "sourceUrl": "https://www.belfuse.com/media/datasheets/products/circuit-protection/ds-cp-rst-series.pdf", "retrievedDate": "2026-12-09", "fields": ["manufacturerInfo.status", "part.partNumber", "part.family", "part.formFactor", "part.series", "electrical.ratedCurrent", "electrical.ratedVoltageAc", "electrical.breakingCapacities", "electrical.speed", "electrical.coldResistance", "electrical.voltageDrop", "electrical.powerDissipation", "electrical.openingTimes", "thermal.operatingTemperature"], "verification": "partNamed", "verificationDate": "2026-12-09", "verificationMethod": "Row \"RST 500\" of the electrical-specifications table: 500 mA, typical cold resistance 0.18 ohm, volt-drop at 100 % In 0.114 V max, maximum power dissipation 0.29 W. Breaking capacities from the safety-approvals table (80 mA to 6.3 A: 35 A at 250 V AC or 10 In whichever is greater; 10 In is 5 A here). Opening times from the IEC 60127-3 sheet 4 table (1.5 In 1 hour min, 2.1 In 2 min max, 2.75 In 400 ms min and 10 s max, 4 In 150 ms min and 3 s max, 10 In 20 ms min and 150 ms max). The sheet is marked EOL, last buy 2024-08-31. Melting I2t columns are not stored (no bound is printed)."}]}}}})json");
+    const Verdict v = V.validate(p);
+    CHECK(v.valid);
+    CHECK(has(v, "PRT_FUSE_BREAK_VOLTAGE", Severity::Suspicious));
+    CHECK_FALSE(has(v, "PRT_FUSE_BREAK_VOLTAGE", Severity::Impossible));
 }
 TEST_CASE("PRT_FUSE_BREAK_VOLTAGE: an AC test is judged against the AC rating only",
           "[protection]") {
@@ -7132,4 +7144,190 @@ TEST_CASE("filter: a signal-line row carrying only its current rating is sparse"
     const Verdict v = V.validate(p);
     CHECK(v.completeness == Catch::Approx(1.0 / 3.0));
     CHECK(has(v, "GEN_SPARSE", Severity::Suspicious));
+}
+
+
+// ============================================================================
+// SAS LEDs (leds.cpp): {"semiconductor": {"led": ...}}, checks per emitter.
+// ============================================================================
+namespace {
+json good_led_ir() {  // SAS examples/17_led_ir_vsmb10941x01.json, verbatim, PEAS-wrapped
+    return json::parse(R"json({"semiconductor":{"led":{"manufacturerInfo":{"name":"Vishay","reference":"VSMB10941X01","datasheetUrl":"https://www.vishay.com/docs/84415/vsmb10941x01.pdf","datasheetInfo":{"part":{"partNumber":"VSMB10941X01","emission":"infrared","dieMaterial":"AlGaAs","lens":"waterClear","qualification":"AEC-Q101","description":"High Speed Infrared Emitting Diode, 940 nm, GaAlAs, MQW, side view"},"emitters":[{"electrical":{"forwardVoltage":{"minimum":1.0,"nominal":1.2,"maximum":1.5},"forwardVoltageCurrent":0.02,"forwardCurrentMax":0.1,"peakForwardCurrent":0.2,"peakForwardCurrentDuty":0.5,"peakForwardCurrentPulseWidth":0.0001,"surgeForwardCurrent":1.0,"surgeForwardCurrentDuration":0.0001,"reverseVoltageMax":5,"reverseCurrent":5e-06,"reverseCurrentVoltage":5,"powerDissipationMax":0.16,"junctionCapacitance":6e-11,"riseTime":1.5e-08,"fallTime":1.5e-08},"optical":{"testCurrent":0.02,"radiantIntensity":{"minimum":0.0005,"nominal":0.001,"maximum":0.0015},"peakWavelength":{"minimum":9.2e-07,"nominal":9.4e-07,"maximum":9.6e-07},"spectralBandwidth":2.5e-08,"halfIntensityAngleHorizontal":77.5,"halfIntensityAngleVertical":72.5}}],"thermal":{"junctionTemperatureMax":105,"operatingTemperature":{"minimum":-55,"maximum":100},"thermalResistanceJunctionAmbient":450}}}}}})json");
+}
+json good_led_red() {  // OSRAM LH CP7P-2T3T-1 (OSLON SSL 80 hyper red), the first leds.ndjson candidate, verbatim
+    return json::parse(R"json({"semiconductor": {"led": {"manufacturerInfo": {"name": "OSRAM", "reference": "LH CP7P-2T3T-1", "status": "obsolete", "orderCode": "Q65111A2061", "datasheetUrl": "https://look.ams-osram.com/m/34c58253fd3d6d19/original/LH-CP7P.pdf", "family": "OSLON SSL 80", "datasheetInfo": {"part": {"partNumber": "LH CP7P-2T3T-1", "series": "OSLON SSL 80", "emission": "visible", "description": "Hyper red 660 nm 1 W class LED, SMT ceramic package with silicone lens, radiant power group 2T/3T, wavelength group 1", "photobiologicalRiskGroup": "riskGroup2", "esdWithstandVoltage": 8000}, "emitters": [{"electrical": {"forwardVoltage": {"minimum": 1.8, "nominal": 2.1, "maximum": 2.6}, "forwardVoltageCurrent": 0.35, "forwardCurrentMax": 1.0}, "optical": {"testCurrent": 0.35, "peakWavelength": {"nominal": 6.6e-07}, "dominantWavelength": {"minimum": 6.46e-07, "maximum": 6.660000000000001e-07}, "centroidWavelength": {"minimum": 6.46e-07, "nominal": 6.57e-07, "maximum": 6.660000000000001e-07}, "spectralBandwidth": 2.5000000000000002e-08, "radiantFlux": {"minimum": 0.315, "nominal": 0.365, "maximum": 0.4}, "halfIntensityAngle": 40, "wallPlugEfficiency": 0.5, "bins": [{"quantity": "radiantFlux", "code": "2T", "minimum": 0.315, "maximum": 0.355}, {"quantity": "radiantFlux", "code": "3T", "minimum": 0.355, "maximum": 0.4}, {"quantity": "dominantWavelength", "code": "1", "minimum": 6.46e-07, "maximum": 6.660000000000001e-07}]}}], "thermal": {"thermalResistanceJunctionSolderPoint": 10.8, "junctionTemperatureMax": 135, "operatingTemperature": {"minimum": -40, "maximum": 120}, "storageTemperature": {"minimum": -40, "maximum": 120}}, "mechanical": {"weight": 2.5e-05}, "provenance": [{"source": "manufacturerDatasheet", "sourceName": "ams-OSRAM datasheet LH CP7P (OSLON SSL 80) Version 1.4, 2015-12-18", "sourceUrl": "https://look.ams-osram.com/m/34c58253fd3d6d19/original/LH-CP7P.pdf", "retrievedDate": "2026-12-09", "verification": "partNamed", "verificationDate": "2026-12-09", "fields": ["part.partNumber", "part.series", "part.emission", "part.photobiologicalRiskGroup", "part.esdWithstandVoltage", "emitters", "thermal", "mechanical.weight"]}, {"source": "manufacturerParametric", "sourceName": "ams-OSRAM product page OSLON SSL 80, LH CP7P", "sourceUrl": "https://ams-osram.com/products/leds/color-leds/osram-oslon-ssl-80-lh-cp7p", "retrievedDate": "2026-12-09", "verification": "partNamed", "verificationDate": "2026-12-09", "fields": ["manufacturerInfo.status", "manufacturerInfo.orderCode"]}]}}}}})json");
+}
+json& led_ds(json& p) { return sas_ds(p, "led"); }
+json& led_el(json& p) { return led_ds(p)["emitters"][0]["electrical"]; }
+json& led_op(json& p) { return led_ds(p)["emitters"][0]["optical"]; }
+}  // namespace
+
+TEST_CASE("led: the two datasheet rows carry no IMPOSSIBLE finding", "[led]") {
+    for (const json& p : {good_led_ir(), good_led_red()}) {
+        const Verdict v = V.validate(p);
+        CHECK(v.valid);
+        for (const auto& f : v.findings) {
+            INFO(f.code << ": " << f.message);
+            CHECK(f.severity != Severity::Impossible);
+            CHECK(f.code.rfind("LED_", 0) != 0);  // and no LED finding of any severity
+        }
+    }
+}
+
+TEST_CASE("led: the empty pre-sourcing seed is skipped, not judged", "[led]") {
+    const Verdict v = V.validate(json::parse(R"json({"semiconductor":{"led":{}}})json"));
+    CHECK(v.valid);
+    CHECK(std::find(v.skipped.begin(), v.skipped.end(), "led:no-datasheetInfo") != v.skipped.end());
+}
+
+TEST_CASE("led: a datasheetInfo without emitters[] is malformed, not skipped", "[led]") {
+    json p = good_led_red();
+    led_ds(p).erase("emitters");
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+TEST_CASE("led: an empty emitters[] is malformed", "[led]") {
+    json p = good_led_red();
+    led_ds(p)["emitters"] = json::array();
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+TEST_CASE("led: an emitters entry that is not an object is malformed", "[led]") {
+    json p = good_led_red();
+    led_ds(p)["emitters"] = json::array({2.1});
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+TEST_CASE("led: an emission class outside the SAS enum is malformed", "[led]") {
+    json p = good_led_red();
+    led_ds(p)["part"]["emission"] = "red";
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+
+TEST_CASE("LED_BAND_ORDER: a forward-voltage minimum above its maximum fires", "[led]") {
+    json p = good_led_red();
+    led_el(p)["forwardVoltage"] = {{"minimum", 2.6}, {"maximum", 1.8}};
+    CHECK(has(V.validate(p), "LED_BAND_ORDER", Severity::Impossible));
+}
+TEST_CASE("LED_BAND_ORDER: a typical radiant flux above its maximum fires", "[led]") {
+    json p = good_led_red();
+    led_op(p)["radiantFlux"]["nominal"] = 0.45;  // band 0.315 .. 0.4 W
+    CHECK(has(V.validate(p), "LED_BAND_ORDER", Severity::Impossible));
+}
+
+TEST_CASE("LED_BIN_ORDER: a bin whose lower limit exceeds its upper limit fires", "[led]") {
+    json p = good_led_red();
+    led_op(p)["bins"][0]["minimum"] = 0.36;  // 2T bin 0.315 .. 0.355 W
+    CHECK(has(V.validate(p), "LED_BIN_ORDER", Severity::Impossible));
+}
+
+TEST_CASE("LED_POSITIVITY: a zero continuous current rating fires", "[led]") {
+    json p = good_led_ir();
+    led_el(p)["forwardCurrentMax"] = 0;
+    CHECK(has(V.validate(p), "LED_POSITIVITY", Severity::Impossible));
+}
+TEST_CASE("LED_POSITIVITY: a negative forward voltage fires", "[led]") {
+    json p = good_led_ir();
+    led_el(p)["forwardVoltage"] = {{"nominal", -1.2}};
+    CHECK(has(V.validate(p), "LED_POSITIVITY", Severity::Impossible));
+}
+
+TEST_CASE("LED_WAVELENGTH_RANGE: a peak wavelength stored in nm fires", "[led]") {
+    json p = good_led_ir();
+    led_op(p)["peakWavelength"] = {{"minimum", 920}, {"nominal", 940}, {"maximum", 960}};
+    CHECK(has(V.validate(p), "LED_WAVELENGTH_RANGE", Severity::Impossible));
+}
+
+TEST_CASE("LED_EMISSION_CLASS: an infrared emitter peaking at 660 nm fires", "[led]") {
+    json p = good_led_ir();
+    led_op(p)["peakWavelength"] = {{"nominal", 6.6e-7}};
+    CHECK(has(V.validate(p), "LED_EMISSION_CLASS", Severity::Impossible));
+}
+TEST_CASE("LED_EMISSION_CLASS: a visible emitter peaking at 940 nm fires", "[led]") {
+    json p = good_led_red();
+    led_op(p)["peakWavelength"] = {{"nominal", 9.4e-7}};
+    CHECK(has(V.validate(p), "LED_EMISSION_CLASS", Severity::Impossible));
+}
+TEST_CASE("LED_EMISSION_CLASS: an ultraviolet emitter peaking at 465 nm fires", "[led]") {
+    json p = good_led_red();
+    led_ds(p)["part"]["emission"] = "ultraviolet";
+    led_op(p) = {{"peakWavelength", {{"nominal", 4.65e-7}}}};
+    CHECK(has(V.validate(p), "LED_EMISSION_CLASS", Severity::Impossible));
+}
+TEST_CASE("LED_EMISSION_CLASS: a 405 nm violet die sold as ultraviolet stays quiet", "[led]") {
+    json p = good_led_red();
+    led_ds(p)["part"]["emission"] = "ultraviolet";
+    led_op(p) = {{"peakWavelength", {{"nominal", 4.05e-7}}}};
+    led_el(p)["forwardVoltage"] = {{"nominal", 3.3}};
+    CHECK_FALSE(has_code(V.validate(p), "LED_EMISSION_CLASS"));
+}
+
+TEST_CASE("LED_VF_PHOTON_ENERGY: a 1.2 V forward voltage on a 660 nm red die fires", "[led]") {
+    json p = good_led_red();  // longest printed wavelength 666 nm: hc/(q lambda) = 1.86 V
+    led_el(p)["forwardVoltage"] = {{"minimum", 1.0}, {"nominal", 1.1}, {"maximum", 1.2}};
+    CHECK(has(V.validate(p), "LED_VF_PHOTON_ENERGY", Severity::Impossible));
+}
+TEST_CASE("LED_VF_PHOTON_ENERGY: a forward voltage stored in kV fires", "[led]") {
+    json p = good_led_ir();
+    led_el(p)["forwardVoltage"] = {{"nominal", 1.2e-3}};
+    CHECK(has(V.validate(p), "LED_VF_PHOTON_ENERGY", Severity::Impossible));
+}
+TEST_CASE("LED_VF_PHOTON_ENERGY: GaAs 940 nm at 1.0 .. 1.5 V stays quiet", "[led]") {
+    CHECK_FALSE(has_code(V.validate(good_led_ir()), "LED_VF_PHOTON_ENERGY"));
+}
+
+TEST_CASE("LED_TEST_CURRENT: an optical test current above the surge rating fires", "[led]") {
+    json p = good_led_ir();  // I_F 0.1 A, I_FM 0.2 A, I_FSM 1 A
+    led_op(p)["testCurrent"] = 20;  // 20 mA stored as 20 A
+    CHECK(has(V.validate(p), "LED_TEST_CURRENT", Severity::Impossible));
+}
+TEST_CASE("LED_TEST_CURRENT: a pulsed V_F point above I_F but within I_FSM stays quiet", "[led]") {
+    json p = good_led_ir();
+    led_el(p)["forwardVoltageCurrent"] = 1.0;  // Vishay's 'IF = 1 A, tp = 100 us' row
+    CHECK_FALSE(has_code(V.validate(p), "LED_TEST_CURRENT"));
+}
+
+TEST_CASE("LED_CURRENT_RATING_ORDER: a surge rating below the continuous rating fires", "[led]") {
+    json p = good_led_ir();
+    led_el(p)["surgeForwardCurrent"] = 0.05;  // I_F 0.1 A
+    CHECK(has(V.validate(p), "LED_CURRENT_RATING_ORDER", Severity::Impossible));
+}
+TEST_CASE("LED_CURRENT_RATING_ORDER: a pulsed rating below the continuous rating is suspicious",
+          "[led]") {
+    json p = good_led_ir();
+    led_el(p)["peakForwardCurrent"] = 0.05;
+    const Verdict v = V.validate(p);
+    CHECK(has(v, "LED_CURRENT_RATING_ORDER", Severity::Suspicious));
+    CHECK_FALSE(has(v, "LED_CURRENT_RATING_ORDER", Severity::Impossible));
+}
+
+TEST_CASE("LED_OPTICAL_POWER_EXCEEDS_INPUT: radiant flux above V_F * I fires", "[led]") {
+    json p = good_led_red();  // input at most 2.6 V * 0.35 A = 0.91 W
+    led_op(p)["radiantFlux"] = {{"minimum", 1.0}, {"maximum", 1.2}};
+    led_op(p).erase("bins");
+    CHECK(has(V.validate(p), "LED_OPTICAL_POWER_EXCEEDS_INPUT", Severity::Impossible));
+}
+TEST_CASE("LED_OPTICAL_POWER_EXCEEDS_INPUT: a wall-plug efficiency above 1 fires", "[led]") {
+    json p = good_led_red();
+    led_op(p)["wallPlugEfficiency"] = 50;  // 50 % stored as a percentage
+    CHECK(has(V.validate(p), "LED_OPTICAL_POWER_EXCEEDS_INPUT", Severity::Impossible));
+}
+TEST_CASE("LED_OPTICAL_POWER_EXCEEDS_INPUT: skipped when V_F was stated below the test current",
+          "[led]") {
+    json p = good_led_red();
+    led_el(p)["forwardVoltageCurrent"] = 0.1;  // V_F at 0.1 A cannot bound the input at 0.35 A
+    led_op(p)["radiantFlux"] = {{"minimum", 1.0}, {"maximum", 1.2}};
+    led_op(p).erase("bins");
+    const Verdict v = V.validate(p);
+    CHECK_FALSE(has_code(v, "LED_OPTICAL_POWER_EXCEEDS_INPUT"));
+    CHECK(std::find(v.skipped.begin(), v.skipped.end(), "LED_OPTICAL_POWER_EXCEEDS_INPUT") !=
+          v.skipped.end());
+}
+
+TEST_CASE("LED_EFFICACY_LIMIT: luminous flux above 683 lm per electrical watt fires", "[led]") {
+    json p = good_led_red();  // 683 lm/W * 0.91 W = 622 lm
+    led_op(p)["luminousFlux"] = {{"minimum", 700.0}, {"nominal", 750.0}};
+    CHECK(has(V.validate(p), "LED_EFFICACY_LIMIT", Severity::Impossible));
+}
+TEST_CASE("LED_EFFICACY_LIMIT: 100 lm at 0.91 W stays quiet", "[led]") {
+    json p = good_led_red();
+    led_op(p)["luminousFlux"] = {{"nominal", 100.0}};
+    CHECK_FALSE(has_code(V.validate(p), "LED_EFFICACY_LIMIT"));
 }
