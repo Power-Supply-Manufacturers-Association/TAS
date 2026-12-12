@@ -1100,6 +1100,23 @@ def test_oppoint_output_current_alternative(tas_validator, flyback_doc):
     assert_valid(tas_validator, flyback_doc)
 
 
+def test_oppoint_output_zero_current_is_no_load(tas_validator, flyback_doc):
+    out = flyback_doc["inputs"]["operatingPoints"][0]["outputs"][0]
+    del out["power"]
+    out["current"] = 0
+    assert_valid(tas_validator, flyback_doc)
+    out["current"] = -0.1
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_oppoint_output_zero_power_is_still_rejected(tas_validator, flyback_doc):
+    # No load has one spelling, current 0: a 0 W load stays invalid.
+    out = flyback_doc["inputs"]["operatingPoints"][0]["outputs"][0]
+    out.pop("current", None)
+    out["power"] = 0
+    assert_invalid(tas_validator, flyback_doc)
+
+
 def test_oppoint_dutyCycle_no_longer_in_oppoint(tas_validator, flyback_doc):
     # dutyCycle was moved out of operatingPoint into outputs.stageResults.
     flyback_doc["inputs"]["operatingPoints"][0]["dutyCycle"] = 0.5

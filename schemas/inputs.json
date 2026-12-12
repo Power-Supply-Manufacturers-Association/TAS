@@ -189,8 +189,8 @@
         },
         "current": {
           "type": "number",
-          "exclusiveMinimum": 0,
-          "description": "Load current at this OP, A. Provide exactly one of current or power."
+          "minimum": 0,
+          "description": "Load current at this OP, A; exactly 0 means no load on the rail. Provide exactly one of current or power."
         },
         "power": {
           "type": "number",

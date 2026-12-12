@@ -87,7 +87,7 @@ unregulated` (plus `ratio` for `fixedRatio`). Optional constraints:
 `holdUpTimeMinimum`, `lineFrequency` (AC-only fields are forbidden for `dc`).
 `operatingPoints[]` gives per-test-condition Vin / Tamb / per-rail loads,
 joined to the requirement rails by `name`; each load carries exactly one of
-`current` or `power`.
+`current` (0 = no load) or `power`.
 
 ### The Component Database
 

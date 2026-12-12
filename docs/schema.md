@@ -83,7 +83,7 @@ TAS
 | `name` | `string` | e.g. "full_load_Vin_min" |
 | `inputVoltage` | `number` | Volts at this point, from the return/GND terminal; non-zero; sign = polarity (negative for a negative-input DC converter), same sign as `designRequirements.inputVoltage` (checked by `scripts/validate_topology.py`: `inputVoltageSignMismatch`, or `inputVoltageSpecSignUndefined` when the requirement has no single non-zero sign); positive for AC |
 | `ambientTemperature` | `number` | °C |
-| `outputs[]` | array | Per-rail `operatingPointOutput`, `required: [name]`: `{name, voltage?, current|power (exactly one, required), loadType?}` — `voltage` overrides the nominal setpoint for this OP; `loadType` ∈ `resistive \| constantCurrent \| constantPower` (default `resistive`) |
+| `outputs[]` | array | Per-rail `operatingPointOutput`, `required: [name]`: `{name, voltage?, current|power (exactly one, required), loadType?}` — `voltage` overrides the nominal setpoint for this OP; `current` ≥ 0, where exactly 0 means no load on the rail, while `power` is > 0; `loadType` ∈ `resistive \| constantCurrent \| constantPower` (default `resistive`) |
 
 ---
 
