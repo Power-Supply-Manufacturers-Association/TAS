@@ -1298,6 +1298,62 @@ TEST_CASE("ResESeries: a token that does not spell the stored value still fires"
               "RES_E_SERIES", Severity::Suspicious));
 }
 
+json res_rec_by(const char* maker, const char* tech, const char* series, const char* pn, double r,
+                double tol) {
+    json p = res_rec(tech, series, pn, r, tol);
+    p["resistor"]["manufacturerInfo"]["name"] = maker;
+    return p;
+}
+
+// Alf, ruling 48 (2026-12-12): KOA RN73H/RN73R and SN3 print the resistance in the
+// part number, and KOA sells E192 values at 1 % (RN73H sheet: "E-24, E-96, E-192").
+TEST_CASE("ResESeries: a KOA value equal to its own ordering code is quiet",
+          "[resistors][res_eseries_koa]") {
+    auto quiet = [](const char* tech, const char* series, const char* pn, double r, double tol) {
+        INFO(pn);
+        CHECK(!has_code(V.validate(res_rec_by("KOA Speer", tech, series, pn, r, tol)),
+                        "RES_E_SERIES"));
+    };
+    quiet("thinFilm", "RN73H2BTTD", "RN73H2BTTD1641F25", 1640.0, 0.01);     // 164 x 10^1
+    quiet("thinFilm", "RN73H1ETTP", "RN73H1ETTP1040F25", 104.0, 0.01);      // 104 x 10^0
+    quiet("thinFilm", "RN73R2ATTE", "RN73R2ATTE1453F100", 145000.0, 0.01);  // 145 x 10^3
+    quiet("thinFilm", "RN73H2ATTD", "RN73H2ATTD98R8F10", 98.8, 0.01);       // R below 100 ohm
+    quiet("thinFilm", nullptr, "RN73R1JTTD49R3F25", 49.3, 0.01);            // no series stored
+    quiet("metalFilm", "SN3DD", "SN3DDC1040F", 104.0, 0.01);
+    quiet("metalFilm", "SN3AL", "SN3ALC5R97F", 5.97, 0.01);
+    quiet("metalFilm", "SN3AD", "SN3ADC604G", 600000.0, 0.02);              // G: two figures
+}
+
+TEST_CASE("ResESeries: a KOA value that disagrees with its own ordering code still fires",
+          "[resistors][res_eseries_koa]") {
+    auto fires = [](const char* tech, const char* series, const char* pn, double r, double tol) {
+        INFO(pn);
+        CHECK(has(V.validate(res_rec_by("KOA Speer", tech, series, pn, r, tol)), "RES_E_SERIES",
+                  Severity::Suspicious));
+    };
+    fires("thinFilm", "RN73H2BTTD", "RN73H2BTTD1641F25", 16400.0, 0.01);  // wrong decade
+    fires("thinFilm", "RN73H2BTTD", "RN73H2BTTD1641F25", 1670.0, 0.01);   // wrong digits (E192)
+    fires("thinFilm", "RN73H2ATTD", "RN73H2ATTD98R8F10", 988.0, 0.01);    // R point lost
+    fires("metalFilm", "SN3DD", "SN3DDC1040F", 1040.0, 0.01);
+    fires("metalFilm", "SN3AD", "SN3ADC604G", 800000.0, 0.02);
+    // Outside the sheet's ordering table (no tolerance letter E): not decoded.
+    fires("thinFilm", "RN73H2BTTD", "RN73H2BTTD1641E25", 1640.0, 0.01);
+    // The series and size are not a value: "3R2" in RN73R2B is not 3.2 ohm.
+    fires("thinFilm", "RN73R2BTTD", "RN73R2BTTD1641F25", 3.2, 0.01);
+}
+
+TEST_CASE("ResESeries: another maker's part with a KOA-looking code is not decoded",
+          "[resistors][res_eseries_koa]") {
+    CHECK(has(V.validate(res_rec_by("Acme", "thinFilm", "RN73H2BTTD", "RN73H2BTTD1641F25", 1640.0,
+                                    0.01)),
+              "RES_E_SERIES", Severity::Suspicious));
+    CHECK(has(V.validate(res_rec_by("Acme", "metalFilm", "SN3DD", "SN3DDC1040F", 104.0, 0.01)),
+              "RES_E_SERIES", Severity::Suspicious));
+    // No maker stored at all.
+    CHECK(has(V.validate(res_rec("thinFilm", "RN73H2BTTD", "RN73H2BTTD1641F25", 1640.0, 0.01)),
+              "RES_E_SERIES", Severity::Suspicious));
+}
+
 TEST_CASE("ResESeries: E192 value without a tolerance is recorded as skipped",
           "[resistors][res_eseries_relax]") {
     Verdict v = V.validate(res_rec("thinFilm", nullptr, "X", 5970.0, std::nullopt));

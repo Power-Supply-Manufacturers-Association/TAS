@@ -111,22 +111,54 @@ std::optional<double> ordering_code_value(const json& datasheet) {
     return std::nullopt;
 }
 
-// Is `rnom` exactly the resistance the part's own ordering code spells? First the
-// qualified ordering-code series above (each with its own layout); then, for any
-// series, an R/K/M letter-point token anywhere in the part number: Vishay
-// PTF6511K600 = 11.6 kohm, Yageo RL0805FR-070R6L = 0.6 ohm, Bourns
+// The resistance in a KOA RN73H / RN73R / SN3 part number, or nullopt when the
+// number does not follow the sheet's ordering table exactly.
+//   RN73H / RN73R (KOA Speer sheets, "ordering information"): type, size (1H..2E),
+//     termination (T, G), packaging (TCM, TP, TD, TE), resistance = "3 significant
+//     figures + 1 multiplier", "R" = decimal point below 100 ohm, tolerance letter,
+//     TCR in ppm/K. RN73H2BTTD1641F25 = 164 x 10^1 = 1640 ohm.
+//   SN 3A/3D (KOA sheet, "Type Designation"): 3A/3D, TCR (C, D, L), termination C,
+//     resistance in 4 digits for D and F and 3 digits (two significant figures) for
+//     G, tolerance letter. SN3DDC1040F = 104 ohm, SN3ALC4R99F = 4.99 ohm.
+std::optional<double> decode_koa_code(const std::string& pn) {
+    static const std::regex RN73(
+        R"(^RN73[HR](?:1[HEJ]|2[ABE])[TG](?:TCM|TP|TD|TE)([0-9R]{4})[ABCDF](?:05|10|25|50|100)$)");
+    static const std::regex SN3(R"(^SN3[AD][CDL]C(?:([0-9R]{4})[DF]|([0-9R]{3})G)$)");
+    std::smatch m;
+    if (std::regex_match(pn, m, RN73)) return decode_mil_digits(m[1].str(), 3);
+    if (std::regex_match(pn, m, SN3))
+        return m[1].matched ? decode_mil_digits(m[1].str(), 3) : decode_mil_digits(m[2].str(), 2);
+    return std::nullopt;
+}
+
+bool is_koa(const Ctx& ctx) {
+    return ctx.component_obj != nullptr &&
+           starts_with(upper_of(at(*ctx.component_obj, "manufacturerInfo", "name")), "KOA");
+}
+
+// Is `rnom` exactly the resistance the part's own ordering code spells? A KOA
+// RN73H / RN73R / SN3 part is judged by its own code alone: the letter-point scan
+// below would read the series and size of "RN73R2B..." as 73.2 or 3.2 ohm. For every
+// other part: first the qualified ordering-code series above (each with its own
+// layout); then, for any series, an R/K/M letter-point token anywhere in the part
+// number: Vishay PTF6511K600 = 11.6 kohm, Yageo RL0805FR-070R6L = 0.6 ohm, Bourns
 // PWR220T-20-8R00F = 8 ohm. The token must end at a non-digit and parse
 // completely (decode_letter_point's grammar: digits, one multiplier letter,
 // digits), and the stored value must equal it exactly -- a token that does not
 // spell the stored value accepts nothing, so the check still fires.
-bool ordering_code_matches(const json& datasheet, const std::string& reference, double rnom) {
-    if (const auto coded = ordering_code_value(datasheet); coded && eseries::same_value(*coded, rnom))
-        return true;
+bool ordering_code_matches(const json& datasheet, const Ctx& ctx, double rnom) {
     std::string pn = upper_of(at(datasheet, "part", "partNumber"));
     if (pn.empty()) {
-        pn = reference;
+        pn = ctx.reference;
         for (char& c : pn) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
+    if ((starts_with(pn, "RN73H") || starts_with(pn, "RN73R") || starts_with(pn, "SN3")) &&
+        is_koa(ctx)) {
+        const auto coded = decode_koa_code(pn);
+        return coded && eseries::same_value(*coded, rnom);
+    }
+    if (const auto coded = ordering_code_value(datasheet); coded && eseries::same_value(*coded, rnom))
+        return true;
     for (const double v : eseries::letter_point_values(pn, "RKM", /*cut_digit_run=*/true))
         if (eseries::same_value(v, rnom)) return true;
     return false;
@@ -249,7 +281,7 @@ void check_resistors(const json& datasheet, const Ctx& ctx, std::vector<Finding>
             const auto tol = scalar_at(*elec, {"tolerance"});
             // An ordering-code value is accepted only when the stored value is
             // exactly the value the part's own ordering code encodes.
-            const bool code_match = ordering_code_matches(datasheet, ctx.reference, *rnom);
+            const bool code_match = ordering_code_matches(datasheet, ctx, *rnom);
             if (code_match || (e192 && tol && *tol <= thr::RES_E192_TOLERANCE_MAX)) {
                 // accepted
             } else if (e192 && !tol) {
