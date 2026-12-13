@@ -1587,6 +1587,18 @@ TEST_CASE("Controllers: IsolationOrderImpossible", "[controllers]") {
     CHECK(has(V.validate(p), "CTL_ISO_ORDER", Severity::Impossible));
 }
 
+TEST_CASE("Controllers: ThermalOrderImpossible", "[controllers]") {
+    const auto part = [](double junctionCase) {
+        json p = json::parse(R"json({"controller":{"manufacturerInfo":{"reference":"X",
+            "datasheetInfo":{"thermal":{"thermalResistanceJunctionAmbient":40.0}}}}})json");
+        p["controller"]["manufacturerInfo"]["datasheetInfo"]["thermal"]
+         ["thermalResistanceJunctionCase"] = junctionCase;
+        return p;
+    };
+    CHECK(has(V.validate(part(60.0)), "CTL_THERMAL_ORDER", Severity::Impossible));
+    CHECK(!has(V.validate(part(5.0)), "CTL_THERMAL_ORDER", Severity::Impossible));
+}
+
 TEST_CASE("Controllers: PhaseCountImpossible", "[controllers]") {
     json p = json::parse(R"json({"controller":{"manufacturerInfo":{"reference":"X",
       "datasheetInfo":{"function":{"category":"multiphaseController","channelCount":4,"maxPhaseCount":2}}}}})json");

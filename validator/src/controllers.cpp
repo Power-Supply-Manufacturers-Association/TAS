@@ -2,7 +2,8 @@
 // Controller (CTAS) physics checks. `datasheet` is the controller datasheetInfo:
 //   function.{category,channelCount,maxPhaseCount}, electrical.{supplyVoltage,
 //   switchingFrequencyMin/Max, uvlo[], isolation, gateDrive, shuntReference,
-//   syncRectifier, ...}, thermal.{thetaJA,thetaJC,maximumJunctionTemperature}.
+//   syncRectifier, ...}, thermal.{thermalResistanceJunctionAmbient,
+//   thermalResistanceJunctionCase,maximumJunctionTemperature}.
 // CTAS is the unified schema for every control IC (PWM / LLC / PFC / multiphase /
 // phase-shift / sync-rect controllers, isolated & non-isolated gate drivers,
 // references, shunt regulators, sense amps, hot-swap/eFuse). Most checks are
@@ -263,11 +264,12 @@ void check_controllers(const json& datasheet, const Ctx& ctx, std::vector<Findin
     }
 
     // --- thermal ordering: junction-to-case <= junction-to-ambient ---
-    auto jc = scalar_at(datasheet, {"thermal", "thetaJC"});
-    auto ja = scalar_at(datasheet, {"thermal", "thetaJA"});
+    auto jc = scalar_at(datasheet, {"thermal", "thermalResistanceJunctionCase"});
+    auto ja = scalar_at(datasheet, {"thermal", "thermalResistanceJunctionAmbient"});
     if (jc && ja && *jc > *ja)
         emit(out, ctx, "CTL_THERMAL_ORDER", Severity::Impossible, *jc, *ja,
-             fmt("thetaJC > thetaJA (case path cannot be worse than ambient path)", *jc, *ja));
+             fmt("thermalResistanceJunctionCase > thermalResistanceJunctionAmbient (case path cannot be "
+                 "worse than ambient path)", *jc, *ja));
     if (auto tj = scalar_at(datasheet, {"thermal", "maximumJunctionTemperature"})) {
         if (*tj > thr::CTL_TJMAX_IMP)
             emit(out, ctx, "CTL_TJMAX", Severity::Impossible, *tj, thr::CTL_TJMAX_IMP,
