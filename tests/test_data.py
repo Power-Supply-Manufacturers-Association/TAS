@@ -393,7 +393,8 @@ def _bom_substitution_errors(conv: dict) -> list[str]:
     component exists in that stage's (inline) circuit, and printedCode differs
     from the partNumber in that component's data URI. Per reason:
     revisionSuffix requires printedCode to be that partNumber followed by
-    whitespace, '-' or '_' and a non-empty suffix ("750316002 Rev01")."""
+    whitespace, '-' or '_' and a non-empty suffix ("750316002 Rev01"), or by an
+    attached 'r' + two digits ("750315783r00")."""
     errs: list[str] = []
     stages = {s["name"]: s for s in conv.get("tas", {}).get("topology", {}).get("stages", [])}
     for i, sub in enumerate(conv.get("bomSubstitutions", [])):
@@ -422,9 +423,9 @@ def _bom_substitution_errors(conv: dict) -> list[str]:
             errs.append(f"{where}: printedCode equals the URI partNumber {part_numbers[0]!r}")
             continue
         if sub.get("reason") == "revisionSuffix" and not re.fullmatch(
-                re.escape(part_numbers[0]) + r"[\s_-]+\S.*", sub["printedCode"]):
+                re.escape(part_numbers[0]) + r"([\s_-]+\S.*|r\d{2})", sub["printedCode"]):
             errs.append(f"{where}: revisionSuffix printedCode {sub['printedCode']!r} is not the URI "
-                        f"partNumber {part_numbers[0]!r} plus a whitespace/'-'/'_'-separated suffix")
+                        f"partNumber {part_numbers[0]!r} plus a whitespace/'-'/'_'-separated suffix or an attached rNN")
     return errs
 
 
@@ -448,17 +449,18 @@ def test_bom_substitution_integrity_catches_errors():
 
 
 def test_bom_substitution_revision_suffix_rule():
-    # revisionSuffix: printedCode = the URI partNumber + separator + suffix, nothing else
+    # revisionSuffix: printedCode = the URI partNumber + separator + suffix, or + an attached rNN as TI prints
+    # Wuerth's revision (PMP10145 "750315783r00"; Alf approved 2026-12-13), nothing else
     conv = {
         "tas": {"topology": {"stages": [{"name": "power", "circuit": {"components": [
             {"name": "T1", "data": "TAS/data/magnetics.ndjson?partNumber=750316002"}]}}]}},
     }
-    for printed in ("750316002 Rev01", "750316002-Rev01", "750316002_R1", "750316002  Rev 01"):
+    for printed in ("750316002 Rev01", "750316002-Rev01", "750316002_R1", "750316002  Rev 01", "750316002r00"):
         conv["bomSubstitutions"] = [{"stage": "power", "component": "T1",
                                      "printedCode": printed, "reason": "revisionSuffix"}]
         assert _bom_substitution_errors(conv) == [], printed
     for printed in ("750316003 Rev01", "750316002Rev01", "750316002 ", "750316002-",
-                    "X750316002 Rev01", "Rev01 750316002"):
+                    "X750316002 Rev01", "Rev01 750316002", "750316002r", "750316002r0", "750316002r001", "750316002x00"):
         conv["bomSubstitutions"] = [{"stage": "power", "component": "T1",
                                      "printedCode": printed, "reason": "revisionSuffix"}]
         assert _bom_substitution_errors(conv), printed
