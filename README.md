@@ -175,6 +175,16 @@ schemas/
   `reference` is `{"kind": "ground"}`, `{"kind": "node", "node": "<net>"}` or
   `{"kind": "componentPin", "component", "pin"}`; polarity is the order of the levels.
 
+  A node stimulus (`signal: "voltage"`) holds a net or a component pin inside a
+  stage at a constant voltage from a stated reference — e.g. TI's 0.33 V on the
+  PWM input of PMP21112 (R13 pin 2, which the board leaves open):
+
+  ```json
+  { "stage": "power", "signal": "voltage",
+    "target": { "kind": "componentPin", "component": "R13", "pin": "2" },
+    "waveform": { "type": "constant", "value": 0.33, "reference": { "kind": "ground" } } }
+  ```
+
 ### TAS sits at the top of the PEAS hierarchy
 
 ```

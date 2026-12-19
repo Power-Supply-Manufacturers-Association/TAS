@@ -49,7 +49,7 @@
         },
         "stimulus": {
           "type": "array",
-          "description": "Open-loop drive: directly imposes a waveform on a switch/driver (its gate or enable), bypassing any controlStage. Lets the same TAS run open-loop (stimulus) or closed-loop (controlStage) — the two may coexist; a stimulus on a switch takes precedence over a drive for that switch.",
+          "description": "Externally imposed signals. Two closed forms, told apart by signal: a switch stimulus (signal gate / enable) is an open-loop drive imposed on a switch/driver, bypassing any controlStage — the same TAS can run open-loop (stimulus) or closed-loop (controlStage), the two may coexist, and a stimulus on a switch takes precedence over a drive for that switch; a node stimulus (signal voltage) holds a net or a component pin inside one stage's circuit at a constant voltage from a stated reference (a bench input such as a DC level on a controller's adjust/PWM input). A node stimulus drives no switch: it does not make a document open-loop.",
           "items": { "$ref": "#/$defs/stimulus" }
         },
         "initialConditions": {
@@ -97,6 +97,15 @@
 
     "stimulus": {
       "title": "stimulus",
+      "description": "One externally imposed signal. Closed variants discriminated by signal: gate / enable = switchStimulus, voltage = nodeStimulus.",
+      "oneOf": [
+        { "$ref": "#/$defs/switchStimulus" },
+        { "$ref": "#/$defs/nodeStimulus" }
+      ]
+    },
+
+    "switchStimulus": {
+      "title": "switchStimulus",
       "description": "One open-loop drive applied to a switch/driver inside a stage's CIAS brick.",
       "type": "object",
       "additionalProperties": false,
@@ -118,6 +127,59 @@
         },
         "waveform": { "$ref": "#/$defs/waveform" }
       }
+    },
+
+    "nodeStimulus": {
+      "title": "nodeStimulus",
+      "description": "A constant voltage imposed on one net or one component pin inside a stage's circuit, measured from a stated reference node: an ideal voltage source between the target and the reference (e.g. a DC level on a controller's adjust or PWM input that the board leaves to the user). The target may be a pin no connection of the circuit wires (a test-point pin dropped from the netlist): the source is then the only thing on it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "signal", "target", "waveform"],
+      "properties": {
+        "stage": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stage instance whose circuit holds the target (and a componentPin reference, if any)."
+        },
+        "signal": {
+          "const": "voltage",
+          "description": "The stimulus imposes a voltage on its target."
+        },
+        "target": { "$ref": "#/$defs/nodeStimulusTarget" },
+        "waveform": {
+          "$ref": "#/$defs/constantWaveform",
+          "required": ["reference"],
+          "description": "The constant voltage, in volts (signed), measured from waveform.reference to the target. reference is required here: an absent reference never means ground."
+        }
+      }
+    },
+
+    "nodeStimulusTarget": {
+      "title": "nodeStimulusTarget",
+      "description": "Where a node stimulus is applied, inside the nodeStimulus's own stage circuit. Closed variants discriminated by kind.",
+      "oneOf": [
+        {
+          "title": "netTarget",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "net"],
+          "properties": {
+            "kind": { "const": "net" },
+            "net": { "type": "string", "minLength": 1, "description": "A connection name (connections[].name) of the stage's circuit." }
+          }
+        },
+        {
+          "title": "componentPinTarget",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "component", "pin"],
+          "properties": {
+            "kind": { "const": "componentPin" },
+            "component": { "type": "string", "minLength": 1, "description": "component.name within the stage's circuit." },
+            "pin": { "type": "string", "minLength": 1, "description": "Pin name, as the circuit's connections name it (e.g. '2' of a resistor). May be a pin no connection wires." }
+          }
+        }
+      ]
     },
 
     "waveform": {
@@ -209,7 +271,7 @@
 
     "constantWaveform": {
       "title": "constantWaveform",
-      "description": "A constant logic/DC level (e.g. tie an enable high).",
+      "description": "A constant logic/DC level (e.g. tie an enable high). With reference stated, value is a voltage in volts measured from that node; a nodeStimulus requires the reference.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "value"],
@@ -217,8 +279,9 @@
         "type": { "const": "constant" },
         "value": {
           "type": "number",
-          "description": "Constant level (logic 0/1, or a DC voltage)."
-        }
+          "description": "Constant level (logic 0/1, or a DC voltage). In volts, signed, when reference is stated."
+        },
+        "reference": { "$ref": "#/$defs/stimulusReference" }
       }
     },
 

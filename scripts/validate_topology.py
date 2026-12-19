@@ -31,6 +31,10 @@ class Check(str, Enum):
     Callers decide on these codes, never on the message wording.
     """
     UNKNOWN_WAVEFORM_TYPE = "unknownWaveformType"
+    NODE_STIMULUS_UNKNOWN_STAGE = "nodeStimulusUnknownStage"
+    NODE_STIMULUS_UNKNOWN_NET = "nodeStimulusUnknownNet"
+    NODE_STIMULUS_UNKNOWN_COMPONENT = "nodeStimulusUnknownComponent"
+    NODE_STIMULUS_TARGET_TWICE = "nodeStimulusTargetTwice"
     LEVELS_EQUAL = "levelsEqual"
     REFERENCE_UNKNOWN_COMPONENT = "referenceUnknownComponent"
     REFERENCE_UNKNOWN_PIN = "referenceUnknownPin"
@@ -160,6 +164,7 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
     brick_ports: dict[str, set | None] = {}
     brick_comps: dict[str, set | None] = {}
     brick_pins: dict[str, set | None] = {}   # {(component, pin)} named in the brick's connections
+    brick_nets: dict[str, set | None] = {}   # connections[].name of the brick
     for s in stages:
         name = s["name"]
         b = _brick_of(s)
@@ -167,6 +172,7 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
             brick_ports[name] = None
             brick_comps[name] = None
             brick_pins[name] = None
+            brick_nets[name] = None
             if "circuit" in s:
                 notes.append(f"stage {name!r} references a brick by URI "
                              f"({s['circuit']!r}); port/component checks skipped")
@@ -178,6 +184,7 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
                             for conn in b.get("connections", [])
                             for ep in conn.get("endpoints", [])
                             if "component" in ep and "pin" in ep}
+        brick_nets[name] = {conn["name"] for conn in b.get("connections", [])}
 
         # portBindings must name ports the brick declares
         bindings = []
@@ -290,7 +297,38 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
                                     Check.LINE_REFERENCE_PORT_NOT_AC_INPUT))
 
     schedules: list[tuple[str, dict]] = []
+    node_targets: dict[tuple, int] = {}
     for i, st in enumerate(sim.get("stimulus", [])):
+        if st.get("signal") == "voltage":
+            # nodeStimulus: a constant voltage on a net or component pin of one stage
+            ctx = f"simulation.stimulus[{i}]"
+            stage = st["stage"]
+            if stage not in stage_names:
+                errs.append(Finding(f"{ctx}: unknown stage {stage!r}",
+                                    Check.NODE_STIMULUS_UNKNOWN_STAGE))
+                continue
+            t = st.get("target", {})
+            if t.get("kind") == "net":
+                nets = brick_nets.get(stage)
+                if nets is not None and t["net"] not in nets:
+                    errs.append(Finding(f"{ctx}.target: stage {stage!r} has no connection "
+                                        f"{t['net']!r}", Check.NODE_STIMULUS_UNKNOWN_NET))
+                key = (stage, "net", t["net"])
+            else:
+                # a componentPin target may name a pin no connection wires (an open pin),
+                # so only the component can be checked here
+                comps = brick_comps.get(stage)
+                if comps is not None and t["component"] not in comps:
+                    errs.append(Finding(f"{ctx}.target: stage {stage!r} has no component "
+                                        f"{t['component']!r}",
+                                        Check.NODE_STIMULUS_UNKNOWN_COMPONENT))
+                key = (stage, "pin", t["component"], t["pin"])
+            if key in node_targets:
+                errs.append(Finding(f"{ctx}.target: also targeted by simulation.stimulus"
+                                    f"[{node_targets[key]}]", Check.NODE_STIMULUS_TARGET_TWICE))
+            node_targets.setdefault(key, i)
+            check_levels_and_reference(st, st.get("waveform", {}), f"{ctx}.waveform")
+            continue
         check_stage_comp(st["stage"], st["component"], "simulation stimulus")
         w = st.get("waveform", {})
         ctx = f"simulation.stimulus[{i}].waveform"
@@ -438,7 +476,8 @@ def _check_gate_signal_groups(topo: dict, sim: dict, errs: list, notes: list) ->
     vc_drives = {(d["stage"], d["component"])
                  for s in stages.values() if s.get("controlImplementation") == "virtual"
                  for d in s.get("drives", [])}
-    stimuli = sim.get("stimulus", [])
+    # node stimuli (signal voltage) drive no switch: only switch stimuli make a document open-loop
+    stimuli = [st for st in sim.get("stimulus", []) if st.get("signal") != "voltage"]
     open_loop = bool(stimuli)
 
     # 1. members resolve to switch components

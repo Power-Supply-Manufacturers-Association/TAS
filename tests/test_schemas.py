@@ -614,6 +614,95 @@ def test_pwm_level_must_be_a_number(tas_validator, flyback_doc):
     assert_invalid(tas_validator, flyback_doc)
 
 
+# --- node stimulus: a constant voltage on a net or component pin (ruling 167, TI's 0.33 V on PMP21112's PWM input) ---
+
+def _node_stim(target=None, value=0.33, reference=None):
+    return {"stage": "inverter", "signal": "voltage",
+            "target": target or {"kind": "componentPin", "component": "C_in", "pin": "1"},
+            "waveform": {"type": "constant", "value": value,
+                         "reference": reference or {"kind": "ground"}}}
+
+
+def _add_node_stim(doc, **kw):
+    st = _node_stim(**kw)
+    doc["simulation"]["stimulus"].append(st)
+    return st
+
+
+@pytest.mark.parametrize("target", [
+    {"kind": "componentPin", "component": "C_in", "pin": "1"},
+    {"kind": "componentPin", "component": "Q1", "pin": "TP"},   # a pin no connection wires
+    {"kind": "net", "net": "dc_pos"},
+])
+def test_node_stimulus_targets_valid(tas_validator, flyback_doc, target):
+    _add_node_stim(flyback_doc, target=target)
+    assert_valid(tas_validator, flyback_doc)
+
+
+@pytest.mark.parametrize("ref", [
+    {"kind": "ground"},
+    {"kind": "node", "node": "inverter.dc_neg"},
+    {"kind": "componentPin", "component": "C_in", "pin": "2"},
+])
+def test_node_stimulus_reference_kinds_valid(tas_validator, flyback_doc, ref):
+    _add_node_stim(flyback_doc, reference=ref, value=-1.5)
+    assert_valid(tas_validator, flyback_doc)
+
+
+def test_node_stimulus_requires_reference(tas_validator, flyback_doc):
+    del _add_node_stim(flyback_doc)["waveform"]["reference"]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+@pytest.mark.parametrize("field", ["stage", "signal", "target", "waveform"])
+def test_node_stimulus_missing_field_rejected(tas_validator, flyback_doc, field):
+    del _add_node_stim(flyback_doc)[field]
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_node_stimulus_only_constant_waveform(tas_validator, flyback_doc):
+    st = _add_node_stim(flyback_doc)
+    st["waveform"] = copy.deepcopy(_pwm(flyback_doc))
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_node_stimulus_cannot_name_a_component(tas_validator, flyback_doc):
+    _add_node_stim(flyback_doc)["component"] = "Q1"
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_switch_stimulus_cannot_have_a_target(tas_validator, flyback_doc):
+    flyback_doc["simulation"]["stimulus"][0]["target"] = {"kind": "net", "net": "gate"}
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_switch_stimulus_signal_voltage_rejected(tas_validator, flyback_doc):
+    flyback_doc["simulation"]["stimulus"][0]["signal"] = "voltage"
+    assert_invalid(tas_validator, flyback_doc)
+
+
+@pytest.mark.parametrize("target", [
+    {"kind": "ground"},
+    {"kind": "port", "port": "dc+"},
+    {"kind": "componentPin", "component": "C_in"},
+    {"kind": "net"},
+    {"kind": "net", "net": "dc_pos", "component": "C_in"},
+])
+def test_node_stimulus_bad_target_rejected(tas_validator, flyback_doc, target):
+    _add_node_stim(flyback_doc, target=target)
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_node_stimulus_value_must_be_a_number(tas_validator, flyback_doc):
+    _add_node_stim(flyback_doc)["waveform"]["value"] = "0.33V"
+    assert_invalid(tas_validator, flyback_doc)
+
+
+def test_switch_constant_without_reference_still_valid(tas_validator, flyback_doc):
+    flyback_doc["simulation"]["stimulus"][0]["waveform"] = {"type": "constant", "value": 1}
+    assert_valid(tas_validator, flyback_doc)
+
+
 # --- pwmSchedule stimulus: duty schedule over the line cycle (proposal S9) ---
 
 PWM_SCHEDULE_FIELDS = ["type", "lineFrequency", "lineReference", "pulsesPerLinePeriod", "phase",
@@ -805,6 +894,46 @@ def test_topology_pwm_reference_unknown_pin_refused(flyback_doc):
     _pwm(flyback_doc)["reference"] = {"kind": "componentPin", "component": "Q1", "pin": "source"}
     errs, _ = _validate_topology().validate_tas(flyback_doc)
     assert any("no connected pin 'source'" in e for e in errs), errs
+
+
+# --- validate_topology.py: node stimulus (ruling 167) ---
+
+def test_topology_node_stimulus_ok(flyback_doc):
+    _add_node_stim(flyback_doc)
+    _add_node_stim(flyback_doc, target={"kind": "net", "net": "dc_pos"})
+    codes, errs = _codes(flyback_doc)
+    assert errs == [], errs
+
+
+def test_topology_node_stimulus_unwired_pin_ok(flyback_doc):
+    _add_node_stim(flyback_doc, target={"kind": "componentPin", "component": "Q1", "pin": "TP"})
+    codes, errs = _codes(flyback_doc)
+    assert errs == [], errs
+
+
+@pytest.mark.parametrize("kw,code", [
+    ({"target": {"kind": "net", "net": "nowhere"}}, "nodeStimulusUnknownNet"),
+    ({"target": {"kind": "componentPin", "component": "R99", "pin": "1"}}, "nodeStimulusUnknownComponent"),
+    ({"reference": {"kind": "componentPin", "component": "Q9", "pin": "S"}}, "referenceUnknownComponent"),
+    ({"reference": {"kind": "componentPin", "component": "C_in", "pin": "7"}}, "referenceUnknownPin"),
+])
+def test_topology_node_stimulus_unresolved_refused(flyback_doc, kw, code):
+    _add_node_stim(flyback_doc, **kw)
+    codes, errs = _codes(flyback_doc)
+    assert code in codes, errs
+
+
+def test_topology_node_stimulus_unknown_stage_refused(flyback_doc):
+    _add_node_stim(flyback_doc)["stage"] = "nowhere"
+    codes, errs = _codes(flyback_doc)
+    assert "nodeStimulusUnknownStage" in codes, errs
+
+
+def test_topology_node_stimulus_same_target_twice_refused(flyback_doc):
+    _add_node_stim(flyback_doc)
+    _add_node_stim(flyback_doc, value=1.0)
+    codes, errs = _codes(flyback_doc)
+    assert "nodeStimulusTargetTwice" in codes, errs
 
 
 # --- validate_topology.py: waveform dispatch and the pwmSchedule checks (S9) ---
@@ -1472,6 +1601,20 @@ def test_gate_groups_member_undriven_refused(sync_buck_doc):
     sync_buck_doc["simulation"]["stimulus"].remove(_stim(sync_buck_doc, "Q2"))
     codes, errs = _codes(sync_buck_doc)
     assert _validate_topology().Check.GROUP_MEMBER_UNDRIVEN in codes, errs
+
+
+def test_gate_groups_node_stimulus_does_not_make_a_document_open_loop(sync_buck_doc):
+    """With no switch stimulus the groups are structural only (no drive needed); adding a
+    node stimulus (ruling 167) must not turn that into an open-loop document whose undriven
+    members are refused."""
+    sync_buck_doc["simulation"]["stimulus"] = []
+    assert _codes(copy.deepcopy(sync_buck_doc))[0] == []
+    sync_buck_doc["simulation"]["stimulus"].append(
+        {"stage": "power_stage", "signal": "voltage",
+         "target": {"kind": "componentPin", "component": "Q1", "pin": "TP"},
+         "waveform": {"type": "constant", "value": 0.33, "reference": {"kind": "ground"}}})
+    codes, errs = _codes(sync_buck_doc)
+    assert codes == [], errs
 
 
 def test_gate_groups_member_multiple_stimuli_refused(sync_buck_doc):
