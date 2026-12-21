@@ -7,6 +7,8 @@
 #include "tas_validator/thresholds.hpp"
 #include "tas_validator/validator.hpp"
 
+#include "DimensionJson.hpp"  // PEAS::resolve_dimensional_values
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -137,6 +139,66 @@ bool provenance_reads_inductance(const json& datasheet, int idx) {
         }
     }
     return false;
+}
+
+// A dimensionWithTolerance member of an electrical entry, collapsed with the canonical
+// PEAS resolver (nominal -> (min+max)/2 -> max -> min). Absent or null is nullopt: the
+// caller's rule then does not fire, it never substitutes a value. A present member the
+// resolver cannot use is malformed data and throws, the same as scalar() does.
+std::optional<double> resolved_member(const json& pt, const char* key, const std::string& path) {
+    const auto it = pt.find(key);
+    if (it == pt.end() || it->is_null()) return std::nullopt;
+    const json& v = *it;
+    bool resolvable = v.is_number();
+    if (v.is_object())
+        for (const char* k : {"nominal", "minimum", "maximum"})
+            if (v.contains(k) && v[k].is_number()) resolvable = true;
+    if (!resolvable)
+        throw MalformedField(path + ": expected number or {nominal,minimum,maximum}, got " +
+                             std::string(v.type_name()));
+    const double d = PEAS::resolve_dimensional_values(v);
+    if (!std::isfinite(d)) throw MalformedField(path + ": non-finite number");
+    return d;
+}
+
+// Leakage inductance (approved by Alf 2026-12-21). Leakage is measured with the other
+// winding(s) shorted, the inductance it is compared with open-circuit, so in ONE
+// electrical entry:
+//   MAG_LLK_NONPOSITIVE  any subtype: Llk <= 0.                                IMPOSSIBLE
+//   MAG_LLK_GE_L         transformer (Llk vs magnetizing `inductance`) and
+//                        commonModeChoke (`leakageInductance` is the differential-
+//                        mode term, `inductance` the common-mode one): Llk >= L. IMPOSSIBLE
+//   MAG_LLK_RATIO        same two subtypes: Llk > MAG_LLK_RATIO_SUS * L.         SUSPICIOUS
+// coupledInductor is exempt from the two comparisons: trans-inductor designs carry a
+// large leakage on purpose. Values are never compared across entries, and a missing
+// value means the rule does not run. Runs independently of check_point's inductance
+// early-return: Llk <= 0 needs no inductance at all.
+void check_leakage(const json& pt, int idx, const std::string& subtype, const Ctx& ctx,
+                   std::vector<Finding>& out) {
+    const std::string tag = "[op " + std::to_string(idx) + "] ";
+    const std::string base = "electrical[" + std::to_string(idx) + "].";
+    const auto llk = resolved_member(pt, "leakageInductance", base + "leakageInductance");
+    if (!llk) return;
+    if (*llk <= 0) {
+        emit(out, ctx, "MAG_LLK_NONPOSITIVE", Severity::Impossible, *llk, 0,
+             tag + fmt("leakage inductance <= 0 [H]", *llk));
+        return;
+    }
+    if (subtype != "transformer" && subtype != "commonModeChoke") return;
+    const auto L = resolved_member(pt, "inductance", base + "inductance");
+    if (!L || *L <= 0) return;  // L <= 0 is MAG_L_TOLERANCE's finding, not this one's
+    const char* what = subtype == "transformer" ? "magnetizing" : "common-mode";
+    if (*llk >= *L)
+        emit(out, ctx, "MAG_LLK_GE_L", Severity::Impossible, *llk, *L,
+             tag + fmt(std::string("leakage inductance >= ") + what +
+                           " inductance of the same entry (short-circuit leakage cannot reach "
+                           "the open-circuit inductance) [H]",
+                       *llk, *L));
+    else if (*llk / *L > thr::MAG_LLK_RATIO_SUS)
+        emit(out, ctx, "MAG_LLK_RATIO", Severity::Suspicious, *llk / *L, thr::MAG_LLK_RATIO_SUS,
+             tag + fmt(std::string("leakage inductance is a large fraction of the ") + what +
+                           " inductance [Llk/L]",
+                       *llk / *L, thr::MAG_LLK_RATIO_SUS));
 }
 
 void check_point(const json& pt, int idx, const json& dims, const std::string& material,
@@ -579,6 +641,10 @@ void check_magnetics(const json& datasheet, const Ctx& ctx, std::vector<Finding>
         if (pt.is_object()) {
             check_point(pt, idx, dims, material, datasheet, ctx, out, skipped);
             check_dissipation_density(pt, idx, dims, desc_lower, ctx, out);
+            std::string subtype;
+            if (pt.contains("subtype") && pt["subtype"].is_string())
+                subtype = pt["subtype"].get<std::string>();
+            check_leakage(pt, idx, subtype, ctx, out);
         }
         ++idx;
     }

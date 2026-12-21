@@ -7418,3 +7418,128 @@ TEST_CASE("LED_EFFICACY_LIMIT: 100 lm at 0.91 W stays quiet", "[led]") {
     led_op(p)["luminousFlux"] = {{"nominal", 100.0}};
     CHECK_FALSE(has_code(V.validate(p), "LED_EFFICACY_LIMIT"));
 }
+
+// ---- Leakage inductance: MAG_LLK_NONPOSITIVE / MAG_LLK_GE_L / MAG_LLK_RATIO ----------
+// Approved by Alf 2026-12-21. One electrical entry of the given subtype with an
+// inductance L and a leakage inductance Llk (each a dimensionWithTolerance, or omitted
+// when the argument is null).
+namespace {
+json llk_part(const char* subtype, const json& L, const json& llk) {
+    json e = {{"subtype", subtype}};
+    if (!L.is_null()) e["inductance"] = L;
+    if (!llk.is_null()) e["leakageInductance"] = llk;
+    json p = {{"magnetic", {{"manufacturerInfo", {{"name", "Test"}, {"reference", "LLK-TEST"},
+              {"datasheetInfo", {{"electrical", json::array({e})}}}}}}}};
+    return p;
+}
+json nom(double v) { return {{"nominal", v}}; }
+}  // namespace
+
+TEST_CASE("MAG_LLK_NONPOSITIVE: zero or negative leakage is impossible, any subtype",
+          "[magnetics][llk]") {
+    for (const char* st : {"transformer", "commonModeChoke", "coupledInductor", "inductor"}) {
+        CAPTURE(st);
+        CHECK(has(V.validate(llk_part(st, nom(1e-3), nom(0.0))), "MAG_LLK_NONPOSITIVE",
+                  Severity::Impossible));
+        CHECK(has(V.validate(llk_part(st, nom(1e-3), nom(-1e-6))), "MAG_LLK_NONPOSITIVE",
+                  Severity::Impossible));
+        // Needs no inductance: still fires when L is absent.
+        CHECK(has(V.validate(llk_part(st, json(), nom(0.0))), "MAG_LLK_NONPOSITIVE",
+                  Severity::Impossible));
+        // The smallest positive leakage is fine.
+        CHECK_FALSE(has_code(V.validate(llk_part(st, nom(1e-3), nom(1e-12))),
+                             "MAG_LLK_NONPOSITIVE"));
+    }
+    // Resolved like every dimensionWithTolerance: a min/max-only leakage straddling
+    // zero has the mid-point (0) as its value.
+    CHECK(has(V.validate(llk_part("transformer", nom(1e-3),
+                                  {{"minimum", -1e-6}, {"maximum", 1e-6}})),
+              "MAG_LLK_NONPOSITIVE", Severity::Impossible));
+    // A non-positive leakage is not also compared with L.
+    auto v = V.validate(llk_part("transformer", nom(1e-3), nom(0.0)));
+    CHECK_FALSE(has_code(v, "MAG_LLK_GE_L"));
+    CHECK_FALSE(has_code(v, "MAG_LLK_RATIO"));
+}
+
+TEST_CASE("MAG_LLK_GE_L: leakage reaching the inductance of the same entry is impossible",
+          "[magnetics][llk]") {
+    // Live shape of Wuerth 750342706: 450 uH leakage against 47 uH magnetizing.
+    CHECK(has(V.validate(llk_part("transformer", nom(47e-6), nom(450e-6))), "MAG_LLK_GE_L",
+              Severity::Impossible));
+    // Live shape of Murata PLT10HN401100P0: DM leakage equal to the CM inductance (6 uH).
+    CHECK(has(V.validate(llk_part("commonModeChoke", nom(6e-6), nom(6e-6))), "MAG_LLK_GE_L",
+              Severity::Impossible));
+    // Boundary: just below L is not impossible (it is MAG_LLK_RATIO's territory).
+    auto below = V.validate(llk_part("transformer", nom(1e-3), nom(0.999e-3)));
+    CHECK_FALSE(has_code(below, "MAG_LLK_GE_L"));
+    CHECK(has(below, "MAG_LLK_RATIO", Severity::Suspicious));
+    // An impossible entry is reported once, as impossible, not also as a ratio.
+    CHECK_FALSE(has_code(V.validate(llk_part("transformer", nom(47e-6), nom(450e-6))),
+                         "MAG_LLK_RATIO"));
+    // Resolution: a min/max-only inductance resolves to its mid-point, (40+60)/2 = 50 uH,
+    // so a 50 uH leakage reaches it and a 45 uH one does not.
+    json Lmm = {{"minimum", 40e-6}, {"maximum", 60e-6}};
+    CHECK(has(V.validate(llk_part("transformer", Lmm, nom(50e-6))), "MAG_LLK_GE_L",
+              Severity::Impossible));
+    CHECK_FALSE(has_code(V.validate(llk_part("transformer", Lmm, nom(45e-6))), "MAG_LLK_GE_L"));
+}
+
+TEST_CASE("MAG_LLK_RATIO: leakage above 20 % of the inductance is suspicious",
+          "[magnetics][llk]") {
+    // Live shape of Bel Fuse SLLC-ETD44-12: 100 uH leakage on 476 uH (0.21).
+    CHECK(has(V.validate(llk_part("transformer", nom(476e-6), nom(100e-6))), "MAG_LLK_RATIO",
+              Severity::Suspicious));
+    CHECK(has(V.validate(llk_part("commonModeChoke", nom(1e-3), nom(0.5e-3))), "MAG_LLK_RATIO",
+              Severity::Suspicious));
+    // Boundary: exactly 20 % does not fire, nor does a typical few-percent leakage.
+    CHECK_FALSE(has_code(V.validate(llk_part("transformer", nom(1.0e-3), nom(0.2e-3))),
+                         "MAG_LLK_RATIO"));
+    CHECK_FALSE(has_code(V.validate(llk_part("commonModeChoke", nom(1.0e-3), nom(0.2e-3))),
+                         "MAG_LLK_RATIO"));
+    CHECK_FALSE(has_code(V.validate(llk_part("transformer", nom(1e-3), nom(10e-6))),
+                         "MAG_LLK_RATIO"));
+    CHECK(has(V.validate(llk_part("transformer", nom(1.0e-3), nom(0.201e-3))), "MAG_LLK_RATIO",
+              Severity::Suspicious));
+}
+
+TEST_CASE("MAG_LLK_GE_L / MAG_LLK_RATIO: coupled inductors and other subtypes are exempt",
+          "[magnetics][llk]") {
+    for (const char* st : {"coupledInductor", "inductor", "chipBead"}) {
+        CAPTURE(st);
+        auto ge = V.validate(llk_part(st, nom(10e-6), nom(20e-6)));
+        CHECK_FALSE(has_code(ge, "MAG_LLK_GE_L"));
+        CHECK_FALSE(has_code(ge, "MAG_LLK_RATIO"));
+        CHECK_FALSE(has_code(V.validate(llk_part(st, nom(10e-6), nom(5e-6))), "MAG_LLK_RATIO"));
+    }
+}
+
+TEST_CASE("MAG_LLK_*: absent values do not fire and are never defaulted", "[magnetics][llk]") {
+    for (const char* st : {"transformer", "commonModeChoke"}) {
+        CAPTURE(st);
+        // No leakage: nothing to check.
+        auto a = V.validate(llk_part(st, nom(1e-3), json()));
+        CHECK_FALSE(has_code(a, "MAG_LLK_NONPOSITIVE"));
+        CHECK_FALSE(has_code(a, "MAG_LLK_GE_L"));
+        CHECK_FALSE(has_code(a, "MAG_LLK_RATIO"));
+        // Leakage but no inductance: no comparison is possible.
+        auto b = V.validate(llk_part(st, json(), nom(1e-3)));
+        CHECK_FALSE(has_code(b, "MAG_LLK_GE_L"));
+        CHECK_FALSE(has_code(b, "MAG_LLK_RATIO"));
+        // Non-positive inductance is MAG_L_TOLERANCE's finding, not a leakage comparison.
+        auto c = V.validate(llk_part(st, nom(0.0), nom(1e-3)));
+        CHECK(has(c, "MAG_L_TOLERANCE", Severity::Impossible));
+        CHECK_FALSE(has_code(c, "MAG_LLK_GE_L"));
+        CHECK_FALSE(has_code(c, "MAG_LLK_RATIO"));
+    }
+    // Values are compared only within one entry: entry 0's inductance is not paired with
+    // entry 1's leakage.
+    json p = llk_part("transformer", nom(1e-3), json());
+    p["magnetic"]["manufacturerInfo"]["datasheetInfo"]["electrical"].push_back(
+        {{"subtype", "transformer"}, {"leakageInductance", nom(5e-3)}});
+    auto d = V.validate(p);
+    CHECK_FALSE(has_code(d, "MAG_LLK_GE_L"));
+    CHECK_FALSE(has_code(d, "MAG_LLK_RATIO"));
+    // A leakage object with no usable member is malformed, not absent.
+    CHECK_THROWS_AS(V.validate(llk_part("transformer", nom(1e-3), json::object())),
+                    MalformedField);
+}

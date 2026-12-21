@@ -50,6 +50,14 @@ inline constexpr double MAG_RATED_ISAT_SUS = 5.0;
 inline constexpr double MAG_RATED_ISAT_IMP = 50.0;
 // Upper self-resonant-frequency sanity (catches Hz/MHz swaps the other way).
 inline constexpr double MAG_SRF_CEIL_HZ = 1e11;
+// Leakage inductance as a fraction of the same electrical entry's inductance
+// (transformer: magnetizing L; common-mode choke: common-mode L, leakage being the
+// differential-mode term). Leakage is measured with the other winding(s) shorted,
+// the inductance open-circuit, so Llk >= L is impossible (MAG_LLK_GE_L, a fixed
+// physical edge, no constant needed). Above this fraction a conventional
+// transformer or CMC is suspicious (MAG_LLK_RATIO); coupled inductors are exempt
+// (trans-inductor designs carry large leakage on purpose). Approved 2026-12-21.
+inline constexpr double MAG_LLK_RATIO_SUS = 0.20;
 
 // ---- Capacitors -------------------------------------------------------------
 // Stored-energy density 1/2 C V^2 over volume [J/m^3]. Industry figures:
