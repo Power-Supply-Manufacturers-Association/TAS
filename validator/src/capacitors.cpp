@@ -7,6 +7,7 @@
 #include "tas_validator/helpers.hpp"
 #include "tas_validator/thresholds.hpp"
 #include "tas_validator/validator.hpp"
+#include "DimensionJson.hpp"  // PEAS::resolve_dimensional_values
 
 #include <cmath>
 #include <sstream>
@@ -14,6 +15,26 @@
 
 namespace tas {
 namespace {
+
+// electrical.dissipationFactor is a dimensionWithTolerance (CAS, Alf ruling 193 of 2026-12-20): {nominal} for a
+// typical value, {maximum} alone for a limit the maker prints. Collapsed with the canonical PEAS resolver (nominal,
+// else mid-range, else the stated end), so a maximum-only DF is checked as the bound it is. Absent or null: nullopt;
+// an object with no numeric bound, or a non-finite value: MalformedField, never guessed.
+std::optional<double> dissipation_factor(const json& elec) {
+    if (!elec.contains("dissipationFactor") || elec["dissipationFactor"].is_null()) return std::nullopt;
+    const json& v = elec["dissipationFactor"];
+    const std::string path = "dissipationFactor";
+    bool resolvable = v.is_number();
+    if (v.is_object())
+        for (const char* k : {"nominal", "minimum", "maximum"})
+            if (v.contains(k) && v[k].is_number()) resolvable = true;
+    if (!resolvable)
+        throw MalformedField(path + ": expected {nominal,minimum,maximum} with a numeric member, got " +
+                             std::string(v.type_name()));
+    const double d = PEAS::resolve_dimensional_values(v);
+    if (!std::isfinite(d)) throw MalformedField(path + ": non-finite number");
+    return d;
+}
 
 bool is_class2_ceramic(const std::string& t) {
     return tech_has(t, "class2") || tech_has(t, "x7r") || tech_has(t, "x5r");
@@ -178,7 +199,7 @@ void check_capacitors(const json& datasheet, const Ctx& ctx, std::vector<Finding
     // CHECK: dissipation factor bounds. DF>=1 is physically possible for cold/HF
     // aluminum electrolytics, so it is SUSPICIOUS (not IMPOSSIBLE); only DF<0 or a
     // grossly-large DF is impossible.
-    if (auto df = scalar_at(*elec, {"dissipationFactor"})) {
+    if (auto df = dissipation_factor(*elec)) {
         if (*df < 0)
             emit(out, ctx, "CAP_DF_BOUNDS", Severity::Impossible, *df, 0,
                  fmt("dissipation factor < 0", *df));

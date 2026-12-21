@@ -54,7 +54,7 @@ json good_cap() {
       "datasheetInfo": {
         "part": {"technology": "aluminum-electrolytic-wet"},
         "electrical": {"capacitance": {"nominal": 0.001}, "ratedVoltage": 50,
-                       "dissipationFactor": 0.1, "esr": 0.034, "leakageCurrent": 0.0015,
+                       "dissipationFactor": {"nominal": 0.1}, "esr": 0.034, "leakageCurrent": 0.0015,
                        "insulationResistance": 1e8},
         "mechanical": {"shape": {"volume": {"nominal": 5.0e-6}}}
       }}}})json");
@@ -357,7 +357,7 @@ TEST_CASE("CapDF: wet tantalum up to its published ceiling is quiet", "[capacito
     for (double df : {0.3, 0.92, 1.72})
         CHECK(!has_code(V.validate(cap_rec("tantalum-wet", {{"capacitance", 1500e-6},
                                                             {"ratedVoltage", 10.0},
-                                                            {"dissipationFactor", df}})),
+                                                            {"dissipationFactor", json{{"nominal", df}}}})),
                         "CAP_DF_BOUNDS"));
 }
 
@@ -365,18 +365,37 @@ TEST_CASE("CapDF: wet tantalum above its ceiling and percent slips still fire",
           "[capacitors][cap_relax_guard]") {
     CHECK(has(V.validate(cap_rec("tantalum-wet", {{"capacitance", 1500e-6},
                                                   {"ratedVoltage", 10.0},
-                                                  {"dissipationFactor", 2.5}})),
+                                                  {"dissipationFactor", json{{"nominal", 2.5}}}})),
               "CAP_DF_BOUNDS", Severity::Suspicious));
     // 30 (percent) for 0.30: past the hard ceiling.
     CHECK(has(V.validate(cap_rec("tantalum-wet", {{"capacitance", 1500e-6},
                                                   {"ratedVoltage", 10.0},
-                                                  {"dissipationFactor", 30.0}})),
+                                                  {"dissipationFactor", json{{"nominal", 30.0}}}})),
               "CAP_DF_BOUNDS", Severity::Impossible));
     // Solid MnO2 tantalum keeps its own (lower) 0.85 ceiling.
     CHECK(has(V.validate(cap_rec("tantalum-mno2", {{"capacitance", 100e-6},
                                                    {"ratedVoltage", 10.0},
-                                                   {"dissipationFactor", 0.90}})),
+                                                   {"dissipationFactor", json{{"nominal", 0.90}}}})),
               "CAP_DF_BOUNDS", Severity::Suspicious));
+}
+
+// CAS electrical.dissipationFactor is a dimensionWithTolerance (Alf ruling 193, 2026-12-20): read with the PEAS
+// resolver. A maximum-only DF (a printed limit) is checked as that bound; minimum + maximum resolves to the mid-range
+// (the old hand-read took the minimum); an object with no numeric bound is malformed, never read as absent.
+TEST_CASE("CapDF: dissipationFactor read with resolve_dimensional_values", "[capacitors][cap_df193]") {
+    auto rec = [](const json& df) {
+        return cap_rec("ceramic-class-2", {{"capacitance", 22e-6}, {"ratedVoltage", 25.0}, {"dissipationFactor", df}});
+    };
+    CHECK(!has_code(V.validate(rec(json{{"maximum", 0.10}})), "CAP_DF_BOUNDS"));
+    CHECK(has(V.validate(rec(json{{"maximum", 2.5}})), "CAP_DF_BOUNDS", Severity::Suspicious));
+    // mid-range 0.16 is above the 0.125 high-C class-2 ceiling; the minimum 0.02 alone is not
+    CHECK(has(V.validate(rec(json{{"minimum", 0.02}, {"maximum", 0.30}})), "CAP_DF_BOUNDS", Severity::Suspicious));
+    // nominal wins over the maximum
+    CHECK(!has_code(V.validate(rec(json{{"nominal", 0.05}, {"maximum", 0.30}})), "CAP_DF_BOUNDS"));
+    CHECK_THROWS_AS(V.validate(rec(json::object())), MalformedField);
+    CHECK_THROWS_AS(V.validate(rec(json{{"maximum", "0.1"}})), MalformedField);
+    // null: no DF stated, the check is skipped
+    CHECK(!has_code(V.validate(rec(nullptr)), "CAP_DF_BOUNDS"));
 }
 
 TEST_CASE("CapDF: aluminium polymer at 0.12-0.18 is quiet", "[capacitors][cap_relax]") {
@@ -384,19 +403,19 @@ TEST_CASE("CapDF: aluminium polymer at 0.12-0.18 is quiet", "[capacitors][cap_re
         CHECK(!has_code(V.validate(cap_rec("aluminum-electrolytic-polymer",
                                            {{"capacitance", 560e-6},
                                             {"ratedVoltage", 2.5},
-                                            {"dissipationFactor", df}})),
+                                            {"dissipationFactor", json{{"nominal", df}}}})),
                         "CAP_DF_BOUNDS"));
 }
 
 TEST_CASE("CapDF: aluminium polymer above 0.20 still fires", "[capacitors][cap_relax_guard]") {
     CHECK(has(V.validate(cap_rec("aluminum-electrolytic-polymer", {{"capacitance", 560e-6},
                                                                    {"ratedVoltage", 2.5},
-                                                                   {"dissipationFactor", 0.25}})),
+                                                                   {"dissipationFactor", json{{"nominal", 0.25}}}})),
               "CAP_DF_BOUNDS", Severity::Suspicious));
     // Polymer tantalum is not widened.
     CHECK(has(V.validate(cap_rec("tantalum-polymer", {{"capacitance", 100e-6},
                                                       {"ratedVoltage", 6.3},
-                                                      {"dissipationFactor", 0.30}})),
+                                                      {"dissipationFactor", json{{"nominal", 0.30}}}})),
               "CAP_DF_BOUNDS", Severity::Suspicious));
 }
 
@@ -404,7 +423,7 @@ TEST_CASE("CapDF: high-C class-2 ceramic up to 0.125 is quiet", "[capacitors][ca
     for (double df : {0.035, 0.05, 0.12})
         CHECK(!has_code(V.validate(cap_rec("ceramic-class-2", {{"capacitance", 22e-6},
                                                                {"ratedVoltage", 25.0},
-                                                               {"dissipationFactor", df}})),
+                                                               {"dissipationFactor", json{{"nominal", df}}}})),
                         "CAP_DF_BOUNDS"));
 }
 
@@ -413,21 +432,21 @@ TEST_CASE("CapDF: class-2 percent slips and sub-uF class-2 still fire",
     // 2.5 for 2.5 %: the percent-vs-fraction error on an X7R.
     CHECK(has(V.validate(cap_rec("ceramic-class-2", {{"capacitance", 22e-6},
                                                      {"ratedVoltage", 25.0},
-                                                     {"dissipationFactor", 2.5}})),
+                                                     {"dissipationFactor", json{{"nominal", 2.5}}}})),
               "CAP_DF_BOUNDS", Severity::Suspicious));
     CHECK(has(V.validate(cap_rec("ceramic-class-2", {{"capacitance", 100e-9},
                                                      {"ratedVoltage", 50.0},
-                                                     {"dissipationFactor", 2.5}})),
+                                                     {"dissipationFactor", json{{"nominal", 2.5}}}})),
               "CAP_DF_BOUNDS", Severity::Suspicious));
     // Just past the widened ceiling.
     CHECK(has(V.validate(cap_rec("ceramic-class-2", {{"capacitance", 22e-6},
                                                      {"ratedVoltage", 25.0},
-                                                     {"dissipationFactor", 0.15}})),
+                                                     {"dissipationFactor", json{{"nominal", 0.15}}}})),
               "CAP_DF_BOUNDS", Severity::Suspicious));
     // Below 1 uF the class-2 ceiling is 0.10 (no high-C allowance).
     CHECK(has(V.validate(cap_rec("ceramic-class-2", {{"capacitance", 100e-9},
                                                      {"ratedVoltage", 50.0},
-                                                     {"dissipationFactor", 0.11}})),
+                                                     {"dissipationFactor", json{{"nominal", 0.11}}}})),
               "CAP_DF_BOUNDS", Severity::Suspicious));
 }
 
@@ -438,7 +457,7 @@ TEST_CASE("CapDF: class-2 percent slips and sub-uF class-2 still fire",
 TEST_CASE("CapDF: printed vendor maxima are quiet", "[capacitors][cap_df_relax]") {
     auto df_of = [](const char* tech, double c, double df) {
         return V.validate(cap_rec(tech, {{"capacitance", c}, {"ratedVoltage", 50.0},
-                                         {"dissipationFactor", df}}));
+                                         {"dissipationFactor", json{{"nominal", df}}}}));
     };
     CHECK(!has_code(df_of("ceramic-class-1", 1e-9, 0.0015), "CAP_DF_BOUNDS"));
     CHECK(!has_code(df_of("ceramic-class-1", 1e-9, 0.0025), "CAP_DF_BOUNDS"));
@@ -457,7 +476,7 @@ TEST_CASE("CapDF: printed vendor maxima are quiet", "[capacitors][cap_df_relax]"
 TEST_CASE("CapDF: 100x slips and over-ceiling values still fire", "[capacitors][cap_df_guard]") {
     auto df_of = [](const char* tech, double c, double df) {
         return V.validate(cap_rec(tech, {{"capacitance", c}, {"ratedVoltage", 50.0},
-                                         {"dissipationFactor", df}}));
+                                         {"dissipationFactor", json{{"nominal", df}}}}));
     };
     // KEMET R75L: datasheet prints tan delta in units of 1e-4 ("<= 4"); the
     // vendor column read it as percent and the row stored 0.04 for 0.0004.

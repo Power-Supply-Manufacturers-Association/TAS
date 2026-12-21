@@ -821,14 +821,14 @@ def _cap_severities(rec, code):
 
 def test_wet_tantalum_published_df_is_quiet_and_percent_slip_fires():
     assert _cap_severities(_cap("tantalum-wet", capacitance=1.5e-3, ratedVoltage=10.0,
-                       dissipationFactor=1.72), "CAP_DF_BOUNDS") == []
+                       dissipationFactor={"nominal": 1.72}), "CAP_DF_BOUNDS") == []
     assert _cap_severities(_cap("tantalum-wet", capacitance=1.5e-3, ratedVoltage=10.0,
-                       dissipationFactor=30.0), "CAP_DF_BOUNDS") == ["IMPOSSIBLE"]
+                       dissipationFactor={"nominal": 30.0}), "CAP_DF_BOUNDS") == ["IMPOSSIBLE"]
 
 
 def test_x7r_percent_df_still_fires():
     assert _cap_severities(_cap("ceramic-class-2", capacitance=2.2e-5, ratedVoltage=25.0,
-                       dissipationFactor=2.5), "CAP_DF_BOUNDS") == ["SUSPICIOUS"]
+                       dissipationFactor={"nominal": 2.5}), "CAP_DF_BOUNDS") == ["SUSPICIOUS"]
 
 
 def test_sub_10pf_step_value_quiet_and_femtofarad_fires():
