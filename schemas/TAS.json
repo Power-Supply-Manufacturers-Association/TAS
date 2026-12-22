@@ -125,7 +125,17 @@
           "type": "string",
           "enum": ["gate", "enable"]
         },
-        "waveform": { "$ref": "#/$defs/waveform" }
+        "waveform": { "$ref": "#/$defs/waveform" },
+        "operatingPoints": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Optional. The inputs.operatingPoints[].name values this stimulus applies at. Absent: it applies at every operating point. For any one operating point, at most one stimulus applies to a target (checked by scripts/validate_topology.py). A consumer that solves one operating point uses only the stimuli that apply there; a consumer that does not read this field must refuse a document that states it, because it would otherwise apply several drives to one switch."
+        }
       }
     },
 
@@ -150,6 +160,16 @@
           "$ref": "#/$defs/constantWaveform",
           "required": ["reference"],
           "description": "The constant voltage, in volts (signed), measured from waveform.reference to the target. reference is required here: an absent reference never means ground."
+        },
+        "operatingPoints": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Optional. The inputs.operatingPoints[].name values this stimulus applies at. Absent: it applies at every operating point. For any one operating point, at most one stimulus applies to a target (checked by scripts/validate_topology.py). A consumer that solves one operating point uses only the stimuli that apply there; a consumer that does not read this field must refuse a document that states it, because it would otherwise apply several drives to one switch."
         }
       }
     },
@@ -188,7 +208,8 @@
       "oneOf": [
         { "$ref": "#/$defs/pwmWaveform" },
         { "$ref": "#/$defs/constantWaveform" },
-        { "$ref": "#/$defs/pwmScheduleWaveform" }
+        { "$ref": "#/$defs/pwmScheduleWaveform" },
+        { "$ref": "#/$defs/eventWaveform" }
       ]
     },
 
@@ -283,6 +304,205 @@
         },
         "reference": { "$ref": "#/$defs/stimulusReference" }
       }
+    },
+
+    "eventWaveform": {
+      "title": "eventWaveform",
+      "description": "A gate drive whose edges are decided by the circuit, not by a clock, so the switching period is a result (quasi-resonant, critical-conduction and constant-on-time converters). Turn-on and turn-off each state the event that causes them. The edges of the drives of one document are linked through these events and repeat; a drive whose two edges are both timed from its own edges is a clock and belongs in pwmWaveform (scripts/validate_topology.py refuses it). Levels and reference as in pwmWaveform.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "initialState",
+        "turnOn",
+        "turnOff",
+        "onLevel",
+        "offLevel",
+        "reference"
+      ],
+      "properties": {
+        "type": {
+          "const": "event"
+        },
+        "initialState": {
+          "type": "string",
+          "enum": [
+            "on",
+            "off"
+          ],
+          "description": "State of the switch at t = 0 of a time-domain simulation. It does not affect the periodic steady state."
+        },
+        "turnOn": {
+          "$ref": "#/$defs/driveEvent"
+        },
+        "turnOff": {
+          "$ref": "#/$defs/driveEvent"
+        },
+        "onLevel": {
+          "type": "number",
+          "description": "Drive voltage while the switch is commanded on, in volts, measured from reference. Signed."
+        },
+        "offLevel": {
+          "type": "number",
+          "description": "Drive voltage while the switch is commanded off, in volts, measured from reference. Signed."
+        },
+        "reference": {
+          "$ref": "#/$defs/stimulusReference"
+        }
+      }
+    },
+
+    "driveEvent": {
+      "title": "driveEvent",
+      "description": "What causes one edge of an eventWaveform. Closed variants discriminated by kind.",
+      "oneOf": [
+        {
+          "title": "timedEvent",
+          "description": "A fixed time after an edge of a driven switch: a constant on-time (after its own turnOn), or a dead time after another switch's turnOff.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "after",
+            "delay"
+          ],
+          "properties": {
+            "kind": {
+              "const": "timed"
+            },
+            "after": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "component",
+                "edge"
+              ],
+              "properties": {
+                "component": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "component.name of a driven switch within the stimulus's own stage circuit; the stimulus's own component is allowed."
+                },
+                "edge": {
+                  "type": "string",
+                  "enum": [
+                    "turnOn",
+                    "turnOff"
+                  ]
+                }
+              }
+            },
+            "delay": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Time from that edge, in seconds."
+            }
+          }
+        },
+        {
+          "title": "crossingEvent",
+          "description": "A sensed quantity crosses a level in the stated direction, counted from this switch's previous edge.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "sense",
+            "direction",
+            "level",
+            "delay",
+            "maximumWait"
+          ],
+          "properties": {
+            "kind": {
+              "const": "crossing"
+            },
+            "sense": {
+              "$ref": "#/$defs/eventSense"
+            },
+            "direction": {
+              "type": "string",
+              "enum": [
+                "rising",
+                "falling"
+              ]
+            },
+            "level": {
+              "type": "number",
+              "description": "Level crossed, in volts or amperes according to sense. Signed."
+            },
+            "delay": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Time from the crossing to the edge, in seconds. 0 states that there is none."
+            },
+            "maximumWait": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Longest time from this switch's previous edge to the crossing, in seconds. A run in which the crossing does not happen within it is refused, never forced."
+            }
+          }
+        }
+      ]
+    },
+
+    "eventSense": {
+      "title": "eventSense",
+      "description": "The quantity a crossingEvent watches, at a component of the stimulus's own stage circuit.",
+      "oneOf": [
+        {
+          "title": "pinCurrentSense",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "component",
+            "pin"
+          ],
+          "properties": {
+            "kind": {
+              "const": "pinCurrent",
+              "description": "Current flowing into the pin, in amperes."
+            },
+            "component": {
+              "type": "string",
+              "minLength": 1
+            },
+            "pin": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "title": "pinVoltageSense",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "component",
+            "pin",
+            "returnPin"
+          ],
+          "properties": {
+            "kind": {
+              "const": "pinVoltage",
+              "description": "V(pin) - V(returnPin), in volts."
+            },
+            "component": {
+              "type": "string",
+              "minLength": 1
+            },
+            "pin": {
+              "type": "string",
+              "minLength": 1
+            },
+            "returnPin": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      ]
     },
 
     "pwmScheduleWaveform": {

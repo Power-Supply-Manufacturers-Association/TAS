@@ -47,6 +47,14 @@ class Check(str, Enum):
     LINE_REFERENCE_PORT_NOT_AC_INPUT = "lineReferencePortNotAcInput"
     LINE_REFERENCE_SAME_PORT = "lineReferenceSamePort"
     PHASE_TO_NEUTRAL_NOT_THREE_PHASE = "phaseToNeutralNotThreePhase"
+    # simulation.stimulus[].operatingPoints
+    STIMULUS_OPERATING_POINT_UNKNOWN = "stimulusOperatingPointUnknown"
+    SWITCH_STIMULUS_TWICE = "switchStimulusTwice"
+    # eventWaveform
+    EVENT_UNKNOWN_COMPONENT = "eventUnknownComponent"
+    EVENT_UNKNOWN_PIN = "eventUnknownPin"
+    EVENT_AFTER_UNDRIVEN = "eventAfterUndriven"
+    EVENT_IS_A_CLOCK = "eventIsAClock"
     # inputs: sign of the input voltage (sign = polarity w.r.t. the return terminal)
     INPUT_VOLTAGE_SPEC_SIGN_UNDEFINED = "inputVoltageSpecSignUndefined"
     INPUT_VOLTAGE_SIGN_MISMATCH = "inputVoltageSignMismatch"
@@ -298,9 +306,54 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
                                     f"interStageConnections externalPort of direction input",
                                     Check.LINE_REFERENCE_PORT_NOT_AC_INPUT))
 
+    def check_component_pin(stage, component, pin, ctx):
+        """An event's component and pin exist in its stage's circuit."""
+        comps, pins = brick_comps.get(stage), brick_pins.get(stage)
+        if comps is None:
+            return   # unknown stage (reported by the target check) or a brick by URI (noted)
+        if component not in comps:
+            errs.append(Finding(f"{ctx}: stage {stage!r} has no component {component!r}",
+                                Check.EVENT_UNKNOWN_COMPONENT))
+        elif pin is not None and (component, pin) not in pins:
+            errs.append(Finding(f"{ctx}: component {component!r} in stage {stage!r} has no "
+                                f"connected pin {pin!r}", Check.EVENT_UNKNOWN_PIN))
+
+    def check_event(st, w, ctx):
+        """The eventWaveform checks: components and pins resolve, 'after' names a switch that
+        is driven wherever this stimulus applies, and the drive is not a clock."""
+        for edge in ("turnOn", "turnOff"):
+            ev, ectx = w[edge], f"{ctx}.{edge}"
+            if ev["kind"] == "crossing":
+                sense = ev["sense"]
+                for field in ("pin", "returnPin"):
+                    if field in sense:
+                        check_component_pin(st["stage"], sense["component"], sense[field],
+                                            f"{ectx}.sense.{field}")
+                continue
+            after = ev["after"]["component"]
+            check_component_pin(st["stage"], after, None, f"{ectx}.after")
+            for name, view in _stimuli_per_operating_point(doc):
+                if st in view and not any(
+                        o.get("signal") != "voltage" and o["stage"] == st["stage"]
+                        and o["component"] == after for o in view):
+                    errs.append(Finding(f"{ectx}.after: {after!r} has no stimulus"
+                                        + _at(name), Check.EVENT_AFTER_UNDRIVEN))
+        if all(w[e]["kind"] == "timed" and w[e]["after"]["component"] == st["component"]
+               for e in ("turnOn", "turnOff")):
+            errs.append(Finding(f"{ctx}: both edges are timed from this switch's own edges; "
+                                f"that is a clock, state it as pwm", Check.EVENT_IS_A_CLOCK))
+
     schedules: list[tuple[str, dict]] = []
-    node_targets: dict[tuple, int] = {}
-    for i, st in enumerate(sim.get("stimulus", [])):
+    node_targets: dict[tuple, list[int]] = {}
+    switch_targets: dict[tuple, list[int]] = {}
+    all_stimuli = sim.get("stimulus", [])
+    op_names = {op.get("name") for op in doc.get("inputs", {}).get("operatingPoints", [])}
+    for i, st in enumerate(all_stimuli):
+        for n in st.get("operatingPoints", []):
+            if n not in op_names:
+                errs.append(Finding(f"simulation.stimulus[{i}].operatingPoints: {n!r} is not an "
+                                    f"inputs.operatingPoints name",
+                                    Check.STIMULUS_OPERATING_POINT_UNKNOWN))
         if st.get("signal") == "voltage":
             # nodeStimulus: a constant voltage on a net or component pin of one stage
             ctx = f"simulation.stimulus[{i}]"
@@ -325,13 +378,21 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
                                         f"{t['component']!r}",
                                         Check.NODE_STIMULUS_UNKNOWN_COMPONENT))
                 key = (stage, "pin", t["component"], t["pin"])
-            if key in node_targets:
-                errs.append(Finding(f"{ctx}.target: also targeted by simulation.stimulus"
-                                    f"[{node_targets[key]}]", Check.NODE_STIMULUS_TARGET_TWICE))
-            node_targets.setdefault(key, i)
+            for k in node_targets.get(key, []):
+                if _share_operating_point(all_stimuli[k], st):
+                    errs.append(Finding(f"{ctx}.target: also targeted by simulation.stimulus"
+                                        f"[{k}]", Check.NODE_STIMULUS_TARGET_TWICE))
+            node_targets.setdefault(key, []).append(i)
             check_levels_and_reference(st, st.get("waveform", {}), f"{ctx}.waveform")
             continue
         check_stage_comp(st["stage"], st["component"], "simulation stimulus")
+        key = (st["stage"], st["component"], st["signal"])
+        for k in switch_targets.get(key, []):
+            if _share_operating_point(all_stimuli[k], st):
+                errs.append(Finding(f"simulation.stimulus[{i}]: {key[0]}.{key[1]} {key[2]} is also "
+                                    f"driven by simulation.stimulus[{k}]",
+                                    Check.SWITCH_STIMULUS_TWICE))
+        switch_targets.setdefault(key, []).append(i)
         w = st.get("waveform", {})
         ctx = f"simulation.stimulus[{i}].waveform"
         wtype = w.get("type")
@@ -341,6 +402,9 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
             check_levels_and_reference(st, w, ctx)
             check_pwm_schedule(w, ctx)
             schedules.append((ctx, w))
+        elif wtype == "event":
+            check_levels_and_reference(st, w, ctx)
+            check_event(st, w, ctx)
         elif wtype == "constant":
             pass   # {value}: a number, nothing to cross-check beyond the stimulus target above
         else:
@@ -379,7 +443,7 @@ def validate_tas(doc: dict) -> tuple[list[str], list[str]]:
                                             Check.LINE_FREQUENCY_OUTSIDE_SPEC))
 
     _check_input_voltage_sign(doc.get("inputs", {}), errs)
-    _check_gate_signal_groups(topo, sim, errs, notes)
+    _check_gate_signal_groups(topo, doc, errs, notes)
     return errs, notes
 
 
@@ -436,6 +500,71 @@ def _is_switch(data) -> bool:
     return False
 
 
+def _share_operating_point(a: dict, b: dict) -> bool:
+    """True when two stimuli apply at one same operating point (operatingPoints absent: all)."""
+    if "operatingPoints" not in a or "operatingPoints" not in b:
+        return True
+    return bool(set(a["operatingPoints"]) & set(b["operatingPoints"]))
+
+
+def _stimuli_per_operating_point(doc: dict) -> list[tuple]:
+    """[(operating point name, the stimuli that apply there)]. A document in which no stimulus
+    states operatingPoints has one set of drives for all points: one entry, named None."""
+    stimuli = doc.get("simulation", {}).get("stimulus", [])
+    if not any("operatingPoints" in st for st in stimuli):
+        return [(None, stimuli)]
+    return [(op["name"], [st for st in stimuli
+                          if "operatingPoints" not in st or op["name"] in st["operatingPoints"]])
+            for op in doc.get("inputs", {}).get("operatingPoints", [])]
+
+
+def _at(name) -> str:
+    return "" if name is None else f" at operating point {name!r}"
+
+
+def _event_edges(st: dict):
+    """The edges of an event drive with its own component written as None, so that two switches
+    driven by the same events compare equal."""
+    def edge(ev):
+        if ev.get("kind") == "timed":
+            a = ev["after"]
+            own = a["component"] == st.get("component")
+            return ("timed", None if own else a["component"], a["edge"], ev["delay"])
+        return json.dumps(ev, sort_keys=True)
+    w = st["waveform"]
+    return (w.get("initialState"), edge(w["turnOn"]), edge(w["turnOff"]))
+
+
+def _followed_member(st: dict, members: list[dict]):
+    """The member whose two edges this event drive repeats at once (delay 0), or None."""
+    w = st["waveform"]
+    if w.get("type") != "event" or w["turnOn"]["kind"] != "timed" or w["turnOff"]["kind"] != "timed":
+        return None
+    on, off = w["turnOn"], w["turnOff"]
+    lead = on["after"]["component"]
+    if not (off["after"]["component"] == lead and on["after"]["edge"] == "turnOn"
+            and off["after"]["edge"] == "turnOff" and on["delay"] == off["delay"] == 0):
+        return None
+    return next((m for m in members if m is not st and m["stage"] == st["stage"]
+                 and m["component"] == lead
+                 and m["waveform"].get("initialState", w["initialState"]) == w["initialState"]), None)
+
+
+def _group_leaders(drives: list[dict]):
+    """The drives whose timing decides the group's: those that repeat no other member. None when
+    some members only follow each other, so that nothing says when they switch."""
+    leaders = [d for d in drives if _followed_member(d, drives) is None]
+    for d in drives:
+        for _ in drives:
+            lead = _followed_member(d, drives)
+            if lead is None:
+                break
+            d = lead
+        else:
+            return None
+    return leaders
+
+
 def _drive_timing(st: dict):
     """What must be equal for switches commanded on and off together: the waveform type,
     the signal and every timing field. Levels and reference are left out: the members of
@@ -453,6 +582,8 @@ def _drive_timing(st: dict):
             "pulseAlignment", "interpolation", "schedule", "deadTime"))
     elif t == "constant":
         timing = (w.get("value"),)
+    elif t == "event":
+        timing = _event_edges(st)
     else:
         timing = (json.dumps(w, sort_keys=True),)
     return (t, st.get("signal"), timing)
@@ -470,7 +601,7 @@ def _circular_overlap(start_a: float, len_a: float, start_b: float, len_b: float
     return total
 
 
-def _check_gate_signal_groups(topo: dict, sim: dict, errs: list, notes: list) -> None:
+def _check_gate_signal_groups(topo: dict, doc: dict, errs: list, notes: list) -> None:
     groups = topo.get("gateSignalGroups")
     if not groups:
         return
@@ -478,10 +609,6 @@ def _check_gate_signal_groups(topo: dict, sim: dict, errs: list, notes: list) ->
     vc_drives = {(d["stage"], d["component"])
                  for s in stages.values() if s.get("controlImplementation") == "virtual"
                  for d in s.get("drives", [])}
-    # node stimuli (signal voltage) drive no switch: only switch stimuli make a document open-loop
-    stimuli = [st for st in sim.get("stimulus", []) if st.get("signal") != "voltage"]
-    open_loop = bool(stimuli)
-
     # 1. members resolve to switch components
     for gi, g in enumerate(groups):
         for mi, m in enumerate(g.get("members", [])):
@@ -555,11 +682,22 @@ def _check_gate_signal_groups(topo: dict, sim: dict, errs: list, notes: list) ->
                                 f"{sorted(ps)}; groups on at the same instants are one group",
                                 Check.COMPLEMENT_NAMED_TWICE))
 
-    # 4./5. drive consistency against simulation.stimulus
+    # 4./5. drive consistency against simulation.stimulus, at each operating point
+    for name, view in _stimuli_per_operating_point(doc):
+        # node stimuli (signal voltage) drive no switch: only switch stimuli make a point open-loop
+        _check_group_drives(groups, pairs, vc_drives,
+                            [st for st in view if st.get("signal") != "voltage"], _at(name),
+                            errs, notes)
+
+
+def _check_group_drives(groups: list, pairs: set, vc_drives: set, stimuli: list, at: str,
+                        errs: list, notes: list) -> None:
+    """`at` names the operating point in the messages ('' when the drives hold for all)."""
+    open_loop = bool(stimuli)
     # group name -> ("stimulus", stimulus dict) | ("virtual", None) | None (undecidable/undriven)
     group_drive: dict[str, tuple | None] = {}
     for gi, g in enumerate(groups):
-        gctx = f"topology.gateSignalGroups[{gi}] ({g.get('name')!r})"
+        gctx = f"topology.gateSignalGroups[{gi}] ({g.get('name')!r}){at}"
         sources = []
         for m in g.get("members", []):
             key = (m["stage"], m["component"])
@@ -590,7 +728,15 @@ def _check_gate_signal_groups(topo: dict, sim: dict, errs: list, notes: list) ->
                                 f"drives", Check.GROUP_DRIVE_MISMATCH))
             group_drive[g.get("name")] = None
             continue
-        timings = {_drive_timing(s[1]) for s in sources}
+        # a member that repeats another member's edges is on and off with it by construction
+        drives = [s[1] for s in sources]
+        leaders = _group_leaders(drives)
+        if leaders is None:
+            errs.append(Finding(f"{gctx}: members only follow each other's edges; none states when "
+                                f"it switches", Check.GROUP_DRIVE_MISMATCH))
+            group_drive[g.get("name")] = None
+            continue
+        timings = {_drive_timing(d) for d in leaders}
         if len(timings) > 1:
             errs.append(Finding(f"{gctx}: members are driven with different waveforms "
                                 f"(type, signal, frequency, duty, phase, dead time or schedule "
@@ -598,11 +744,11 @@ def _check_gate_signal_groups(topo: dict, sim: dict, errs: list, notes: list) ->
                                 Check.GROUP_DRIVE_MISMATCH))
             group_drive[g.get("name")] = None
             continue
-        group_drive[g.get("name")] = sources[0]
+        group_drive[g.get("name")] = ("stimulus", leaders[0])
 
     for p in sorted(pairs, key=lambda q: sorted(q)):
         a, b = sorted(p)
-        ctx = f"topology.gateSignalGroups: complementary groups {a!r} and {b!r}"
+        ctx = f"topology.gateSignalGroups: complementary groups {a!r} and {b!r}{at}"
         da, db = group_drive.get(a), group_drive.get(b)
         if da is None or db is None:
             # No usable drive: either an error above says why (open-loop document), or the
@@ -614,7 +760,26 @@ def _check_gate_signal_groups(topo: dict, sim: dict, errs: list, notes: list) ->
             errs.append(Finding(f"{ctx}: one is driven by simulation.stimulus, the other by a "
                                 f"virtualControl drive", Check.COMPLEMENT_DRIVE_MISMATCH))
             continue
+        if da[1]["waveform"].get("type") == db[1]["waveform"].get("type") == "event":
+            members = {g.get("name"): {(m["stage"], m["component"]) for m in g.get("members", [])}
+                       for g in groups}
+            _check_event_complement(ctx, da[1], db[1], members[a], members[b], errs, notes)
+            continue
         _check_complement_timing(ctx, da[1], db[1], errs)
+
+
+def _check_event_complement(ctx: str, sa: dict, sb: dict, ma: set, mb: set, errs: list,
+                            notes: list) -> None:
+    """Two event drives never overlap when each turns on a stated time after the other group's
+    turn-off. Any other turn-on event is decided by the circuit: noted, not judged."""
+    if sa["waveform"]["initialState"] == sb["waveform"]["initialState"] == "on":
+        errs.append(Finding(f"{ctx}: both are on at t = 0", Check.COMPLEMENT_OVERLAP))
+    for st, other in ((sa, mb), (sb, ma)):
+        ev = st["waveform"]["turnOn"]
+        if not (ev["kind"] == "timed" and ev["after"]["edge"] == "turnOff"
+                and (st["stage"], ev["after"]["component"]) in other):
+            notes.append(f"{ctx}: {st['stage']}.{st['component']} does not turn on after the other "
+                         f"group's turnOff; the overlap depends on the circuit and is not checked")
 
 
 def _check_complement_timing(ctx: str, sa: dict, sb: dict, errs: list) -> None:
@@ -625,8 +790,8 @@ def _check_complement_timing(ctx: str, sa: dict, sb: dict, errs: list) -> None:
                             f"{sb.get('signal')!r})", Check.COMPLEMENT_DRIVE_MISMATCH))
         return
     if ta != tb or ta not in ("pwm", "pwmSchedule"):
-        errs.append(Finding(f"{ctx}: waveform types {ta!r} and {tb!r}; a complement needs two pwm "
-                            f"or two pwmSchedule drives", Check.COMPLEMENT_DRIVE_MISMATCH))
+        errs.append(Finding(f"{ctx}: waveform types {ta!r} and {tb!r}; a complement needs two pwm, "
+                            f"two pwmSchedule or two event drives", Check.COMPLEMENT_DRIVE_MISMATCH))
         return
     if ta == "pwm":
         if wa.get("frequency") != wb.get("frequency"):

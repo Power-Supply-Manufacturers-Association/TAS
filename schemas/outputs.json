@@ -36,6 +36,13 @@
           "minLength": 1,
           "description": "Matches inputs.operatingPoints[].name."
         },
+        "origin": {
+          "$ref": "https://psma.com/peas/utils.json#/$defs/resultOrigin",
+          "description": "Where the results at this operating point come from. Stated together with methodUsed. Results of different origin belong in different documents: the names in operatingPoints[] are unique."
+        },
+        "methodUsed": {
+          "$ref": "https://psma.com/peas/outputs/outputBase.json#/properties/methodUsed"
+        },
         "efficiency": {
           "type": "number",
           "exclusiveMinimum": 0,
@@ -66,6 +73,10 @@
           "type": "array",
           "items": { "$ref": "#/$defs/stageResult" }
         }
+      },
+      "dependentRequired": {
+        "origin": ["methodUsed"],
+        "methodUsed": ["origin"]
       }
     },
 

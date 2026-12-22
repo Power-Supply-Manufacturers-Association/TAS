@@ -1782,3 +1782,255 @@ def test_topology_mixed_sign_requirement_reported_not_skipped():
     d["inputs"]["designRequirements"]["inputVoltage"] = {"minimum": -60, "maximum": 35}
     codes, errs = _codes(d)
     assert _validate_topology().Check.INPUT_VOLTAGE_SPEC_SIGN_UNDEFINED in codes, errs
+
+
+# --- outputs: where the results at an operating point come from --------------------------
+
+def _results(doc, **fields):
+    name = doc["inputs"]["operatingPoints"][0]["name"]
+    doc["outputs"] = {"operatingPoints": [{"name": name, "efficiency": 0.95, **fields}]}
+    return doc
+
+
+@pytest.mark.parametrize("fields,valid", [
+    ({}, True),
+    ({"origin": "simulation", "methodUsed": "ngspice transient"}, True),
+    ({"origin": "simulation"}, False),
+    ({"methodUsed": "ngspice transient"}, False),
+    ({"origin": "guess", "methodUsed": "x"}, False),
+])
+def test_result_origin_and_method_stated_together(tas_validator, flyback_doc, fields, valid):
+    (assert_valid if valid else assert_invalid)(tas_validator, _results(flyback_doc, **fields))
+
+
+# --- stimulus.operatingPoints: one set of drives per operating point ---------------------
+
+def _split_duty_by_point(doc):
+    """The synchronous buck with its own duties at each input voltage: two stimuli per switch,
+    one pair for the nominal and maximum input, one for the minimum."""
+    low = json.loads(json.dumps(doc["simulation"]["stimulus"]))
+    for st in doc["simulation"]["stimulus"]:
+        st["operatingPoints"] = ["full_load_Vin_nom", "full_load_Vin_max"]
+    for st, duty, phase in zip(low, (0.52, 1 - 0.52 - 2 * 0.01), (0.0, (0.52 + 0.01) * 360)):
+        st["operatingPoints"] = ["full_load_Vin_min"]
+        st["waveform"].update(dutyCycle=duty, phase=phase)
+    doc["simulation"]["stimulus"] += low
+    return low
+
+
+def test_stimuli_per_operating_point_ok(tas_validator, sync_buck_doc):
+    _split_duty_by_point(sync_buck_doc)
+    assert_valid(tas_validator, sync_buck_doc)
+    codes, errs = _codes(sync_buck_doc)
+    assert errs == [], errs
+
+
+@pytest.mark.parametrize("points", [[], ["full_load_Vin_min", "full_load_Vin_min"], [""], "all"])
+def test_stimulus_operating_points_bad_list_rejected(tas_validator, sync_buck_doc, points):
+    sync_buck_doc["simulation"]["stimulus"][0]["operatingPoints"] = points
+    assert_invalid(tas_validator, sync_buck_doc)
+
+
+def test_topology_stimulus_unknown_operating_point_refused(sync_buck_doc):
+    sync_buck_doc["simulation"]["stimulus"][0]["operatingPoints"] = ["half_load"]
+    codes, errs = _codes(sync_buck_doc)
+    assert "stimulusOperatingPointUnknown" in codes, errs
+
+
+@pytest.mark.parametrize("points", [["full_load_Vin_min", "full_load_Vin_nom"], None])
+def test_topology_switch_driven_twice_at_one_point_refused(sync_buck_doc, points):
+    low = _split_duty_by_point(sync_buck_doc)
+    if points is None:
+        del low[0]["operatingPoints"]   # absent: every operating point
+    else:
+        low[0]["operatingPoints"] = points
+    codes, errs = _codes(sync_buck_doc)
+    assert "switchStimulusTwice" in codes, errs
+
+
+def test_topology_group_checked_at_each_operating_point(sync_buck_doc):
+    # The overlap exists at the minimum input only.
+    low = _split_duty_by_point(sync_buck_doc)
+    low[1]["waveform"]["phase"] = 0.0
+    codes, errs = _codes(sync_buck_doc)
+    assert codes == ["complementOverlap"], errs
+    assert "full_load_Vin_min" in errs[0]
+
+
+def test_topology_node_stimulus_per_operating_point(flyback_doc):
+    names = [op["name"] for op in flyback_doc["inputs"]["operatingPoints"]]
+    a, b = _add_node_stim(flyback_doc), _add_node_stim(flyback_doc, value=1.0)
+    a["operatingPoints"], b["operatingPoints"] = [names[0]], [names[1]]
+    codes, errs = _codes(flyback_doc)
+    assert errs == [], errs
+    b["operatingPoints"] = names[:2]
+    codes, errs = _codes(flyback_doc)
+    assert codes == ["nodeStimulusTargetTwice"], errs
+
+
+# --- eventWaveform: edges decided by the circuit -----------------------------------------
+
+def _timed(component, edge, delay):
+    return {"kind": "timed", "after": {"component": component, "edge": edge}, "delay": delay}
+
+
+def _event_wave(on, off, initial="on"):
+    return {"type": "event", "initialState": initial, "turnOn": on, "turnOff": off,
+            "onLevel": 5.0, "offLevel": 0.0, "reference": {"kind": "ground"}}
+
+
+def _critical_conduction(doc):
+    """The synchronous buck in critical conduction: Q1 has a 1 us on-time and turns on 20 ns
+    after Q2 turns off; Q2 turns on 20 ns after Q1 turns off, and off when the inductor current
+    into L1 pin 1 falls to zero."""
+    _stim(doc, "Q1")["waveform"] = _event_wave(_timed("Q2", "turnOff", 2e-8),
+                                               _timed("Q1", "turnOn", 1e-6))
+    zero = {"kind": "crossing", "sense": {"kind": "pinCurrent", "component": "L1", "pin": "1"},
+            "direction": "falling", "level": 0.0, "delay": 0.0, "maximumWait": 2e-5}
+    _stim(doc, "Q2")["waveform"] = _event_wave(_timed("Q1", "turnOff", 2e-8), zero, "off")
+    return _stim(doc, "Q1")["waveform"], _stim(doc, "Q2")["waveform"]
+
+
+def _valley(doc):
+    """Q1 turns on by itself, 100 ns after its drain-source voltage falls through 1 V."""
+    q1, _ = _critical_conduction(doc)
+    q1["turnOn"] = {"kind": "crossing", "direction": "falling", "level": 1.0, "delay": 1e-7,
+                    "maximumWait": 2e-5, "sense": {"kind": "pinVoltage", "component": "Q1",
+                                                   "pin": "D", "returnPin": "S"}}
+    return q1
+
+
+def test_event_drives_ok(tas_validator, sync_buck_doc):
+    _critical_conduction(sync_buck_doc)
+    assert_valid(tas_validator, sync_buck_doc)
+    errs, notes = _validate_topology().validate_tas(sync_buck_doc)
+    assert errs == [], errs
+    assert not any("overlap" in n for n in notes), notes
+
+
+def test_event_valley_turn_on_ok_with_a_note(tas_validator, sync_buck_doc):
+    _valley(sync_buck_doc)
+    assert_valid(tas_validator, sync_buck_doc)
+    errs, notes = _validate_topology().validate_tas(sync_buck_doc)
+    assert errs == [], errs
+    assert any("overlap depends on the circuit" in n for n in notes), notes
+
+
+@pytest.mark.parametrize("field", ["initialState", "turnOn", "turnOff", "onLevel", "offLevel", "reference"])
+def test_event_missing_field_rejected(tas_validator, sync_buck_doc, field):
+    q1, _ = _critical_conduction(sync_buck_doc)
+    del q1[field]
+    assert_invalid(tas_validator, sync_buck_doc)
+
+
+@pytest.mark.parametrize("field", ["sense", "direction", "level", "delay", "maximumWait"])
+def test_event_crossing_missing_field_rejected(tas_validator, sync_buck_doc, field):
+    _, q2 = _critical_conduction(sync_buck_doc)
+    del q2["turnOff"][field]
+    assert_invalid(tas_validator, sync_buck_doc)
+
+
+def test_event_with_a_frequency_rejected(tas_validator, sync_buck_doc):
+    q1, _ = _critical_conduction(sync_buck_doc)
+    q1["frequency"] = 500000
+    assert_invalid(tas_validator, sync_buck_doc)
+
+
+def _q1_clock(doc):
+    _critical_conduction(doc)[0]["turnOn"] = _timed("Q1", "turnOff", 1e-6)
+
+
+def _equal_levels(doc):
+    _critical_conduction(doc)[0]["onLevel"] = 0.0
+
+
+def _after_unknown(doc):
+    _critical_conduction(doc)[0]["turnOn"] = _timed("Q9", "turnOff", 0.0)
+
+
+def _after_undriven(doc):
+    _critical_conduction(doc)[0]["turnOn"] = _timed("D1", "turnOff", 0.0)
+
+
+def _sense_unknown_component(doc):
+    _critical_conduction(doc)[1]["turnOff"]["sense"]["component"] = "L9"
+
+
+def _sense_unknown_pin(doc):
+    _critical_conduction(doc)[1]["turnOff"]["sense"]["pin"] = "9"
+
+
+def _return_pin_unknown(doc):
+    _valley(doc)["turnOn"]["sense"]["returnPin"] = "X"
+
+
+def _both_on(doc):
+    _critical_conduction(doc)[1]["initialState"] = "on"
+
+
+def _event_against_pwm(doc):
+    pwm = dict(_stim(doc, "Q1")["waveform"])
+    _critical_conduction(doc)
+    _stim(doc, "Q1")["waveform"] = pwm
+
+
+@pytest.mark.parametrize("change,code", [
+    (_q1_clock, "eventIsAClock"),
+    (_equal_levels, "levelsEqual"),
+    (_after_unknown, "eventUnknownComponent"),
+    (_after_undriven, "eventAfterUndriven"),
+    (_sense_unknown_component, "eventUnknownComponent"),
+    (_sense_unknown_pin, "eventUnknownPin"),
+    (_return_pin_unknown, "eventUnknownPin"),
+    (_both_on, "complementOverlap"),
+    (_event_against_pwm, "complementDriveMismatch"),
+])
+def test_topology_event_refused(tas_validator, sync_buck_doc, change, code):
+    change(sync_buck_doc)
+    assert_valid(tas_validator, sync_buck_doc)   # the schema alone cannot see it
+    codes, errs = _codes(sync_buck_doc)
+    assert code in codes, errs
+
+
+def test_topology_event_after_a_switch_driven_at_other_points_refused(sync_buck_doc):
+    _critical_conduction(sync_buck_doc)
+    _stim(sync_buck_doc, "Q2")["operatingPoints"] = ["full_load_Vin_min"]
+    codes, errs = _codes(sync_buck_doc)
+    assert codes.count("eventAfterUndriven") == 2, errs   # at Vin_nom and Vin_max
+
+
+def _third_switch(doc, wave):
+    _critical_conduction(doc)
+    _add_switch(doc, "Q3")
+    doc["simulation"]["stimulus"].append(
+        {"stage": "power_stage", "component": "Q3", "signal": "gate", "waveform": wave})
+    _group(doc, "S1")["members"].append({"stage": "power_stage", "component": "Q3"})
+
+
+@pytest.mark.parametrize("wave,ok", [
+    (_event_wave(_timed("Q1", "turnOn", 0.0), _timed("Q1", "turnOff", 0.0)), True),    # follows Q1
+    (_event_wave(_timed("Q2", "turnOff", 2e-8), _timed("Q3", "turnOn", 1e-6)), True),  # same events
+    (_event_wave(_timed("Q1", "turnOn", 1e-8), _timed("Q1", "turnOff", 0.0)), False),  # 10 ns late
+    (_event_wave(_timed("Q1", "turnOn", 0.0), _timed("Q1", "turnOff", 0.0), "off"), False),
+])
+def test_topology_event_group_members_move_together(sync_buck_doc, wave, ok):
+    _third_switch(sync_buck_doc, wave)
+    codes, errs = _codes(sync_buck_doc)
+    assert ("groupDriveMismatch" not in codes) == ok, errs
+    if ok:
+        assert errs == [], errs
+
+
+@pytest.mark.parametrize("beside", [False, True])
+def test_topology_event_members_following_only_each_other_refused(sync_buck_doc, beside):
+    _third_switch(sync_buck_doc, _event_wave(_timed("Q1", "turnOn", 0.0), _timed("Q1", "turnOff", 0.0)))
+    _stim(sync_buck_doc, "Q1")["waveform"] = _event_wave(_timed("Q3", "turnOn", 0.0),
+                                                         _timed("Q3", "turnOff", 0.0))
+    if beside:   # a member with a drive of its own does not make the ring decided
+        _add_switch(sync_buck_doc, "Q4")
+        sync_buck_doc["simulation"]["stimulus"].append(
+            {"stage": "power_stage", "component": "Q4", "signal": "gate",
+             "waveform": _event_wave(_timed("Q2", "turnOff", 2e-8), _timed("Q4", "turnOn", 1e-6))})
+        _group(sync_buck_doc, "S1")["members"].append({"stage": "power_stage", "component": "Q4"})
+    codes, errs = _codes(sync_buck_doc)
+    assert "groupDriveMismatch" in codes, errs
