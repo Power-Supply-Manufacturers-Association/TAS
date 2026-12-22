@@ -47,6 +47,9 @@
 # SAS LEDs (indicator, white, IR, UV, RGB emitters), wrapped {"semiconductor": {"led": ...}},
 # validated against SAS/schemas/led.json (schema approved 2026-11-29).
 !/data/leds.ndjson
+# SAS RF power transistors (LDMOS / VDMOS / GaN HEMT), wrapped {"semiconductor": {"rfTransistor": ...}},
+# validated against SAS/schemas/rfTransistor.json (type approved by Alf 2026-12-21).
+!/data/rf_transistors.ndjson
 # The single consolidated quarantine sink. Per-catalogue quarantine files
 # (*.quarantine_*.ndjson), backups, vendor dumps and staging live local-only.
 !/data/quarantine.ndjson

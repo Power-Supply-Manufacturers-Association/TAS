@@ -554,6 +554,34 @@ _CATALOGUES = [
               _di("emitters", "*", "optical", "dominantWavelength", "nominal"),
               bound=2e-5, batch=False),
     ]),
+    # ---- SAS RF power transistors (SAS-RFC 0004, Alf approved 2026-12-21) ----------
+    # {"semiconductor": {"rfTransistor": ...}}. Bounds are unit traps: no RF power
+    # transistor runs above 100 GHz, delivers more than 100 kW or has a 10 kV drain,
+    # so a value written in a smaller unit than the SI one (mHz, mW, mV) lands past them. Capacitances in pF written as F land past 1e-6 F.
+    # Drain efficiency is a FRACTION: a percent written unconverted (76.7) lands past
+    # 1. rfPerformance rows sit at different conditions within one part, so their
+    # values are per-row bounds only (batch=False). A dual/array record carries its
+    # DC block per die, which the package-level electrical paths do not reach.
+    Catalogue("rf_transistors.ndjson", ["semiconductor", "rfTransistor"], "SAS",
+              "rfTransistor.json", [
+        Field("frequencyRangeMax", _di("rfCharacteristics", "frequencyRange", "maximum"),
+              bound=1e11),
+        Field("frequencyRangeMin", _di("rfCharacteristics", "frequencyRange", "minimum"),
+              bound=1e11),
+        Field("supplyVoltage", _di("rfCharacteristics", "supplyVoltage", "nominal"),
+              bound=1e3),
+        Field("ratedOutputPower", _di("rfCharacteristics", "ratedOutputPower", "*", "power"),
+              bound=1e5, batch=False),
+        Field("drainSourceBreakdownVoltage",
+              _di("electrical", "drainSourceBreakdownVoltage", "minimum"), bound=1e4),
+        Field("powerDissipation", _di("electrical", "powerDissipation"), bound=1e5),
+        Field("inputCapacitance", _di("electrical", "inputCapacitance"), "F", bound=1e-6),
+        Field("outputCapacitance", _di("electrical", "outputCapacitance"), "F", bound=1e-6),
+        Field("drainEfficiency",
+              _di("rfPerformance", "*", "drainEfficiency", "nominal"), bound=1.0, batch=False),
+        Field("rfOutputPower", _di("rfPerformance", "*", "outputPower", "nominal"),
+              bound=1e5, batch=False),
+    ]),
     # ---- FAS EMI line filters (Alf approved filters.ndjson 2026-12-07) -----------
     # {"filter": {"signalLineFilter"|"powerLineFilter": ...}}: the family key is the
     # discriminator and names its own FAS schema, as for analog_ics/timing_devices.

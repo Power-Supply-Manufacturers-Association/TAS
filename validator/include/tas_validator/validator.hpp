@@ -177,6 +177,9 @@ void check_jfets(const json& datasheet, const Ctx&, std::vector<Finding>&, std::
 void check_optocouplers(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 // SAS LED (semiconductor.led): per-emitter checks over datasheetInfo.emitters[] -- see leds.cpp.
 void check_leds(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
+// SAS RF power transistor (semiconductor.rfTransistor, SAS-RFC 0004): the package
+// electrical block or every dies[] block, plus the printed RF rows -- see rf_transistors.cpp.
+void check_rf_transistors(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 void check_varistors(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 void check_connectors(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 // Electromechanical (EMAS) and the two families that were previously undispatchable.

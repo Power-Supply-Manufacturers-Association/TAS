@@ -74,6 +74,7 @@ records in total. Active catalogs: `mosfets`, `diodes`, `igbts`, `bjts`, `capaci
 `resistors`, `varistors`, `magnetics`, `controllers`, `analog_ics`, `connectors`,
 `relays`, `switches`, `thermistors`, `potentiometers`, `timing_devices`,
 `connector_accessories`, `filters` (FAS EMI line filters, `{"filter": {"signalLineFilter": …}}`),
+`rf_transistors` (SAS RF power transistors, `{"semiconductor": {"rfTransistor": …}}`; datasheet required),
 plus `circuits` (CIAS bricks) and `converters` (34 full TAS
 documents). A single `quarantine.ndjson` (96,751 rows) holds
 parts with verified data errors or incomplete data — excluded from queries, typically

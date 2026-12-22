@@ -2515,6 +2515,77 @@ TEST_CASE("Generic: CitationSearchQuery without a per-part datasheetUrl stays fl
     CHECK(has(V.validate(no_pn), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
 }
 
+// Alf, 2026-12-21: a search URL on the maker's own host (subdomains included,
+// judged by the registrable-domain label) whose single query value is exactly one
+// of the record's manufacturerInfo.orderableCodes[].code is not flagged, with no
+// datasheetUrl condition. A partNumber query stays under the 2026-12-07 rule.
+// Live shape: 29,346 Molex connectors citing Molex's data API
+// search.molex.com/api/search/productdetails?q=<SAP code> for orderableCodes.
+namespace {
+json molex_connector() {
+    return json::parse(R"json({"connector": {"manufacturerInfo": {
+      "name": "Molex", "reference": "459851412",
+      "datasheetUrl": "https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/459/45985/459851412_sd.pdf",
+      "orderableCodes": [{"code": "0459851412"}],
+      "datasheetInfo": {"part": {"partNumber": "459851412", "series": "EXTreme LPHPower"},
+        "mechanical": {"positions": 22},
+        "provenance": [
+          {"source": "manufacturerParametric", "sourceName": "Molex product catalogue (part detail)",
+           "sourceUrl": "https://www.molex.com/en-us/products/part-detail/459851412",
+           "retrievedDate": "2026-10-17", "fields": ["part.partNumber"],
+           "verification": "valuesReadFromSource"},
+          {"source": "manufacturerParametric",
+           "sourceName": "Molex product data (search.molex.com productdetails)",
+           "sourceUrl": "https://search.molex.com/api/search/productdetails?q=0459851412",
+           "retrievedDate": "2026-10-17", "fields": ["manufacturerInfo.orderableCodes"],
+           "verification": "partNamed"}]}}}})json");
+}
+json& molex_mi(json& p) { return p["connector"]["manufacturerInfo"]; }
+json& molex_search(json& p) { return molex_mi(p)["datasheetInfo"]["provenance"][1]["sourceUrl"]; }
+}  // namespace
+
+TEST_CASE("Generic: CitationSearchQuery maker API record for an orderable code is quiet", "[generic][citation-search]") {
+    json p = molex_connector();
+    CHECK(!has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+    // no datasheetUrl condition applies to the orderable-code exemption
+    molex_mi(p).erase("datasheetUrl");
+    CHECK(!has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+}
+
+TEST_CASE("Generic: CitationSearchQuery maker subdomain partNumber query without a per-part datasheetUrl stays flagged", "[generic][citation-search]") {
+    json p = molex_connector();
+    molex_mi(p).erase("datasheetUrl");
+    molex_search(p) = "https://search.molex.com/api/search/productdetails?q=459851412";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+}
+
+TEST_CASE("Generic: CitationSearchQuery maker API query for a different code stays flagged", "[generic][citation-search]") {
+    json p = molex_connector();
+    molex_search(p) = "https://search.molex.com/api/search/productdetails?q=0459851413";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+    // a prefix of the code is a different query
+    molex_search(p) = "https://search.molex.com/api/search/productdetails?q=045985141";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+}
+
+TEST_CASE("Generic: CitationSearchQuery third-party host for an orderable code stays flagged", "[generic][citation-search]") {
+    json p = molex_connector();
+    molex_search(p) = "https://datasheetpdf.com/search?q=0459851412";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+    // the maker's name as a SUBDOMAIN of someone else's domain is not the maker's host
+    molex_search(p) = "https://molex.datasheetpdf.com/search?q=0459851412";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+    // another maker's search page stays flagged
+    molex_search(p) = "https://search.amphenol.com/search?q=0459851412";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+}
+
+TEST_CASE("Generic: CitationSearchQuery two-parameter maker API query stays flagged", "[generic][citation-search]") {
+    json p = molex_connector();
+    molex_search(p) = "https://search.molex.com/api/search/productdetails?q=0459851412&lang=en";
+    CHECK(has(V.validate(p), "GEN_CITATION_SEARCH_QUERY", Severity::Suspicious));
+}
+
 // ABT #1014/#1011-class letter-suffix cohort: a part-number stem + a run of
 // trailing letters, byte-identical on EVERY member of the family, forming a
 // contiguous alphabet run that includes 'I' or 'O'. Real specimen shape: onsemi
@@ -7542,4 +7613,230 @@ TEST_CASE("MAG_LLK_*: absent values do not fire and are never defaulted", "[magn
     // A leakage object with no usable member is malformed, not absent.
     CHECK_THROWS_AS(V.validate(llk_part("transformer", nom(1e-3), json::object())),
                     MalformedField);
+}
+
+
+// ---------------------------------------------------------------------------
+// SAS RF power transistors (rf_transistors.cpp, SAS-RFC 0004, Alf 2026-12-21):
+// {"semiconductor": {"rfTransistor": ...}}. Every check has a must-stay-quiet case on
+// the MRF101AN record and a must-fire case on a mutation of it.
+namespace {
+json good_rf() {  // SAS examples/21_rftransistor_mrf101an.json, verbatim, PEAS-wrapped
+    return json::parse(R"json({"semiconductor":{"rfTransistor":{"manufacturerInfo":{"name":"NXP Semiconductors","reference":"MRF101AN","orderCode":"MRF101AN","datasheetUrl":"https://www.nxp.com/docs/en/data-sheet/MRF101AN.pdf","datasheetInfo":{"part":{"partNumber":"MRF101AN","description":"Wideband RF Power LDMOS Transistor, 100 W CW over 1.8-250 MHz, 50 V","technology":"Si","subType":"ldmos","case":"TO-220-3L","package":"SIL3"},"electrical":{"drainSourceVoltageRating":{"minimum":-0.5,"maximum":133},"gateSourceVoltageRating":{"minimum":-6.0,"maximum":10},"operatingVoltageMax":50,"powerDissipation":182,"drainSourceBreakdownVoltage":{"minimum":133},"drainSourceBreakdownVoltageId":0.05,"gateLeakageCurrent":{"maximum":1e-06},"gateLeakageCurrentVgs":5,"drainLeakageCurrent":{"maximum":1e-05},"drainLeakageCurrentVds":100,"gateThresholdVoltage":{"minimum":1.7,"nominal":2.2,"maximum":2.7},"gateThresholdVoltageVds":10,"gateThresholdVoltageId":0.00029,"gateQuiescentVoltage":{"nominal":2.5},"gateQuiescentVoltageVds":50,"gateQuiescentVoltageId":0.1,"drainSourceOnVoltage":{"nominal":0.45},"drainSourceOnVoltageVgs":10,"drainSourceOnVoltageId":1,"forwardTransconductance":{"nominal":7.1},"forwardTransconductanceVds":10,"forwardTransconductanceId":8.8,"inputCapacitance":1.49e-10,"outputCapacitance":4.34e-11,"reverseTransferCapacitance":9.6e-13,"capacitanceMeasurementVds":50,"capacitanceMeasurementFrequency":1000000.0},"rfCharacteristics":{"frequencyRange":{"minimum":1800000.0,"maximum":250000000.0},"supplyVoltage":{"minimum":30,"nominal":50,"maximum":50},"ratedOutputPower":[{"power":100,"kind":"continuousWave"}]},"rfPerformance":[{"testCircuit":"NXP 230 MHz Fixture, 50 ohm system","frequency":{"nominal":230000000.0},"signal":"pulsed","pulseWidth":0.0001,"dutyCycle":0.2,"supplyVoltage":50,"quiescentDrainCurrent":0.1,"inputPower":0.9,"outputPower":{"nominal":115},"outputPowerKind":"peak","outputPowerDefinition":"atInputPower","powerGain":{"nominal":21.1},"drainEfficiency":{"nominal":0.767},"sourceImpedance":{"resistance":2.1,"reactance":5.9},"loadImpedance":{"resistance":5.5,"reactance":3.2}},{"testCircuit":"NXP 230 MHz Fixture","frequency":{"nominal":230000000.0},"signal":"pulsed","pulseWidth":0.0001,"dutyCycle":0.2,"supplyVoltage":50,"quiescentDrainCurrent":0.1,"outputPower":{"nominal":110},"outputPowerKind":"peak","outputPowerDefinition":"compression1dB"},{"testCircuit":"NXP 230 MHz Fixture","frequency":{"nominal":230000000.0},"signal":"pulsed","pulseWidth":0.0001,"dutyCycle":0.2,"supplyVoltage":50,"quiescentDrainCurrent":0.1,"outputPower":{"nominal":128},"outputPowerKind":"peak","outputPowerDefinition":"compression3dB"},{"testCircuit":"13.56 MHz compact reference circuit, 50 ohm system","frequency":{"nominal":13560000.0},"signal":"continuousWave","supplyVoltage":50,"quiescentDrainCurrent":0.1,"inputPower":0.25,"inputPowerKind":"continuousWave","outputPower":{"nominal":130},"outputPowerKind":"continuousWave","outputPowerDefinition":"atInputPower","powerGain":{"nominal":27.1},"drainEfficiency":{"nominal":0.796}}],"loadMismatch":[{"frequency":{"nominal":230000000.0},"signal":"pulsed","pulseWidth":0.0001,"dutyCycle":0.2,"vswr":{"minimum":65,"excludeMinimum":true},"allPhaseAngles":true,"inputPower":1.8,"inputPowerKind":"peak","overdrive":3,"supplyVoltage":50,"quiescentDrainCurrent":0.1,"noDeviceDegradation":true}],"esdRatings":[{"model":"humanBodyModel","standard":"JS-001-2017","class":"1B","voltage":1000},{"model":"chargedDeviceModel","standard":"JS-002-2014","class":"C3","voltage":1200}],"thermal":{"thermalResistanceJunctionCase":1.1,"junctionTemperatureMin":-40,"junctionTemperatureMax":175,"storageTemperature":{"minimum":-65,"maximum":150}},"rfThermal":{"junctionCaseConditions":{"caseTemperature":77,"outputPower":150,"outputPowerKind":"continuousWave","supplyVoltage":50,"quiescentDrainCurrent":0.1,"frequency":40680000.0},"pulsedThermalImpedance":[{"value":0.37,"caseTemperature":73,"outputPower":113,"outputPowerKind":"peak","pulseWidth":0.0001,"dutyCycle":0.2,"supplyVoltage":50,"quiescentDrainCurrent":0.1,"frequency":230000000.0}],"caseOperatingTemperature":{"minimum":-40,"maximum":150}},"mechanical":{"case":"TO-220-3L","pinout":[{"pin":"1","name":"Gate","function":"gate"},{"pin":"2","name":"Source","function":"source"},{"pin":"3","name":"Drain","function":"drain"}]},"provenance":[{"source":"manufacturerDatasheet","sourceName":"NXP MRF101AN MRF101BN Technical Data, Rev. 1, 05/2019","sourceUrl":"https://www.nxp.com/docs/en/data-sheet/MRF101AN.pdf","retrievedDate":"2026-12-21","verification":"valuesReadFromSource","verificationDate":"2026-12-21"},{"source":"manufacturerParametric","sourceName":"NXP product page MRF101AN","sourceUrl":"https://www.nxp.com/part/MRF101AN","retrievedDate":"2026-12-21","fields":["datasheetInfo.part.package","datasheetInfo.part.description"]}]}}}}})json");
+}
+json& rf_ds(json& p) { return sas_ds(p, "rfTransistor"); }
+json& rf_el(json& p) { return rf_ds(p)["electrical"]; }
+json& rf_row(json& p, int i) { return rf_ds(p)["rfPerformance"][i]; }
+// The MRF101AN DC block stated twice, as the carrier and peaking die of a Doherty
+// package (a STRUCTURE fixture, not a catalogue part).
+json rf_dual() {
+    json p = good_rf();
+    json& ds = rf_ds(p);
+    ds["part"]["dieConfiguration"] = "dual";
+    json el = ds["electrical"];
+    ds.erase("electrical");
+    ds["dies"] = json::array({{{"name", "Carrier"}, {"electrical", el}},
+                              {{"name", "Peaking"}, {"electrical", el}}});
+    return p;
+}
+}  // namespace
+
+TEST_CASE("rfTransistor: the MRF101AN datasheet record is dispatched and carries no finding",
+          "[rf]") {
+    const Verdict v = V.validate(good_rf());
+    CHECK(v.valid);
+    for (const auto& f : v.findings) {
+        INFO(f.code << ": " << f.message);
+        CHECK(f.code.rfind("RF_", 0) != 0);
+        CHECK(f.severity != Severity::Impossible);
+    }
+    for (const char* c : {"RF_CAP_HIERARCHY", "RF_VTH_WINDOW", "RF_VGSQ_VS_VTH",
+                          "RF_SUPPLY_VS_BREAKDOWN", "RF_EFFICIENCY_FRACTION", "RF_GAIN_BALANCE",
+                          "RF_COMPRESSION_ORDER", "RF_POINT_IN_BAND", "RF_CW_DISSIPATION",
+                          "RF_VSWR_RANGE"}) {
+        INFO(c << " was skipped on the full record");
+        CHECK(std::find(v.skipped.begin(), v.skipped.end(), c) == v.skipped.end());
+    }
+}
+
+TEST_CASE("rfTransistor: a subType outside the SAS enum is malformed, not skipped", "[rf]") {
+    json p = good_rf();
+    rf_ds(p)["part"]["subType"] = "nChannel";
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+
+TEST_CASE("rfTransistor: a dimension with no printed end is malformed, not skipped", "[rf]") {
+    json p = good_rf();
+    rf_el(p)["gateQuiescentVoltage"] = json::object();
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+
+TEST_CASE("rfTransistor: the per-die dual record carries no RF finding", "[rf]") {
+    const Verdict v = V.validate(rf_dual());
+    for (const auto& f : v.findings) {
+        INFO(f.code << ": " << f.message);
+        CHECK(f.code.rfind("RF_", 0) != 0);
+    }
+}
+
+// RF_CAP_HIERARCHY
+TEST_CASE("RF_CAP_HIERARCHY: Crss above Coss fires", "[rf]") {
+    json p = good_rf();
+    rf_el(p)["reverseTransferCapacitance"] = 5e-11;
+    CHECK(has(V.validate(p), "RF_CAP_HIERARCHY", Severity::Impossible));
+}
+TEST_CASE("RF_CAP_HIERARCHY: 149 > 43.4 > 0.96 pF stays quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_CAP_HIERARCHY"));
+}
+TEST_CASE("RF_CAP_HIERARCHY: a bad die fires and names that die", "[rf]") {
+    json p = rf_dual();
+    rf_ds(p)["dies"][1]["electrical"]["outputCapacitance"] = 2e-10;
+    const Verdict v = V.validate(p);
+    REQUIRE(has(v, "RF_CAP_HIERARCHY", Severity::Impossible));
+    for (const auto& f : v.findings)
+        if (f.code == "RF_CAP_HIERARCHY") CHECK(f.message.find("dies[1]") != std::string::npos);
+}
+
+// RF_VTH_WINDOW
+TEST_CASE("RF_VTH_WINDOW: typical above maximum fires", "[rf]") {
+    json p = good_rf();
+    rf_el(p)["gateThresholdVoltage"]["nominal"] = 3.0;
+    CHECK(has(V.validate(p), "RF_VTH_WINDOW", Severity::Impossible));
+}
+TEST_CASE("RF_VTH_WINDOW: a negative threshold on an LDMOS fires", "[rf]") {
+    json p = good_rf();
+    rf_el(p)["gateThresholdVoltage"] = {{"minimum", -2.7}, {"nominal", -2.2}, {"maximum", -1.7}};
+    rf_el(p)["gateQuiescentVoltage"] = {{"nominal", -1.5}};
+    CHECK(has(V.validate(p), "RF_VTH_WINDOW", Severity::Impossible));
+}
+TEST_CASE("RF_VTH_WINDOW: a positive threshold on a GaN HEMT is suspicious only", "[rf]") {
+    json p = good_rf();
+    rf_ds(p)["part"]["technology"] = "GaN";
+    rf_ds(p)["part"].erase("subType");
+    const Verdict v = V.validate(p);
+    CHECK(has(v, "RF_VTH_WINDOW", Severity::Suspicious));
+    CHECK_FALSE(has(v, "RF_VTH_WINDOW", Severity::Impossible));
+}
+TEST_CASE("RF_VTH_WINDOW: a depletion GaN HEMT threshold stays quiet", "[rf]") {
+    json p = good_rf();
+    rf_ds(p)["part"]["technology"] = "GaN";
+    rf_ds(p)["part"]["subType"] = "hemt";
+    rf_el(p)["gateThresholdVoltage"] = {{"minimum", -3.8}, {"nominal", -3.0}, {"maximum", -2.3}};
+    rf_el(p)["gateQuiescentVoltage"] = {{"nominal", -2.7}};
+    const Verdict v = V.validate(p);
+    CHECK_FALSE(has_code(v, "RF_VTH_WINDOW"));
+    CHECK_FALSE(has_code(v, "RF_VGSQ_VS_VTH"));
+}
+TEST_CASE("RF_VTH_WINDOW: 1.7 / 2.2 / 2.7 V on an LDMOS stays quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_VTH_WINDOW"));
+}
+
+// RF_VGSQ_VS_VTH
+TEST_CASE("RF_VGSQ_VS_VTH: a quiescent bias below the threshold fires", "[rf]") {
+    json p = good_rf();
+    rf_el(p)["gateQuiescentVoltage"] = {{"nominal", 1.2}};
+    CHECK(has(V.validate(p), "RF_VGSQ_VS_VTH", Severity::Suspicious));
+}
+TEST_CASE("RF_VGSQ_VS_VTH: 2.5 V over a 1.7 V minimum threshold stays quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_VGSQ_VS_VTH"));
+}
+
+// RF_SUPPLY_VS_BREAKDOWN
+TEST_CASE("RF_SUPPLY_VS_BREAKDOWN: a supply above the maximum operating V_DD fires", "[rf]") {
+    json p = good_rf();
+    rf_ds(p)["rfCharacteristics"]["supplyVoltage"]["nominal"] = 65;
+    CHECK(has(V.validate(p), "RF_SUPPLY_VS_BREAKDOWN", Severity::Impossible));
+}
+TEST_CASE("RF_SUPPLY_VS_BREAKDOWN: an operating V_DD at the breakdown voltage fires", "[rf]") {
+    json p = good_rf();
+    rf_el(p)["operatingVoltageMax"] = 140;
+    rf_ds(p)["rfCharacteristics"].erase("supplyVoltage");
+    CHECK(has(V.validate(p), "RF_SUPPLY_VS_BREAKDOWN", Severity::Impossible));
+}
+TEST_CASE("RF_SUPPLY_VS_BREAKDOWN: 50 V <= 50 V < 133 V stays quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_SUPPLY_VS_BREAKDOWN"));
+}
+
+// RF_EFFICIENCY_FRACTION
+TEST_CASE("RF_EFFICIENCY_FRACTION: a percent stored unconverted fires", "[rf]") {
+    json p = good_rf();
+    rf_row(p, 0)["drainEfficiency"] = {{"nominal", 76.7}};
+    CHECK(has(V.validate(p), "RF_EFFICIENCY_FRACTION", Severity::Impossible));
+}
+TEST_CASE("RF_EFFICIENCY_FRACTION: 0.767 and 0.796 stay quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_EFFICIENCY_FRACTION"));
+}
+
+// RF_GAIN_BALANCE
+TEST_CASE("RF_GAIN_BALANCE: an input power in dBm stored as W fires", "[rf]") {
+    json p = good_rf();
+    rf_row(p, 0)["inputPower"] = 29.5;  // 0.9 W is 29.5 dBm
+    CHECK(has(V.validate(p), "RF_GAIN_BALANCE", Severity::Suspicious));
+}
+TEST_CASE("RF_GAIN_BALANCE: 0.9 W -> 115 W at 21.1 dB stays quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_GAIN_BALANCE"));
+}
+TEST_CASE("RF_GAIN_BALANCE: powers of different kinds are not compared", "[rf]") {
+    json p = good_rf();
+    rf_row(p, 3)["inputPower"] = 2.5;
+    rf_row(p, 3)["inputPowerKind"] = "peak";  // output stays continuousWave
+    CHECK_FALSE(has_code(V.validate(p), "RF_GAIN_BALANCE"));
+}
+
+// RF_COMPRESSION_ORDER
+TEST_CASE("RF_COMPRESSION_ORDER: P1dB above P3dB at one bias fires", "[rf]") {
+    json p = good_rf();
+    rf_row(p, 1)["outputPower"]["nominal"] = 140;
+    CHECK(has(V.validate(p), "RF_COMPRESSION_ORDER", Severity::Impossible));
+}
+TEST_CASE("RF_COMPRESSION_ORDER: 110 W <= 128 W stays quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_COMPRESSION_ORDER"));
+}
+TEST_CASE("RF_COMPRESSION_ORDER: rows at different supply voltages are not compared", "[rf]") {
+    json p = good_rf();
+    rf_row(p, 1)["outputPower"]["nominal"] = 140;
+    rf_row(p, 1)["supplyVoltage"] = 40;
+    CHECK_FALSE(has_code(V.validate(p), "RF_COMPRESSION_ORDER"));
+}
+
+// RF_POINT_IN_BAND
+TEST_CASE("RF_POINT_IN_BAND: a row above the band fires", "[rf]") {
+    json p = good_rf();
+    rf_row(p, 0)["frequency"]["nominal"] = 4.5e8;
+    CHECK(has(V.validate(p), "RF_POINT_IN_BAND", Severity::Suspicious));
+}
+TEST_CASE("RF_POINT_IN_BAND: 13.56 and 230 MHz in 1.8-250 MHz stay quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_POINT_IN_BAND"));
+}
+TEST_CASE("RF_POINT_IN_BAND: a row at the band edge stays quiet", "[rf]") {
+    json p = good_rf();
+    rf_row(p, 0)["frequency"]["nominal"] = 2.5e8;
+    CHECK_FALSE(has_code(V.validate(p), "RF_POINT_IN_BAND"));
+}
+
+// RF_CW_DISSIPATION
+TEST_CASE("RF_CW_DISSIPATION: a CW loss above P_D fires", "[rf]") {
+    json p = good_rf();
+    rf_el(p)["powerDissipation"] = 20;  // 130 W at 79.6 % dissipates 33.3 W
+    CHECK(has(V.validate(p), "RF_CW_DISSIPATION", Severity::Suspicious));
+}
+TEST_CASE("RF_CW_DISSIPATION: 33.3 W against 182 W stays quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_CW_DISSIPATION"));
+}
+TEST_CASE("RF_CW_DISSIPATION: a dual record sums its die ratings", "[rf]") {
+    json p = rf_dual();
+    for (auto& d : rf_ds(p)["dies"]) d["electrical"]["powerDissipation"] = 20;  // 40 W total
+    CHECK_FALSE(has_code(V.validate(p), "RF_CW_DISSIPATION"));
+    rf_ds(p)["dies"][0]["electrical"]["powerDissipation"] = 10;                // 30 W total
+    CHECK(has(V.validate(p), "RF_CW_DISSIPATION", Severity::Suspicious));
+}
+
+// RF_VSWR_RANGE
+TEST_CASE("RF_VSWR_RANGE: a VSWR below 1 fires", "[rf]") {
+    json p = good_rf();
+    rf_ds(p)["loadMismatch"][0]["vswr"] = {{"minimum", 0.65}};
+    CHECK(has(V.validate(p), "RF_VSWR_RANGE", Severity::Impossible));
+}
+TEST_CASE("RF_VSWR_RANGE: > 65:1 stays quiet", "[rf]") {
+    CHECK_FALSE(has_code(V.validate(good_rf()), "RF_VSWR_RANGE"));
 }

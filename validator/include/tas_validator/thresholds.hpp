@@ -1349,4 +1349,15 @@ inline constexpr double LED_UV_LAMBDA_MAX = 4.3e-7;
 // another emitter's wavelength.
 inline constexpr double LED_VF_PHOTON_RATIO = 0.75;
 
+// --- SAS RF power transistors (rf_transistors.cpp, SAS-RFC 0004) ------------------
+// RF_GAIN_BALANCE: a printed row with P_in, P_out and G_ps restates one ratio three
+// ways, G_ps = 10 log10(P_out / P_in). Datasheets round each figure to three digits
+// (MRF101AN 230 MHz: 0.9 W in, 115 W out, 21.1 dB: 21.06 dB from the powers), which
+// moves the computed gain by well under 0.1 dB; 0.5 dB is a factor 1.12 in power and
+// still catches a gain or power stored in the wrong unit (dBm as W, mW as W, percent).
+inline constexpr double RF_GAIN_BALANCE_DB = 0.5;
+// RF_POINT_IN_BAND: relative slack on the band edges, so a row printed AT an edge
+// (250 MHz on a 1.8-250 MHz part) is never judged outside it by float rounding.
+inline constexpr double RF_BAND_EDGE_REL = 1e-9;
+
 }  // namespace tas::thr

@@ -153,6 +153,7 @@ def part_library_validators():
         ("optocouplers.ndjson", ["semiconductor", "optocoupler"], "SAS", "optocoupler.json"),
         ("thermal_management.ndjson", ["thermalManagement"], "TMAS", "thermalManagement.json"),
         ("leds.ndjson",       ["semiconductor", "led"],    "SAS", "led.json"),
+        ("rf_transistors.ndjson", ["semiconductor", "rfTransistor"], "SAS", "rfTransistor.json"),
         ("filters.ndjson",    ["filter"],                  "FAS", "filter.json"),
         ("rf.ndjson",         ["rf"],                      "RFAS", "rf.json"),
     ]:
@@ -218,7 +219,7 @@ def _summarise_failures(fails: list[tuple[int, str]], cap: int = 5) -> str:
     "thyristors.ndjson", "jfets.ndjson", "optocouplers.ndjson",
     "thermal_management.ndjson",
     "potentiometers.ndjson",
-    "leds.ndjson", "filters.ndjson", "rf.ndjson",
+    "leds.ndjson", "filters.ndjson", "rf.ndjson", "rf_transistors.ndjson",
 ])
 def test_part_library_records_validate(part_library_validators, fname):
     path = DATA / fname
@@ -280,7 +281,7 @@ def _manufacturer_ref(rec):
     "thyristors.ndjson", "jfets.ndjson", "optocouplers.ndjson",
     "thermal_management.ndjson",
     "potentiometers.ndjson",
-    "leds.ndjson", "filters.ndjson",
+    "leds.ndjson", "filters.ndjson", "rf_transistors.ndjson",
 ])
 def test_part_library_references_unique(fname):
     """No (manufacturer, reference) may appear more than once in a part library.

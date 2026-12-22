@@ -2204,6 +2204,40 @@
     "I_F derating vs ambient"
    ]
   },
+  "rf_transistors": {
+   "file": "rf_transistors.ndjson",
+   "wrap": [
+    "semiconductor",
+    "rfTransistor"
+   ],
+   "schema": "https://psma.com/sas/rfTransistor.json",
+   "fields": [
+    "rfCharacteristics.frequencyRange",
+    "rfCharacteristics.supplyVoltage",
+    "rfCharacteristics.ratedOutputPower[].power",
+    "electrical.drainSourceBreakdownVoltage|electrical.drainSourceVoltageRating|dies[].electrical.drainSourceBreakdownVoltage|dies[].electrical.drainSourceVoltageRating",
+    "electrical.gateSourceVoltageRating|dies[].electrical.gateSourceVoltageRating",
+    "electrical.gateThresholdVoltage|dies[].electrical.gateThresholdVoltage",
+    "electrical.gateQuiescentVoltage|dies[].electrical.gateQuiescentVoltage",
+    "electrical.inputCapacitance|dies[].electrical.inputCapacitance",
+    "electrical.outputCapacitance|dies[].electrical.outputCapacitance",
+    "electrical.reverseTransferCapacitance|dies[].electrical.reverseTransferCapacitance",
+    "electrical.powerDissipation|dies[].electrical.powerDissipation",
+    "rfPerformance[].outputPower",
+    "rfPerformance[].powerGain",
+    "rfPerformance[].drainEfficiency",
+    "loadMismatch[].vswr",
+    "thermal.thermalResistanceJunctionCase",
+    "thermal.junctionTemperatureMax",
+    "part.case|part.package"
+   ],
+   "curves": [
+    "curves.cissVsVds|curves.cossVsVds|curves.crssVsVds",
+    "curves.outputPowerVsInputPower|curves.powerGainVsOutputPower|curves.drainEfficiencyVsOutputPower",
+    "curves.thermalImpedance"
+   ],
+   "curves_missing_in_schema": []
+  },
   "filters": {
    "file": "filters.ndjson",
    "wrap": [
@@ -2452,6 +2486,7 @@
   "2026-11-29 axial": "Alf: axial resistors store length + diameter; width/height are not expected for them (diameter satisfies the width and height slots).",
   "2026-11-29 rf families": "Alf approved the RF/LED/filter proposals (TAS/docs/proposals/2026-11-29-*.md, MAS RFC 0022): leds (SAS led), filters (FAS, scored per family key), rf (RFAS antenna) and the balun magnetics fields, as proposed. powerLineFilter scores only the fields the provisional schema implements (leakage current, hipot, choke/X/Y values wait for the datasheet check). Nested bands[] paths and the boolean part.active condition were tested against the C++ scorer.",
   "2026-12-07 series-table rows": "Alf: a series-sheet table row (or column) keyed by the part's own type/size code that prints a field's stored value is valuesReadFromSource (1.0) for that field, not seriesConfirmed (0.6); series-wide statements stay 0.6. Done as data relabels (staging/cleanup/q1207_rules), the scorer is unchanged.",
-  "2026-11-29 rf filters to rfas": "Alf moved RF filters from FAS to RFAS: filters scores the EMI families (powerLineFilter, signalLineFilter) only; the rfFilter fields (response, passbands frequency / insertion loss / return loss or VSWR, attenuation points, power ratings) and the S-parameter gap moved unchanged to rf, scored per family key beside antenna."
+  "2026-11-29 rf filters to rfas": "Alf moved RF filters from FAS to RFAS: filters scores the EMI families (powerLineFilter, signalLineFilter) only; the rfFilter fields (response, passbands frequency / insertion loss / return loss or VSWR, attenuation points, power ratings) and the S-parameter gap moved unchanged to rf, scored per family key beside antenna.",
+  "2026-12-21 rf transistors": "Alf approved SAS-RFC 0004 (SAS rfTransistor, SAS/proposals/rf_power_transistor_DRAFT.md): rf_transistors.ndjson is scored as its own family. Fields are the datasheet's headline RF figures (band, supply, rated power, gain, efficiency, VSWR ruggedness) plus the DC table it shares with a MOSFET; there is no R_DS(on) or gate-charge field to score. A record with no rows scores nothing until parts land."
  }
 }

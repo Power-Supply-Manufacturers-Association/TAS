@@ -64,6 +64,7 @@ FAMILIES = {
     "jfets.ndjson": (["semiconductor", "jfet"], "SAS", "jfet.json", ("semiconductor", "jfet")),
     "optocouplers.ndjson": (["semiconductor", "optocoupler"], "SAS", "optocoupler.json", ("semiconductor", "optocoupler")),
     "leds.ndjson": (["semiconductor", "led"], "SAS", "led.json", ("semiconductor", "led")),
+    "rf_transistors.ndjson": (["semiconductor", "rfTransistor"], "SAS", "rfTransistor.json", ("semiconductor", "rfTransistor")),
     "connector_accessories.ndjson": (["connectorAccessory"], "CONAS", "connectorAccessory.json", "connectorAccessory"),
     "relays.ndjson": (["relay"], "EMAS", "relay.json", "relay"),
     "switches.ndjson": (["switch"], "EMAS", "switch.json", "switch"),

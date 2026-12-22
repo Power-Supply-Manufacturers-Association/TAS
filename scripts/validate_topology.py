@@ -74,7 +74,9 @@ class Check(str, Enum):
 # into the TAS catalogue that holds that kind (each TAS catalogue holds one part type).
 # SAS 'module' is not a switch here: it packs several switch positions under one component
 # name, and a switchRef cannot name one position. Diodes, passives, PEAS 'switch' (mechanical
-# switches) and nested bricks are not gate-driven switches.
+# switches) and nested bricks are not gate-driven switches. SAS 'rfTransistor'
+# (rf_transistors.ndjson) is not one either: it is characterised and used as a linear RF
+# amplifier, never driven by a PWM switchRef.
 SWITCH_SAS_KINDS = frozenset({"mosfet", "igbt", "bjt", "jfet", "thyristor"})
 SWITCH_CATALOGUES = frozenset({"mosfets.ndjson", "igbts.ndjson", "bjts.ndjson",
                                "jfets.ndjson", "thyristors.ndjson"})

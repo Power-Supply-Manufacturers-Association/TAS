@@ -3,6 +3,8 @@
 
 #include "tas_validator/helpers.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cctype>
 #include <map>
 #include <regex>
@@ -32,7 +34,8 @@ void check_family_coherence(const json& ds, const Ctx& ctx, std::vector<Finding>
         desc += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     auto group = [](const std::string& c) -> std::string {
         if (c == "mosfet" || c == "diode" || c == "igbt" || c == "bjt" || c == "thyristor" ||
-            c == "jfet" || c == "optocoupler" || c == "led" || c == "module")
+            c == "jfet" || c == "optocoupler" || c == "led" || c == "module" ||
+            c == "rfTransistor")
             return "semiconductor";
         // A connector ACCESSORY is named after the connector it fits -- that is
         // what an accessory is. "Backshell for ... Connector", "Connector Cap",
@@ -460,15 +463,77 @@ bool is_first_party_exact_part_listing(const std::string& search_url, const std:
            is_per_part_document(datasheet_url, part_number);
 }
 
+// Second exemption (Alf, 2026-12-21): a search URL on the maker's own host whose
+// query is exactly one parameter, and whose decoded value is byte for byte one of
+// the record's manufacturerInfo.orderableCodes[].code, is the maker's own record
+// for that orderable code and is not flagged; no datasheetUrl condition applies.
+// A query for the record's partNumber is NOT covered here: it stays under the
+// 2026-12-07 rule above (which also requires a per-part datasheetUrl).
+// Motivating case: 29,346 Molex connectors cite Molex's data API,
+// search.molex.com/api/search/productdetails?q=<SAP code>, for their
+// orderableCodes; that API record prints the code. Unlike the first exemption the
+// host may be a subdomain of the maker's domain ("search.molex.com"), so the host
+// is judged by its registrable-domain label (the label before the public suffix),
+// with the same "equals the normalised maker name or is its prefix, >= 3 chars"
+// rule as is_maker_host. Third-party hosts, queries for any other code,
+// multi-parameter queries and other makers' hosts stay flagged.
+std::string url_registrable_label(const std::string& url) {
+    static const std::regex RE(R"(^[a-zA-Z][a-zA-Z0-9+.-]*://([^/:?#@]+))");
+    std::smatch m;
+    if (!std::regex_search(url, m, RE)) return "";
+    std::string host;
+    for (char c : m[1].str()) host += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    while (!host.empty() && host.back() == '.') host.pop_back();
+    std::vector<std::string> labels;
+    for (std::size_t start = 0;;) {
+        const auto dot = host.find('.', start);
+        labels.push_back(host.substr(start, dot == std::string::npos ? std::string::npos : dot - start));
+        if (dot == std::string::npos) break;
+        start = dot + 1;
+    }
+    if (labels.size() < 2) return "";
+    // Two-label public suffixes ("co.uk", "com.cn", ...): a second-level label that
+    // is itself a generic registry category under a two-letter country code.
+    static const std::array<const char*, 8> SECOND_LEVEL = {"co", "com", "net", "org",
+                                                            "ac", "gov", "edu", "ne"};
+    const std::string& tld = labels[labels.size() - 1];
+    const std::string& sld = labels[labels.size() - 2];
+    const bool two_label_suffix =
+        tld.size() == 2 && labels.size() >= 3 &&
+        std::find(SECOND_LEVEL.begin(), SECOND_LEVEL.end(), sld) != SECOND_LEVEL.end();
+    return two_label_suffix ? labels[labels.size() - 3] : sld;
+}
+
+bool is_maker_registrable_host(const std::string& url, const std::string& mfr_norm) {
+    const std::string label = url_registrable_label(url);
+    if (label.size() < 3 || mfr_norm.empty()) return false;
+    return mfr_norm.compare(0, label.size(), label) == 0;
+}
+
+bool is_first_party_exact_code_record(const std::string& search_url, const std::string& mfr_norm,
+                                      const std::vector<std::string>& orderable_codes) {
+    if (!is_maker_registrable_host(search_url, mfr_norm)) return false;
+    for (const auto& code : orderable_codes)
+        if (!code.empty() && search_query_is_exactly(search_url, code)) return true;
+    return false;
+}
+
 void check_citation_search_query(const json& ds, const Ctx& ctx, std::vector<Finding>& out) {
     std::string mfr_norm;
     std::string datasheet_url;
     std::string part_number;
+    std::vector<std::string> orderable_codes;
     if (const json* pn = at(ds, "part", "partNumber"); pn != nullptr && pn->is_string())
         part_number = pn->get<std::string>();
     if (ctx.component_obj != nullptr) {
         const json* mi = at(*ctx.component_obj, "manufacturerInfo");
         if (mi != nullptr) mfr_norm = norm_tech(at(*mi, "name"));
+        // orderableCodes per PEAS utils: an array of {code, ...} objects.
+        if (const json* oc = mi != nullptr ? at(*mi, "orderableCodes") : nullptr;
+            oc != nullptr && oc->is_array())
+            for (const auto& c : *oc)
+                if (c.is_object() && c.contains("code") && c["code"].is_string())
+                    orderable_codes.push_back(c["code"].get<std::string>());
         if (mi != nullptr && mi->contains("datasheetUrl") && (*mi)["datasheetUrl"].is_string()) {
             const std::string url = (*mi)["datasheetUrl"].get<std::string>();
             datasheet_url = url;
@@ -491,7 +556,8 @@ void check_citation_search_query(const json& ds, const Ctx& ctx, std::vector<Fin
                 continue;
             const std::string url = p["sourceUrl"].get<std::string>();
             if (is_search_query_url(url) &&
-                !is_first_party_exact_part_listing(url, mfr_norm, part_number, datasheet_url)) {
+                !is_first_party_exact_part_listing(url, mfr_norm, part_number, datasheet_url) &&
+                !is_first_party_exact_code_record(url, mfr_norm, orderable_codes)) {
                 std::string msg = is_first_party_url(url, mfr_norm)
                     ? "datasheetInfo.provenance cites a product-finder/search query on the "
                       "manufacturer's OWN site ('" + url + "'), not a direct link to the "
@@ -1078,10 +1144,12 @@ Verdict PartValidator::validate(const json& part) const {
         else if (semi.contains("led")) run("led", semi["led"], &check_leds);
         else if (semi.contains("module"))
             run("module", semi["module"], &check_power_modules);
+        else if (semi.contains("rfTransistor"))
+            run("rfTransistor", semi["rfTransistor"], &check_rf_transistors);
         else
             throw std::invalid_argument(
                 "semiconductor record has no mosfet/diode/igbt/bjt/thyristor/jfet/optocoupler/"
-                "led/module sub-object");
+                "led/module/rfTransistor sub-object");
     } else {
         // AAS analog ICs. The subtype (operationalAmplifier / comparator / analogSwitch /
         // multiplexer / adc / dac / ...) is the discriminator. It appears either at the top
