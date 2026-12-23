@@ -157,6 +157,30 @@ void check_body_diode_vf(const json& elec, const std::string& where,
     if (!nom) order(mn, "minimum", mx, "maximum");
 }
 
+// The SAS switching and recovery times (Alf ruling 218, 2026-12-23) are PEAS
+// dimensionWithTolerance: typical in nominal, a MAX-column-only value as
+// {maximum}. A printed band is [minimum, maximum] around its typical, so
+// minimum <= nominal <= maximum is what the three words mean; a band that breaks
+// it is a transposed column or a unit slip on one end. Compared on the ends the
+// datasheet prints (band_order_violations); a bare number has no ends.
+const std::vector<const char*> MOSFET_TIMES = {"turnOnDelay", "riseTime", "turnOffDelay",
+                                               "fallTime", "reverseRecoveryTime"};
+const std::vector<const char*> DIODE_TIMES = {"reverseRecoveryTime"};
+
+void check_time_bands(const json& elec, const std::vector<const char*>& keys, const std::string& prefix,
+                      const char* code, const Ctx& ctx, std::vector<Finding>& out, bool& any) {
+    for (const char* k : keys) {
+        const json* f = at(elec, k);
+        if (f == nullptr || f->is_null()) continue;
+        any = true;
+        const std::string l = prefix + k;
+        for (const auto& v : band_order_violations(f, l))
+            emit(out, ctx, code, Severity::Impossible, v.lower_value, v.upper_value,
+                 fmt(l + "." + v.lower + " exceeds its " + v.upper + " [s]", v.lower_value,
+                     v.upper_value));
+    }
+}
+
 }  // namespace
 
 // --- electrical.ambientRatings[] (SAS e2586d7) --------------------------------
@@ -656,6 +680,21 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
     const json* elec = at(datasheet, "electrical");
     auto tjmax_amb = scalar_at(datasheet, {"thermal", "junctionTemperatureMax"});
     const bool integrated_driver = gate_interface(datasheet) == GateInterface::IntegratedDriver;
+    // CHECK MOS_TIME_BAND_ORDER on the package block and on every die's block (a
+    // dies[] entry reuses the package electrical shape).
+    {
+        bool any = false;
+        if (elec != nullptr && elec->is_object())
+            check_time_bands(*elec, MOSFET_TIMES, "electrical.", "MOS_TIME_BAND_ORDER", ctx, out, any);
+        if (const json* dies = array_at(datasheet, "dies", "dies"))
+            for (size_t i = 0; i < dies->size(); ++i) {
+                const json* de = at((*dies)[i], "electrical");
+                if (de == nullptr || !de->is_object()) continue;
+                check_time_bands(*de, MOSFET_TIMES, "dies[" + std::to_string(i) + "].electrical.",
+                                 "MOS_TIME_BAND_ORDER", ctx, out, any);
+            }
+        if (!any) skipped.push_back("MOS_TIME_BAND_ORDER");
+    }
     if (elec == nullptr) {
         // A multi-die part carries one electrical block per die and none at package
         // level; each die's ambientRatings are checked against that die's own T_C
@@ -1058,6 +1097,20 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
 void check_power_modules(const json& datasheet, const Ctx& ctx, std::vector<Finding>& out,
                          std::vector<std::string>& skipped) {
     const json* sw = at(datasheet, "electrical", "switch");
+    // CHECK MOD_TIME_BAND_ORDER: a MOSFET-module switch position reuses the
+    // discrete mosfet electrical shape and the co-pack diode the diode shape, so
+    // their switching / recovery times are bands too (see MOSFET_TIMES).
+    {
+        bool any = false;
+        if (sw != nullptr && sw->is_object())
+            check_time_bands(*sw, MOSFET_TIMES, "electrical.switch.", "MOD_TIME_BAND_ORDER", ctx,
+                             out, any);
+        const json* dio = at(datasheet, "electrical", "diode");
+        if (dio != nullptr && dio->is_object())
+            check_time_bands(*dio, DIODE_TIMES, "electrical.diode.", "MOD_TIME_BAND_ORDER", ctx,
+                             out, any);
+        if (!any) skipped.push_back("MOD_TIME_BAND_ORDER");
+    }
     if (sw == nullptr || !sw->is_object()) {
         skipped.push_back("MOD_SWITCH_AMBIENT_RATINGS");
         return;

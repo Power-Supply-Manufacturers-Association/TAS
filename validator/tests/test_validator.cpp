@@ -4991,7 +4991,7 @@ TEST_CASE("PRT_TCO_TM_VS_TF: T_m 150 degC over T_f 73 degC stays quiet", "[prote
 // The good records are SAS examples 08-12, verbatim, wrapped in the PEAS
 // semiconductor discriminator the way TAS/data stores them.
 json good_scr() {  // SAS examples/08_thyristor_scr_bt151_500r.json, verbatim, PEAS-wrapped
-    return json::parse(R"json({"semiconductor":{"thyristor":{"manufacturerInfo":{"name":"WeEn Semiconductors","reference":"BT151-500R","status":"production","description":"SCR, 500 V, 12 A RMS, TO-220AB","datasheetUrl":"https://www.ween-semi.com/datasheet/BT151-500R.pdf","datasheetInfo":{"part":{"partNumber":"BT151-500R","technology":"Si","subType":"scr","case":"TO-220AB","package":"SOT78"},"electrical":{"conductionDirection":"unidirectional","repetitivePeakOffStateVoltage":500,"repetitivePeakReverseVoltage":500,"averageOnStateCurrent":7.5,"rmsOnStateCurrent":12,"onStateCurrentTemperature":109,"onStateCurrentTemperatureReference":"case","surgeOnStateCurrent":[{"current":120,"duration":0.01,"shape":"halfSine"},{"current":132,"duration":0.0083,"shape":"halfSine"}],"currentSquaredTime":72,"currentSquaredTimeDuration":0.01,"criticalRateOfRiseOnStateCurrent":50000000.0,"criticalRateOfRiseOffStateVoltage":{"minimum":50000000.0,"nominal":130000000.0},"criticalRateOfRiseOffStateVoltageTemperature":125,"gateTriggerCurrent":{"nominal":0.002,"maximum":0.015},"latchingCurrent":{"nominal":0.01,"maximum":0.04},"holdingCurrent":{"nominal":0.007,"maximum":0.02},"gateTriggerVoltage":{"nominal":0.6,"maximum":1.5},"peakGateCurrent":2,"peakGateReverseVoltage":5,"peakGatePower":5,"averageGatePower":0.5,"onStateVoltage":{"nominal":1.4,"maximum":1.75},"onStateVoltageCurrent":23,"offStateCurrent":[{"current":{"nominal":0.0001,"maximum":0.0005},"voltage":500,"temperature":125}],"gateControlledTurnOnTime":2e-06,"circuitCommutatedTurnOffTime":7e-05},"thermal":{"thermalResistanceJunctionCase":1.3,"thermalResistanceJunctionAmbient":60,"junctionTemperatureMax":125},"mechanical":{"case":"TO-220AB","pinout":[{"pin":"1","name":"K","function":"cathode"},{"pin":"2","name":"A","function":"anode"},{"pin":"3","name":"G","function":"gate"},{"pin":"mb","name":"A","function":"anode"}]},"provenance":[{"source":"manufacturerDatasheet","sourceName":"WeEn BT151-500R product data sheet (22 February 2018)","sourceUrl":"https://www.ween-semi.com/datasheet/BT151-500R.pdf","retrievedDate":"2026-10-18","verification":"valuesReadFromSource","verificationDate":"2026-10-18","verificationMethod":"Rth(j-mb) recorded as junction-case; dVD/dt gate open, Tj 125 C"}]}}}}})json");
+    return json::parse(R"json({"semiconductor":{"thyristor":{"manufacturerInfo":{"name":"WeEn Semiconductors","reference":"BT151-500R","status":"production","description":"SCR, 500 V, 12 A RMS, TO-220AB","datasheetUrl":"https://www.ween-semi.com/datasheet/BT151-500R.pdf","datasheetInfo":{"part":{"partNumber":"BT151-500R","technology":"Si","subType":"scr","case":"TO-220AB","package":"SOT78"},"electrical":{"conductionDirection":"unidirectional","repetitivePeakOffStateVoltage":500,"repetitivePeakReverseVoltage":500,"averageOnStateCurrent":7.5,"rmsOnStateCurrent":12,"onStateCurrentTemperature":109,"onStateCurrentTemperatureReference":"case","surgeOnStateCurrent":[{"current":120,"duration":0.01,"shape":"halfSine"},{"current":132,"duration":0.0083,"shape":"halfSine"}],"currentSquaredTime":72,"currentSquaredTimeDuration":0.01,"criticalRateOfRiseOnStateCurrent":50000000.0,"criticalRateOfRiseOffStateVoltage":{"minimum":50000000.0,"nominal":130000000.0},"criticalRateOfRiseOffStateVoltageTemperature":125,"gateTriggerCurrent":{"nominal":0.002,"maximum":0.015},"latchingCurrent":{"nominal":0.01,"maximum":0.04},"holdingCurrent":{"nominal":0.007,"maximum":0.02},"gateTriggerVoltage":{"nominal":0.6,"maximum":1.5},"peakGateCurrent":2,"peakGateReverseVoltage":5,"peakGatePower":5,"averageGatePower":0.5,"onStateVoltage":{"nominal":1.4,"maximum":1.75},"onStateVoltageCurrent":23,"offStateCurrent":[{"current":{"nominal":0.0001,"maximum":0.0005},"voltage":500,"temperature":125}],"gateControlledTurnOnTime":{"nominal":2e-06},"circuitCommutatedTurnOffTime":{"nominal":7e-05}},"thermal":{"thermalResistanceJunctionCase":1.3,"thermalResistanceJunctionAmbient":60,"junctionTemperatureMax":125},"mechanical":{"case":"TO-220AB","pinout":[{"pin":"1","name":"K","function":"cathode"},{"pin":"2","name":"A","function":"anode"},{"pin":"3","name":"G","function":"gate"},{"pin":"mb","name":"A","function":"anode"}]},"provenance":[{"source":"manufacturerDatasheet","sourceName":"WeEn BT151-500R product data sheet (22 February 2018)","sourceUrl":"https://www.ween-semi.com/datasheet/BT151-500R.pdf","retrievedDate":"2026-10-18","verification":"valuesReadFromSource","verificationDate":"2026-10-18","verificationMethod":"Rth(j-mb) recorded as junction-case; dVD/dt gate open, Tj 125 C"}]}}}}})json");
 }
 json good_triac() {  // SAS examples/09_thyristor_triac_bta16_600b.json, verbatim, PEAS-wrapped
     return json::parse(R"json({"semiconductor":{"thyristor":{"manufacturerInfo":{"name":"WeEn Semiconductors","reference":"BTA16-600B","status":"production","description":"4Q triac, 600 V, 16 A RMS, isolated TO-220","datasheetUrl":"https://www.ween-semi.com/datasheet/BTA16-600B.pdf","datasheetInfo":{"part":{"partNumber":"BTA16-600B","technology":"Si","subType":"triac","case":"TO-220","package":"IITO220"},"electrical":{"conductionDirection":"bidirectional","repetitivePeakOffStateVoltage":600,"rmsOnStateCurrent":16,"onStateCurrentTemperature":112,"onStateCurrentTemperatureReference":"case","surgeOnStateCurrent":[{"current":160,"duration":0.02,"shape":"fullSine"},{"current":176,"duration":0.0167,"shape":"fullSine"}],"currentSquaredTime":128,"currentSquaredTimeDuration":0.01,"criticalRateOfRiseOnStateCurrent":50000000.0,"criticalRateOfRiseOffStateVoltage":{"minimum":500000000.0},"criticalRateOfRiseOffStateVoltageTemperature":125,"criticalRateOfChangeCommutatingCurrent":2000,"quadrantRatings":[{"quadrant":"Q1","gateTriggerCurrent":{"minimum":0.01,"maximum":0.05},"latchingCurrent":{"maximum":0.06}},{"quadrant":"Q2","gateTriggerCurrent":{"minimum":0.01,"maximum":0.05},"latchingCurrent":{"maximum":0.09}},{"quadrant":"Q3","gateTriggerCurrent":{"minimum":0.01,"maximum":0.05},"latchingCurrent":{"maximum":0.06}},{"quadrant":"Q4","gateTriggerCurrent":{"minimum":0.01,"maximum":0.07},"latchingCurrent":{"maximum":0.09}}],"holdingCurrent":{"maximum":0.06},"gateTriggerVoltage":{"nominal":0.7,"maximum":1.0},"peakGateCurrent":2,"peakGatePower":5,"averageGatePower":0.5,"onStateVoltage":{"nominal":1.22,"maximum":1.5},"onStateVoltageCurrent":20,"offStateCurrent":[{"current":{"maximum":5e-06},"voltage":600,"temperature":25},{"current":{"nominal":0.0004,"maximum":0.002},"voltage":600,"temperature":150}],"isolationVoltage":2500,"isolationCapacitance":1e-11},"thermal":{"thermalResistanceJunctionAmbient":60,"junctionTemperatureMax":150},"mechanical":{"case":"TO-220","pinout":[{"pin":"1","name":"T1","function":"mainTerminal1"},{"pin":"2","name":"T2","function":"mainTerminal2"},{"pin":"3","name":"G","function":"gate"},{"pin":"mb","name":"n.c.","function":"mechanical"}]},"provenance":[{"source":"manufacturerDatasheet","sourceName":"WeEn BTA16-600B product data sheet Rev.02 (30 May 2023)","sourceUrl":"https://www.ween-semi.com/datasheet/BTA16-600B.pdf","retrievedDate":"2026-10-18","verification":"valuesReadFromSource","verificationDate":"2026-10-18","verificationMethod":"IGT/IL per quadrant at VD 12 V, Tj 25 C; dVD/dt gate open; Rth(j-h) 1.9 K/W not recorded (heatsink, not case)"}]},"orderCode":"BTA16-600BQ"}}}})json");
@@ -8185,3 +8185,139 @@ TEST_CASE("MOS_INTEGRATED_DRIVER_GATE: a generic GaN threshold beside gate figur
     CHECK(has(V.validate(two), code, Severity::Suspicious));
 }
 
+
+
+// --- SAS switching / recovery times as dimensionWithTolerance (Alf ruling 218, ABT #3049) ---
+// The fixtures are the records above with ONLY the timing fields set per case. Values:
+// TI LMG3422R030 (SNOSDA7G p9, 400 V, 10 A, SAS examples/24): td(on) 32 typ / 52 max,
+// tr 2.5 / 4, td(off) 44 / 65 ns, tf 21 ns in the MAX column only.
+namespace {
+std::size_t count_code(const Verdict& v, const std::string& code) {
+    return static_cast<std::size_t>(std::count_if(v.findings.begin(), v.findings.end(),
+                                                  [&](const Finding& f) { return f.code == code; }));
+}
+json lmg3422_times() {
+    return json::parse(R"({"turnOnDelay": {"nominal": 3.2e-8, "maximum": 5.2e-8},
+                           "riseTime": {"nominal": 2.5e-9, "maximum": 4e-9},
+                           "turnOffDelay": {"nominal": 4.4e-8, "maximum": 6.5e-8},
+                           "fallTime": {"maximum": 2.1e-8}})");
+}
+json trr_diode(const json& trr) {
+    json p = json::parse(R"json({"semiconductor": {"diode": {"manufacturerInfo": {
+      "name": "Vendor", "reference": "TRR-TEST-1", "datasheetInfo": {
+      "part": {"technology": "Si", "subType": "ultrafast"},
+      "electrical": {"reverseVoltage": 600, "forwardCurrent": 1}}}}}})json");
+    p["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["electrical"]["reverseRecoveryTime"] = trr;
+    return p;
+}
+}  // namespace
+
+TEST_CASE("THY_TIME_POSITIVE: every printed t_gt / t_q figure must be > 0", "[thyristor][ruling218]") {
+    // SAS example 08 (BT151-500R, t_gt {nominal 2 us}, t_q {nominal 70 us}) is quiet.
+    const Verdict good = V.validate(good_scr());
+    CHECK(!has_code(good, "THY_TIME_POSITIVE"));
+    CHECK(!skipped_has(good, "THY_TIME_POSITIVE"));
+    for (const char* k : {"gateControlledTurnOnTime", "circuitCommutatedTurnOffTime"}) {
+        INFO(k);
+        for (const json& bad : {json{{"nominal", 0.0}}, json{{"maximum", -7e-5}},
+                                json{{"minimum", -1e-6}, {"nominal", 7e-5}}, json(0.0)}) {
+            INFO(bad.dump());
+            json p = good_scr();
+            thy_el(p)[k] = bad;
+            const Verdict v = V.validate(p);
+            CHECK(has(v, "THY_TIME_POSITIVE", Severity::Impossible));
+            CHECK_FALSE(v.valid);
+        }
+        // A max-only figure is a legal positive band.
+        json ok = good_scr();
+        thy_el(ok)[k] = json{{"maximum", 1e-4}};
+        CHECK(!has_code(V.validate(ok), "THY_TIME_POSITIVE"));
+    }
+    // A die's own block is checked too.
+    json p = good_scr();
+    json& ds = sas_ds(p, "thyristor");
+    json die = {{"name", "A"}, {"electrical", ds["electrical"]}};
+    die["electrical"]["circuitCommutatedTurnOffTime"] = json{{"nominal", 0.0}};
+    ds["dies"] = json::array({die});
+    ds.erase("electrical");
+    CHECK(has(V.validate(p), "THY_TIME_POSITIVE", Severity::Impossible));
+    // Neither field printed: the check is skipped, never passed.
+    json none = good_scr();
+    thy_el(none).erase("gateControlledTurnOnTime");
+    thy_el(none).erase("circuitCommutatedTurnOffTime");
+    CHECK(skipped_has(V.validate(none), "THY_TIME_POSITIVE"));
+}
+
+TEST_CASE("THY_TIME_BAND_ORDER: a t_gt / t_q band must read minimum <= nominal <= maximum",
+          "[thyristor][ruling218]") {
+    CHECK(!has_code(V.validate(good_scr()), "THY_TIME_BAND_ORDER"));
+    for (const char* k : {"gateControlledTurnOnTime", "circuitCommutatedTurnOffTime"}) {
+        INFO(k);
+        auto with = [&](const json& t) { json p = good_scr(); thy_el(p)[k] = t; return V.validate(p); };
+        CHECK(has(with({{"nominal", 7e-5}, {"maximum", 5e-5}}), "THY_TIME_BAND_ORDER", Severity::Impossible));
+        CHECK(has(with({{"minimum", 8e-5}, {"nominal", 7e-5}}), "THY_TIME_BAND_ORDER", Severity::Impossible));
+        // min > max with no nominal: one finding.
+        CHECK(count_code(with({{"minimum", 1e-4}, {"maximum", 5e-5}}), "THY_TIME_BAND_ORDER") == 1);
+        CHECK(!has_code(with({{"minimum", 5e-5}, {"nominal", 7e-5}, {"maximum", 1e-4}}), "THY_TIME_BAND_ORDER"));
+        CHECK(!has_code(with({{"maximum", 1e-4}}), "THY_TIME_BAND_ORDER"));
+    }
+}
+
+TEST_CASE("MOS_TIME_BAND_ORDER: each switching / body-diode recovery band must be ordered",
+          "[semiconductors][mosfet][ruling218]") {
+    const char* code = "MOS_TIME_BAND_ORDER";
+    // LMG3422R030's printed bands, tf as {maximum} only: quiet.
+    const Verdict good = V.validate(lmg3624(json::object(), lmg3422_times()));
+    CHECK(!has_code(good, code));
+    CHECK(!skipped_has(good, code));
+    for (const char* k : {"turnOnDelay", "riseTime", "turnOffDelay", "fallTime", "reverseRecoveryTime"}) {
+        INFO(k);
+        json t = lmg3422_times();
+        t[k] = {{"nominal", 5.2e-8}, {"maximum", 3.2e-8}};   // typ and max transposed
+        const Verdict v = V.validate(lmg3624(json::object(), t));
+        CHECK(has(v, code, Severity::Impossible));
+        CHECK(count_code(v, code) == 1);
+        CHECK_FALSE(v.valid);
+        // A bare number has no printed ends to order.
+        t[k] = 3.2e-8;
+        CHECK(!has_code(V.validate(lmg3624(json::object(), t)), code));
+    }
+    // Per die (a dies[] entry reuses the package electrical shape).
+    json two = lmg3624(json::object(), json::object());
+    json& ds = two["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"];
+    json die = {{"name", "high side"}, {"electrical", {{"drainSourceVoltage", 650}, {"onResistance", 0.248},
+                                                      {"riseTime", {{"minimum", 4e-9}, {"maximum", 2.5e-9}}}}}};
+    ds["dies"] = json::array({die});
+    ds.erase("electrical");
+    CHECK(has(V.validate(two), code, Severity::Impossible));
+    // No timing field anywhere: skipped.
+    CHECK(skipped_has(V.validate(lmg3624(json::object(), json::object())), code));
+}
+
+TEST_CASE("DIO_TRR_BAND_ORDER: a t_rr band must read minimum <= nominal <= maximum",
+          "[semiconductors][diode][ruling218]") {
+    const char* code = "DIO_TRR_BAND_ORDER";
+    CHECK(has(V.validate(trr_diode({{"nominal", 5e-8}, {"maximum", 3.5e-8}})), code, Severity::Impossible));
+    CHECK(has(V.validate(trr_diode({{"minimum", 4e-8}, {"maximum", 3.5e-8}})), code, Severity::Impossible));
+    // Nexperia 1N4148W prints t_rr 4 ns max only: quiet.
+    CHECK(!has_code(V.validate(trr_diode({{"maximum", 4e-9}})), code));
+    CHECK(!has_code(V.validate(trr_diode({{"minimum", 1e-8}, {"nominal", 2.5e-8}, {"maximum", 3.5e-8}})), code));
+    json none = trr_diode(json{{"maximum", 4e-9}});
+    none["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["electrical"].erase("reverseRecoveryTime");
+    CHECK(skipped_has(V.validate(none), code));
+}
+
+TEST_CASE("MOD_TIME_BAND_ORDER: a module switch position / co-pack diode band must be ordered",
+          "[module][ruling218]") {
+    const char* code = "MOD_TIME_BAND_ORDER";
+    json p = power_module(false);
+    json& el = p["semiconductor"]["module"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
+    CHECK(skipped_has(V.validate(p), code));
+    el["switch"].update(lmg3422_times());
+    CHECK(!has_code(V.validate(p), code));
+    el["switch"]["turnOffDelay"] = {{"nominal", 6.5e-8}, {"maximum", 4.4e-8}};
+    CHECK(has(V.validate(p), code, Severity::Impossible));
+    el["switch"]["turnOffDelay"] = {{"nominal", 4.4e-8}, {"maximum", 6.5e-8}};
+    el["diode"] = {{"reverseRecoveryTime", {{"nominal", 5e-8}, {"maximum", 3e-8}}}};
+    CHECK(has(V.validate(p), code, Severity::Impossible));
+}

@@ -163,4 +163,18 @@ std::optional<double> band_end(const json* dim, const char* end, const std::stri
 std::vector<std::pair<std::string, double>> printed_ends(const json* dim,
                                                         const std::string& label);
 
+// One violated pair of a dimensionWithTolerance's printed band: `lower` ("minimum" or
+// "nominal") is printed above `upper` ("nominal" or "maximum").
+struct BandOrderViolation {
+    std::string lower, upper;
+    double lower_value = 0.0, upper_value = 0.0;
+};
+
+// The pairs of PRINTED ends that break minimum <= nominal <= maximum (each pair
+// compared only when both ends are printed; minimum against maximum only when no
+// nominal is printed, since a nominal makes that pair redundant; a bare number has
+// no ends and yields none). For band-ordering checks whose emit() call site stays in the family file,
+// so the check code is a literal there. MalformedField as band_end().
+std::vector<BandOrderViolation> band_order_violations(const json* dim, const std::string& label);
+
 }  // namespace tas

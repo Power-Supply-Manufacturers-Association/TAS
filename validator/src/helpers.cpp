@@ -294,6 +294,19 @@ std::vector<std::pair<std::string, double>> printed_ends(const json* dim,
     return out;
 }
 
+std::vector<BandOrderViolation> band_order_violations(const json* dim, const std::string& label) {
+    std::vector<BandOrderViolation> out;
+    const auto mn = band_end(dim, "minimum", label);
+    const auto nom = band_end(dim, "nominal", label);
+    const auto mx = band_end(dim, "maximum", label);
+    if (mn && nom && *mn > *nom) out.push_back({"minimum", "nominal", *mn, *nom});
+    if (nom && mx && *nom > *mx) out.push_back({"nominal", "maximum", *nom, *mx});
+    // With a nominal printed, minimum > maximum always breaks one of the two pairs
+    // above (it would only repeat the finding); without one it is the only pair.
+    if (!nom && mn && mx && *mn > *mx) out.push_back({"minimum", "maximum", *mn, *mx});
+    return out;
+}
+
 }  // namespace tas
 
 

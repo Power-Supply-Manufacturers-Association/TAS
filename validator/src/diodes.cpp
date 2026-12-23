@@ -38,6 +38,21 @@ void check_diodes(const json& datasheet, const Ctx& ctx, std::vector<Finding>& o
                elec->contains("breakdownVoltage") || tech_has(tech, "tvs") ||
                tech_has(tech, "transient") || tech_has(tech, "zener") || tech_has(tech, "esd");
 
+    // CHECK DIO_TRR_BAND_ORDER. reverseRecoveryTime is a PEAS dimensionWithTolerance
+    // (Alf ruling 218, 2026-12-23): the typical in nominal, a MAX-column-only t_rr
+    // as {maximum}. minimum <= nominal <= maximum is what the three words mean; a
+    // band that breaks it is a transposed column or a unit slip on one end.
+    // Compared on the printed ends; a bare number has none.
+    if (const json* trr = at(*elec, "reverseRecoveryTime"); trr != nullptr && !trr->is_null()) {
+        const std::string l = "electrical.reverseRecoveryTime";
+        for (const auto& v : band_order_violations(trr, l))
+            emit(out, ctx, "DIO_TRR_BAND_ORDER", Severity::Impossible, v.lower_value, v.upper_value,
+                 fmt(l + "." + v.lower + " exceeds its " + v.upper + " [s]", v.lower_value,
+                     v.upper_value));
+    } else {
+        skipped.push_back("DIO_TRR_BAND_ORDER");
+    }
+
     auto Vr = scalar_at(*elec, {"reverseVoltage"});
     auto If = scalar_at(*elec, {"forwardCurrent"});
     auto Vf = scalar_at(*elec, {"forwardVoltage"});

@@ -240,6 +240,33 @@ void check_electrical(const json& e, const std::string& where,
     } else {
         skipped.push_back("THY_BREAKOVER_VS_STANDOFF");
     }
+
+    // CHECK THY_TIME_POSITIVE and THY_TIME_BAND_ORDER. t_gt and t_q are PEAS
+    // dimensionWithTolerance (Alf ruling 218, 2026-12-23), which cannot carry the
+    // exclusiveMinimum 0 the bare-number schema had, so the positivity moves here:
+    // a turn-on or turn-off time is a duration, and every printed figure (minimum,
+    // nominal, maximum, or a bare value) must be > 0. A printed band must also read
+    // minimum <= nominal <= maximum (a transposed column or a one-end unit slip
+    // breaks it).
+    bool any_time = false;
+    for (const char* k : {"gateControlledTurnOnTime", "circuitCommutatedTurnOffTime"}) {
+        const json* f = at(e, k);
+        if (f == nullptr || f->is_null()) continue;
+        any_time = true;
+        const std::string l = where + "." + k;
+        for (const auto& [end, v] : printed_ends(f, l))
+            if (v <= 0)
+                emit(out, ctx, "THY_TIME_POSITIVE", Severity::Impossible, v, 0,
+                     fmt(l + (end == "value" ? std::string() : "." + end) + " [s] is not positive", v));
+        for (const auto& v : band_order_violations(f, l))
+            emit(out, ctx, "THY_TIME_BAND_ORDER", Severity::Impossible, v.lower_value, v.upper_value,
+                 fmt(l + "." + v.lower + " exceeds its " + v.upper + " [s]", v.lower_value,
+                     v.upper_value));
+    }
+    if (!any_time) {
+        skipped.push_back("THY_TIME_POSITIVE");
+        skipped.push_back("THY_TIME_BAND_ORDER");
+    }
 }
 
 }  // namespace
