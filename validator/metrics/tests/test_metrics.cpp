@@ -310,3 +310,41 @@ TEST_CASE("orderable codes: a malformed list is refused, not guessed", "[metrics
     mi["orderableCodes"] = json::array({{{"code", "-/"}}});
     CHECK_THROWS_AS(s.score(rec, "diodes", true, 0.0), MalformedRecord);
 }
+
+// Ruling 216 (2026-12-22, ABT #3049): 'unless' drops a field for the listed values; an
+// absent value keeps it. The MOSFET gate fields are not counted for an integrated-driver
+// part (SAS part.gateInterface 'integratedDriver'), whose sheet prints no V_GS(th) / Q_g.
+TEST_CASE("an 'unless' field is not counted for the listed value, counted when absent", "[metrics][ruling216]") {
+    const json spec = json::parse(R"({
+      "weights": {"existence": 15, "traced": 25, "fields": 25, "curves": 15, "url": 10, "valid": 10},
+      "catalogues": {"mosfets": {"file": "mosfets.ndjson", "wrap": ["semiconductor", "mosfet"],
+        "fields": ["electrical.drainSourceVoltage", "electrical.onResistance",
+                   {"path": "electrical.gateThresholdVoltage", "unless": {"part.gateInterface": ["integratedDriver"]}},
+                   {"path": "electrical.totalGateCharge", "unless": {"part.gateInterface": ["integratedDriver"]}}]}}
+    })");
+    const Scorer s(spec);
+    auto mos = [](const json& part_extra) {
+        json di;
+        di["part"] = {{"partNumber", "LMG3624"}, {"technology", "GaN"}, {"subType", "nChannel"}};
+        di["part"].update(part_extra);
+        di["electrical"] = {{"drainSourceVoltage", 700}, {"onResistance", 0.155}};
+        json rec;
+        rec["semiconductor"]["mosfet"]["manufacturerInfo"] = {{"name", "Texas Instruments"}, {"reference", "LMG3624"},
+                                                              {"datasheetInfo", di}};
+        return rec;
+    };
+    const auto integrated = s.score(mos({{"gateInterface", "integratedDriver"}}), "mosfets", true, 0.0);
+    REQUIRE(integrated);
+    CHECK(integrated->checks.fields == Approx(1.0));
+    const auto absent = s.score(mos(json::object()), "mosfets", true, 0.0);
+    REQUIRE(absent);
+    CHECK(absent->checks.fields == Approx(0.5));
+    const auto external = s.score(mos({{"gateInterface", "externalGate"}}), "mosfets", true, 0.0);
+    REQUIRE(external);
+    CHECK(external->checks.fields == Approx(0.5));
+    // 'unless' over the $wrap pseudo-path is refused, not silently ignored.
+    CHECK_THROWS_AS(Scorer(json::parse(R"({"weights": {}, "catalogues": {"x": {"wrap": ["a"],
+        "fields": [{"path": "p", "unless": {"$wrap": ["a"]}}]}}})")), std::invalid_argument);
+}
+
+

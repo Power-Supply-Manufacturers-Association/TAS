@@ -247,6 +247,13 @@ inline constexpr double MOS_QG_SUM_SLACK = 1.05;
 inline constexpr double MOS_VTH_SI_LO = 0.14, MOS_VTH_SI_HI = 10.0;
 inline constexpr double MOS_VTH_SIC_LO = 1.5, MOS_VTH_SIC_HI = 6.0;
 inline constexpr double MOS_VTH_GAN_LO = 0.7, MOS_VTH_GAN_HI = 2.5;
+// MOS_INTEGRATED_DRIVER_GATE (ruling 216, 2026-12-22): the typical V_GS(th) band of the
+// fabrication the LMG audit found. A part with an integrated gate driver (SAS
+// part.gateInterface 'integratedDriver', TI LMG3624 / LMG3422R030) has no gate pin and
+// its sheet prints no V_GS(th), C_iss, Q_gs or Q_gd; the deleted rows carried a generic
+// e-mode GaN threshold (typ 1.5-1.9 V, the GaN band above) beside them. Same band as
+// MOS_VTH_GAN so a value any e-mode GaN sheet could print is what gets flagged.
+inline constexpr double MOS_INTDRV_VTH_LO = MOS_VTH_GAN_LO, MOS_INTDRV_VTH_HI = MOS_VTH_GAN_HI;
 // Body-diode / reverse-conduction forward drop |V_SD| [V]. The upper end is 8 V (Alf
 // approved 2026-12-07): legacy Vishay p-channel sheets print a V_SD maximum of
 // 5.5-7.0 V (IRF9630 -6.5 V, IRF9620 -7.0 V, IRF9Z34 -6.3 V), so 5 V would flag real

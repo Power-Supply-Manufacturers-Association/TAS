@@ -594,6 +594,59 @@ bool is_ambient_class_package(const std::string& case_raw, const std::string& mf
     return false;
 }
 
+// SAS mosfet part.gateInterface (SAS d5332e2, ruling 216 of 2026-12-22). Absent is an
+// external gate (the schema's rule); a value other than the two SAS defines is malformed.
+enum class GateInterface { External, IntegratedDriver };
+
+GateInterface gate_interface(const json& datasheet) {
+    const json* part = at(datasheet, "part");
+    if (part == nullptr || !part->is_object()) return GateInterface::External;
+    const auto gi = string_at(*part, "gateInterface", "part.gateInterface");
+    if (!gi || *gi == "externalGate") return GateInterface::External;
+    if (*gi == "integratedDriver") return GateInterface::IntegratedDriver;
+    throw MalformedField("part.gateInterface '" + *gi + "' is neither externalGate nor integratedDriver");
+}
+
+// CHECK MOS_INTEGRATED_DRIVER_GATE (SUSPICIOUS), ruling 216: an integrated-driver part
+// (no gate pin) carrying a typical V_GS(th) inside the e-mode GaN band together with
+// any of C_iss / Q_gs / Q_gd. That is the pattern of the fabricated LMG rows the audit
+// deleted (a generic 1.0/1.5/2.5 V threshold beside invented gate capacitance and
+// charge). SUSPICIOUS, not IMPOSSIBLE: SAS lets an integrated-driver record carry a
+// gate figure printed for the internal FET (LMG3100 prints Q_g), so a real sheet could
+// in principle print these. The typical is the nominal, else the middle of a printed
+// [minimum, maximum]; a lone bound is no typical and the check is skipped.
+void check_integrated_driver_gate(const json& elec, const std::string& where, const Ctx& ctx,
+                                  std::vector<Finding>& out, std::vector<std::string>& skipped) {
+    const json* vthf = at(elec, "gateThresholdVoltage");
+    std::optional<double> typical;
+    if (vthf != nullptr) {
+        if (vthf->is_number()) {
+            typical = vthf->get<double>();
+        } else {
+            const auto nom = band_end(vthf, "nominal", where + "gateThresholdVoltage");
+            const auto mn = band_end(vthf, "minimum", where + "gateThresholdVoltage");
+            const auto mx = band_end(vthf, "maximum", where + "gateThresholdVoltage");
+            if (nom) typical = *nom;
+            else if (mn && mx) typical = 0.5 * (*mn + *mx);
+        }
+    }
+    if (!typical) {
+        skipped.push_back("MOS_INTEGRATED_DRIVER_GATE");
+        return;
+    }
+    std::vector<std::string> gate_figures;
+    for (const char* k : {"inputCapacitance", "gateSourceCharge", "gateDrainCharge"})
+        if (scalar_at(elec, {k})) gate_figures.push_back(k);
+    if (*typical >= thr::MOS_INTDRV_VTH_LO && *typical <= thr::MOS_INTDRV_VTH_HI && !gate_figures.empty()) {
+        std::string list;
+        for (const auto& g : gate_figures) list += (list.empty() ? "" : ", ") + g;
+        emit(out, ctx, "MOS_INTEGRATED_DRIVER_GATE", Severity::Suspicious, *typical, thr::MOS_INTDRV_VTH_HI,
+             fmt("integrated-driver part (no gate pin) carries a generic GaN V_GS(th) [V] beside " + list +
+                     " at " + where + "electrical; its sheet prints no gate threshold",
+                 *typical, thr::MOS_INTDRV_VTH_HI));
+    }
+}
+
 std::string string_or_empty(const json* f) {
     return (f != nullptr && f->is_string()) ? f->get<std::string>() : std::string();
 }
@@ -602,6 +655,7 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
                    std::vector<std::string>& skipped) {
     const json* elec = at(datasheet, "electrical");
     auto tjmax_amb = scalar_at(datasheet, {"thermal", "junctionTemperatureMax"});
+    const bool integrated_driver = gate_interface(datasheet) == GateInterface::IntegratedDriver;
     if (elec == nullptr) {
         // A multi-die part carries one electrical block per die and none at package
         // level; each die's ambientRatings are checked against that die's own T_C
@@ -619,12 +673,15 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
                 auto channel = mosfet_channel(&(*dies)[i], where + "subType");
                 if (!channel) channel = part_channel;
                 check_body_diode_vf(*de, where + "electrical.", channel, ctx, out, skipped);
+                if (integrated_driver) check_integrated_driver_gate(*de, where, ctx, out, skipped);
             }
         }
         skipped.push_back("MOS_*");
         return;
     }
     std::string tech = norm_tech(at(datasheet, "part", "technology"));
+    if (integrated_driver) check_integrated_driver_gate(*elec, "", ctx, out, skipped);
+    else skipped.push_back("MOS_INTEGRATED_DRIVER_GATE");
 
     // CHECK (NEW): capacitance hierarchy Ciss > Coss > Crss > 0.
     auto ciss = scalar_at(*elec, {"inputCapacitance"});

@@ -720,7 +720,37 @@ const std::vector<std::string>* connector_core_fields(const json& datasheet) {
     return &CONTACTED;
 }
 
+// MOSFETs are scored per part.gateInterface (SAS d5332e2, ruling 216 of 2026-12-22).
+// The drain-current rating has two homes since SAS e2586d7: the case-referred
+// continuousDrainCurrent (T_C = 25 C), or -- for a part whose datasheet rates it only
+// board-mounted at an ambient temperature (SO-8, SOT-23, TSOP-6) -- a point under
+// electrical.ambientRatings[]. Counting only the T_C spelling would score every
+// faithfully-migrated T_A-only part 0.75, the same second-spelling blindness as
+// `ratedVoltage|voltageRatedAcMax`. The `[]` path form walks the arrays inside
+// `electrical`.
+// A part whose gate driver is inside the package (gateInterface 'integratedDriver',
+// TI LMG3624 / LMG3422R030 / LMG2610) has no gate pin and its sheet prints no V_GS(th);
+// the schema does not require one, so counting it would score every honest record
+// 0.75 and reward the fabricated threshold the LMG audit removed. Absent or
+// 'externalGate' keeps the four-field list exactly. Any other value is malformed.
+const std::vector<std::string>* mosfet_core_fields(const json& datasheet) {
+    static const std::vector<std::string> GATED = {
+        "onResistance", "drainSourceVoltage",
+        "continuousDrainCurrent|ambientRatings[].points[].continuousDrainCurrent",
+        "gateThresholdVoltage"};
+    static const std::vector<std::string> INTEGRATED_DRIVER = {
+        "onResistance", "drainSourceVoltage",
+        "continuousDrainCurrent|ambientRatings[].points[].continuousDrainCurrent"};
+    const json* part = at(datasheet, "part");
+    if (part == nullptr || !part->is_object()) return &GATED;
+    const auto gi = string_at(*part, "gateInterface", "part.gateInterface");
+    if (!gi || *gi == "externalGate") return &GATED;
+    if (*gi == "integratedDriver") return &INTEGRATED_DRIVER;
+    throw MalformedField("part.gateInterface '" + *gi + "' is neither externalGate nor integratedDriver");
+}
+
 const std::vector<std::string>* core_fields(const std::string& c, const json& datasheet) {
+    if (c == "mosfet") return mosfet_core_fields(datasheet);
     if (c == "diode") return diode_core_fields(datasheet);
     if (c == "connector") return connector_core_fields(datasheet);
     static const std::map<std::string, std::vector<std::string>> M = {
@@ -751,10 +781,8 @@ const std::vector<std::string>* core_fields(const std::string& c, const json& da
         // would score every faithfully-migrated T_A-only part 0.75, the same
         // second-spelling blindness as `ratedVoltage|voltageRatedAcMax` above. The
         // `[]` path form walks the arrays inside `electrical`.
-        {"mosfet",
-         {"onResistance", "drainSourceVoltage",
-          "continuousDrainCurrent|ambientRatings[].points[].continuousDrainCurrent",
-          "gateThresholdVoltage"}},
+        // "mosfet" is not in this map: it is scored per part.gateInterface by
+        // mosfet_core_fields() above, which core_fields() dispatches to first.
         // "diode" is not in this map: it is scored per part.subType by
         // diode_core_fields() above, which core_fields() dispatches to first.
         {"igbt",

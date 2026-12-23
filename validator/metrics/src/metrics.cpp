@@ -138,25 +138,36 @@ bool applies(const std::vector<Scorer::Condition>& when, const json& di, const s
                 hit = true;
                 break;
             }
-        if (!hit) return false;
+        if (hit == c.negate) return false;
     }
     return true;
 }
 
+// 'when' {path: [values]}: the entry applies only when the value at path is one of them (an
+// absent value matches nothing, so the entry does not apply). 'unless' {path: [values]}: the
+// entry does NOT apply when the value at path is one of them (an absent value applies), e.g.
+// a MOSFET gate field is not counted for part.gateInterface 'integratedDriver' (ruling 216).
+// All conditions of both kinds must hold.
 std::vector<Scorer::Condition> parse_when(const json& entry) {
     std::vector<Scorer::Condition> out;
     if (!entry.is_object()) return out;
-    const auto w = entry.find("when");
-    if (w == entry.end() || w->is_null()) return out;
-    if (!w->is_object()) throw std::invalid_argument("metrics spec: 'when' must be an object");
-    for (const auto& kv : w->items()) {
-        if (!kv.value().is_array())
-            throw std::invalid_argument("metrics spec: 'when." + kv.key() + "' must be a list");
-        Scorer::Condition c;
-        c.wrap = kv.key() == "$wrap";
-        if (!c.wrap) c.segs = segments(kv.key());
-        c.allowed.assign(kv.value().begin(), kv.value().end());
-        out.push_back(std::move(c));
+    for (const char* key : {"when", "unless"}) {
+        const bool negate = std::string(key) == "unless";
+        const auto w = entry.find(key);
+        if (w == entry.end() || w->is_null()) continue;
+        if (!w->is_object()) throw std::invalid_argument(std::string("metrics spec: '") + key + "' must be an object");
+        for (const auto& kv : w->items()) {
+            if (!kv.value().is_array())
+                throw std::invalid_argument(std::string("metrics spec: '") + key + "." + kv.key() + "' must be a list");
+            Scorer::Condition c;
+            c.wrap = kv.key() == "$wrap";
+            c.negate = negate;
+            if (c.wrap && negate)
+                throw std::invalid_argument("metrics spec: 'unless.$wrap' is not supported");
+            if (!c.wrap) c.segs = segments(kv.key());
+            c.allowed.assign(kv.value().begin(), kv.value().end());
+            out.push_back(std::move(c));
+        }
     }
     return out;
 }

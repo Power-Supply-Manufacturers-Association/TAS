@@ -7840,3 +7840,82 @@ TEST_CASE("RF_VSWR_RANGE: a VSWR below 1 fires", "[rf]") {
 TEST_CASE("RF_VSWR_RANGE: > 65:1 stays quiet", "[rf]") {
     CHECK_FALSE(has_code(V.validate(good_rf()), "RF_VSWR_RANGE"));
 }
+
+// ---- ruling 216 (2026-12-22, ABT #3049): SAS mosfet part.gateInterface ----------
+// An integrated-driver GaN power stage (TI LMG3624, SLUSFB7C) has no gate pin; its
+// sheet prints no V_GS(th) and SAS does not require one. The record below is SAS
+// example 22's printed values plus the abs-max ID(cnts) TI prints (p5).
+namespace {
+json lmg3624(const json& part_extra, const json& elec_extra) {
+    json p = json::parse(R"json({"semiconductor": {"mosfet": {"manufacturerInfo": {
+      "name": "Texas Instruments", "reference": "LMG3624", "datasheetInfo": {
+      "part": {"partNumber": "LMG3624", "technology": "GaN", "subType": "nChannel"},
+      "electrical": {"drainSourceVoltage": 700, "onResistance": 0.155, "onResistanceId": 3,
+                     "continuousDrainCurrent": 12, "outputCapacitance": 2.9e-11,
+                     "capacitanceMeasurementVds": 400}}}}}})json");
+    json& ds = p["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"];
+    ds["part"].update(part_extra);
+    ds["electrical"].update(elec_extra);
+    return p;
+}
+const json kIntegrated = {{"gateInterface", "integratedDriver"}};
+// The fabricated LMG rows the audit deleted carried exactly this threshold beside
+// invented C_iss / Q_gs / Q_gd (mosfets lines 4, 5; 8115 had Q_gs/Q_gd only).
+const json kFabVth = json::parse(R"({"minimum": 1.0, "nominal": 1.5, "maximum": 2.5})");
+}  // namespace
+
+TEST_CASE("completeness: an integratedDriver MOSFET is not scored on V_GS(th)",
+          "[semiconductors][gateInterface][ruling216]") {
+    // Honest record, no threshold: every core field it can have is present.
+    const Verdict honest = V.validate(lmg3624(kIntegrated, json::object()));
+    CHECK(honest.completeness == 1.0);
+    CHECK(!has_code(honest, "GEN_SPARSE"));
+    // Control: the same record as an external-gate part still lacks its V_GS(th).
+    CHECK(V.validate(lmg3624(json::object(), json::object())).completeness == 0.75);
+    CHECK(V.validate(lmg3624({{"gateInterface", "externalGate"}}, json::object())).completeness == 0.75);
+    // A value SAS does not define is malformed, never read as either interface.
+    CHECK_THROWS_AS(V.validate(lmg3624({{"gateInterface", "cascode"}}, json::object())), MalformedField);
+}
+
+TEST_CASE("MOS_INTEGRATED_DRIVER_GATE: a generic GaN threshold beside gate figures on an integrated-driver part",
+          "[semiconductors][gateInterface][ruling216]") {
+    const char* code = "MOS_INTEGRATED_DRIVER_GATE";
+    // The fabricated pattern, with each gate figure alone.
+    for (const char* k : {"inputCapacitance", "gateSourceCharge", "gateDrainCharge"}) {
+        const Verdict v = V.validate(lmg3624(kIntegrated, {{"gateThresholdVoltage", kFabVth}, {k, 1e-9}}));
+        CHECK(has(v, code, Severity::Suspicious));
+        CHECK(v.valid);   // SUSPICIOUS only
+    }
+    // A bare nominal and a [min, max] middle are typicals too.
+    CHECK(has(V.validate(lmg3624(kIntegrated, {{"gateThresholdVoltage", json{{"nominal", 1.7}}},
+                                               {"gateSourceCharge", 5.8e-9}})),
+              code, Severity::Suspicious));
+    CHECK(has(V.validate(lmg3624(kIntegrated, {{"gateThresholdVoltage", json{{"minimum", 1.0}, {"maximum", 2.2}}},
+                                               {"inputCapacitance", 6e-10}})),
+              code, Severity::Suspicious));
+    // Not flagged: the honest record; Q_g alone without a threshold (LMG3100 prints Q_g);
+    // a threshold with no C_iss / Q_gs / Q_gd; a threshold outside the GaN band.
+    CHECK(!has_code(V.validate(lmg3624(kIntegrated, json::object())), code));
+    CHECK(!has_code(V.validate(lmg3624(kIntegrated, {{"totalGateCharge", 6e-9}})), code));
+    CHECK(!has_code(V.validate(lmg3624(kIntegrated, {{"gateThresholdVoltage", kFabVth}, {"totalGateCharge", 6e-9}})),
+                    code));
+    CHECK(!has_code(V.validate(lmg3624(kIntegrated, {{"gateThresholdVoltage", json{{"nominal", 3.5}}},
+                                                     {"inputCapacitance", 1e-10}})),
+                    code));
+    // Control: an external-gate e-mode GaN FET prints exactly these figures.
+    CHECK(!has_code(V.validate(lmg3624(json::object(), {{"gateThresholdVoltage", kFabVth},
+                                                        {"inputCapacitance", 1.65e-10},
+                                                        {"gateSourceCharge", 2.5e-9}})),
+                    code));
+    // A multi-die integrated-driver part is checked per die.
+    json two = lmg3624(kIntegrated, json::object());
+    json& ds = two["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"];
+    json die = {{"name", "high side"},
+                {"electrical", {{"drainSourceVoltage", 650}, {"onResistance", 0.248},
+                                {"gateThresholdVoltage", kFabVth}, {"gateDrainCharge", 1e-9}}}};
+    ds["dies"] = json::array({die, die});
+    ds["dies"][1]["name"] = "low side";
+    ds.erase("electrical");
+    CHECK(has(V.validate(two), code, Severity::Suspicious));
+}
+

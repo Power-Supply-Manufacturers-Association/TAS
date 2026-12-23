@@ -22,9 +22,23 @@
     "electrical.pulsedDrainCurrent|dies[].electrical.pulsedDrainCurrent",
     "electrical.onResistance|dies[].electrical.onResistance",
     "electrical.onResistanceVgs|dies[].electrical.onResistanceVgs",
-    "electrical.gateThresholdVoltage|dies[].electrical.gateThresholdVoltage",
+    {
+     "path": "electrical.gateThresholdVoltage|dies[].electrical.gateThresholdVoltage",
+     "unless": {
+      "part.gateInterface": [
+       "integratedDriver"
+      ]
+     }
+    },
     "electrical.gateSourceVoltageMax|dies[].electrical.gateSourceVoltageMax",
-    "electrical.totalGateCharge|dies[].electrical.totalGateCharge",
+    {
+     "path": "electrical.totalGateCharge|dies[].electrical.totalGateCharge",
+     "unless": {
+      "part.gateInterface": [
+       "integratedDriver"
+      ]
+     }
+    },
     "electrical.gateSourceCharge|dies[].electrical.gateSourceCharge",
     "electrical.gateDrainCharge|dies[].electrical.gateDrainCharge",
     "electrical.inputCapacitance|dies[].electrical.inputCapacitance",

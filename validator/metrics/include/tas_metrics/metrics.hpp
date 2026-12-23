@@ -106,6 +106,7 @@ public:
 
     struct Condition {
         bool wrap = false;                   // the '$wrap' pseudo-path
+        bool negate = false;                 // from 'unless': the entry does NOT apply when the value is listed
         std::vector<std::string> segs;
         std::vector<json> allowed;
     };
