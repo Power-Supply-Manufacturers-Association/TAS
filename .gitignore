@@ -50,6 +50,10 @@
 # SAS RF power transistors (LDMOS / VDMOS / GaN HEMT), wrapped {"semiconductor": {"rfTransistor": ...}},
 # validated against SAS/schemas/rfTransistor.json (type approved by Alf 2026-12-21).
 !/data/rf_transistors.ndjson
+# SAS power modules (IGBT/SiC/MOSFET half-bridge, sixpack, PIM, ...), {"semiconductor": {"module": ...}} vs SAS/schemas/module.json (Alf approved 2026-12-22).
+!/data/modules.ndjson
+# RFAS RF filters (band-pass, low-pass, SAW, chip RF filters), {"rf": {"rfFilter": ...}} vs RFAS/schemas/rfFilter.json (Alf approved 2026-12-22).
+!/data/rf_filters.ndjson
 # The single consolidated quarantine sink. Per-catalogue quarantine files
 # (*.quarantine_*.ndjson), backups, vendor dumps and staging live local-only.
 !/data/quarantine.ndjson

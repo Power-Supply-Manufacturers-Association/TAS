@@ -75,6 +75,13 @@ THE SEVEN RULES (each one is a defect that actually shipped)
     approved 2026-12-07). Within one list each tier's quantity is strictly above
     the previous one, and every tier quotes the same currency. Refusal.rule is a
     PriceBreakRule member.
+11. FREQUENCY CURVES ARE ONE SWEEP (PEAS frequencyCurve, Alf approved 2026-12-23,
+    docs/proposals/frequency_curves_DRAFT.md section 8). In every frequencyCurves[]
+    entry xData and yData have the same length and xData strictly increases; a dB
+    curve (insertionLoss, returnLoss, crosstalk, commonModeRejection) whose MEDIAN
+    yData is negative is refused as a sign slip (S21 stored as printed instead of
+    as a positive loss). Isolated small negatives (VNA noise near 0 dB) pass and are
+    stored as measured. Refusal.rule is a FrequencyCurveRule member.
 
 WHAT EACH RULE DELIBERATELY DOES *NOT* DO -- a gate that refuses everything is
 as useless as one that refuses nothing, so every rule carries its counter-example:
@@ -581,6 +588,108 @@ _CATALOGUES = [
               _di("rfPerformance", "*", "drainEfficiency", "nominal"), bound=1.0, batch=False),
         Field("rfOutputPower", _di("rfPerformance", "*", "outputPower", "nominal"),
               bound=1e5, batch=False),
+    ]),
+    # ---- SAS power modules (Alf approved modules.ndjson 2026-12-22) ---------------
+    # {"semiconductor": {"module": ...}}: half-bridge, full-bridge, sixpack, PIM, ...
+    # Ratings are PER SWITCH POSITION under electrical.switch, whose shape is the
+    # discrete igbt.json or mosfet.json electrical block (pinned by switchTechnology),
+    # so a field the row's die kind does not have is skipped. The co-pack diode sits
+    # under electrical.diode and the loop-measured energies under
+    # electrical.switchingEnergy. Bounds are unit traps, not typical values: the
+    # largest IGBT/SiC modules stay below 10 kV, 4 kA and ~25 kW P_tot per switch, so a
+    # value written in mV / mA / mW lands past 1e5. R_DS(on) is the mOhm trap: power
+    # modules sit at ~1..100 mOhm and the smallest intelligent modules at a few ohm,
+    # so a mOhm figure written as ohm lands past 100 whenever it is above 100 mOhm.
+    # Energies: the largest 3.3/6.5 kV modules switch a few J, so 20 J catches an
+    # uJ written as J and a mJ written as J from 20 mJ up. Gate charge (C) and
+    # capacitances (F) written in nC / nF land past 1e-3 C and 1e-5 F. Only R_DS(on)
+    # and the capacitances carry a unit: rule 3 can parse ohm and F from a
+    # description, and the integrated NTC's R25 is the same across a whole series,
+    # so giving it a unit would read a real shared 5 kOhm as a minted constant.
+    Catalogue("modules.ndjson", ["semiconductor", "module"], "SAS", "module.json", [
+        Field("collectorEmitterVoltage",
+              _di("electrical", "switch", "collectorEmitterVoltage"), bound=1e5),
+        Field("continuousCollectorCurrent",
+              _di("electrical", "switch", "continuousCollectorCurrent"), bound=1e5),
+        # igbt.json's points branch: each at its own case temperature, so per-row only
+        Field("continuousCollectorCurrentPoint",
+              _di("electrical", "switch", "continuousCollectorCurrent", "*", "value"),
+              bound=1e5, batch=False),
+        Field("collectorEmitterSaturation",
+              _di("electrical", "switch", "collectorEmitterSaturation"), bound=1e3),
+        Field("drainSourceVoltage", _di("electrical", "switch", "drainSourceVoltage"),
+              bound=1e5),
+        Field("continuousDrainCurrent",
+              _di("electrical", "switch", "continuousDrainCurrent"), bound=1e5),
+        # key "onResistance" keeps the LADDER_EXEMPT carve-out: module order codes
+        # print R_DS(on) the way discrete ones do (CAB011M12FM3 = 11 mOhm)
+        Field("onResistance", _di("electrical", "switch", "onResistance"), "OHM",
+              bound=1e2),
+        Field("totalGateCharge", _di("electrical", "switch", "totalGateCharge"),
+              bound=1e-3),
+        Field("inputCapacitance", _di("electrical", "switch", "inputCapacitance"), "F",
+              bound=1e-5),
+        Field("outputCapacitance", _di("electrical", "switch", "outputCapacitance"), "F",
+              bound=1e-5),
+        Field("powerDissipation", _di("electrical", "switch", "powerDissipation"),
+              bound=1e5),
+        Field("diodeReverseVoltage", _di("electrical", "diode", "reverseVoltage"),
+              bound=1e5),
+        Field("diodeForwardCurrent", _di("electrical", "diode", "forwardCurrent"),
+              bound=1e5),
+        Field("diodeForwardVoltage", _di("electrical", "diode", "forwardVoltage"),
+              bound=1e2),
+        Field("turnOnEnergy", _di("electrical", "switchingEnergy", "turnOnEnergy"),
+              bound=2e1),
+        Field("turnOffEnergy", _di("electrical", "switchingEnergy", "turnOffEnergy"),
+              bound=2e1),
+        Field("reverseRecoveryEnergy",
+              _di("electrical", "switchingEnergy", "reverseRecoveryEnergy"), bound=2e1),
+        Field("isolationVoltage", _di("electrical", "isolationVoltage"), bound=1e5),
+        Field("ntcRatedResistance", _di("electrical", "ntcRatedResistance"), bound=1e6),
+    ]),
+    # ---- RFAS RF filters (Alf approved rf_filters.ndjson 2026-12-22) -------------
+    # {"rf": {"rfFilter": ...}}: band-pass, low-pass, SAW, BAW, LTCC chip filters.
+    # Bounds are unit traps, not typical values: no catalogue RF filter passes or
+    # rejects above 1 THz, so a GHz figure written in kHz-as-Hz lands past 1e12; port
+    # impedances sit at 50/75/100 ohm, so a 50 ohm written in mOhm lands past 1e3.
+    # Losses are positive dB (the documented SI exception): no pass band loses 100 dB,
+    # no rejection row reaches 200 dB, and a VSWR above 100 is a return loss in dB.
+    # RF power ratings stay below 10 kW (cavity filters), so a W written in mW lands
+    # past it. Pass bands, rejection rows and power ratings are lists whose entries
+    # sit at different frequencies / conditions, so their values are per-row bounds
+    # only (batch=False). Only the impedance carries a unit: rule 3 can parse ohm
+    # from a description, not dB or Hz.
+    Catalogue("rf_filters.ndjson", ["rf", "rfFilter"], "RFAS", "rfFilter.json", [
+        Field("characteristicImpedance", _di("electrical", "characteristicImpedance"),
+              "OHM", bound=1e3),
+        Field("cutOffFrequency", _di("electrical", "cutOffFrequency"), bound=1e12),
+        Field("passbandFrequencyMin",
+              _di("electrical", "passbands", "*", "frequency", "minimum"),
+              bound=1e12, batch=False),
+        Field("passbandFrequencyMax",
+              _di("electrical", "passbands", "*", "frequency", "maximum"),
+              bound=1e12, batch=False),
+        Field("insertionLoss", _di("electrical", "passbands", "*", "insertionLoss", "maximum"),
+              bound=1e2, batch=False),
+        Field("returnLoss", _di("electrical", "passbands", "*", "returnLoss", "minimum"),
+              bound=1e2, batch=False),
+        Field("vswr", _di("electrical", "passbands", "*", "vswr", "maximum"),
+              bound=1e2, batch=False),
+        Field("attenuationFrequencyMin",
+              _di("electrical", "attenuationPoints", "*", "frequency", "minimum"),
+              bound=1e12, batch=False),
+        Field("attenuationFrequencyMax",
+              _di("electrical", "attenuationPoints", "*", "frequency", "maximum"),
+              bound=1e12, batch=False),
+        Field("attenuationFrequency",
+              _di("electrical", "attenuationPoints", "*", "frequency", "nominal"),
+              bound=1e12, batch=False),
+        Field("attenuation",
+              _di("electrical", "attenuationPoints", "*", "attenuation", "minimum"),
+              bound=2e2, batch=False),
+        Field("rfPower", _di("electrical", "powerRatings", "*", "power"),
+              bound=1e4, batch=False),
     ]),
     # ---- FAS EMI line filters (Alf approved filters.ndjson 2026-12-07) -----------
     # {"filter": {"signalLineFilter"|"powerLineFilter": ...}}: the family key is the
@@ -1263,6 +1372,81 @@ def check_price_breaks(body):
             out.append(Refusal(PriceBreakRule.MIXED_CURRENCY, ident,
                                "%s quotes %s: one priceBreaks list holds one currency"
                                % (where, " and ".join(map(str, currencies)))))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# rule 11 -- what JSON Schema cannot compare in a PEAS frequencyCurve (Alf approved
+# 2026-12-23, docs/proposals/frequency_curves_DRAFT.md section 8)
+# ---------------------------------------------------------------------------
+
+class FrequencyCurveRule(enum.StrEnum):
+    """Refusal.rule of rule 11 (PEAS frequencyCurve). Fixed codes: callers and tests
+    switch on these, never on the message text."""
+    LENGTH_MISMATCH = "11-length-mismatch"          # xData and yData differ in length
+    NOT_INCREASING = "11-frequency-not-increasing"  # xData is not strictly increasing
+    NEGATIVE_DB_MEDIAN = "11-negative-db-median"    # a dB curve's median yData is negative
+
+
+# The frequencyCurveQuantity values whose yData is a positive dB magnitude
+# (PEAS utils.json frequencyCurve: unit is tied to quantity, 'dB' for these four).
+FREQUENCY_CURVE_DB_QUANTITIES = frozenset(
+    {"insertionLoss", "returnLoss", "crosstalk", "commonModeRejection"})
+
+
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _frequency_curve_lists(node, path=""):
+    """(slot path, curve list) for every frequencyCurves list, anywhere in the body."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            p = "%s.%s" % (path, k) if path else k
+            if k == "frequencyCurves" and isinstance(v, list):
+                yield p, v
+            else:
+                yield from _frequency_curve_lists(v, p)
+    elif isinstance(node, list):
+        for i, v in enumerate(node):
+            yield from _frequency_curve_lists(v, "%s[%d]" % (path, i))
+
+
+def check_frequency_curves(body):
+    """Rule 11: each frequencyCurves[] entry is one sweep. The schema checks each array on
+    its own (numbers, >= 2 points, frequency > 0) but cannot compare two arrays, so the
+    pairing (equal lengths), the order (strictly increasing frequency) and the sign of a
+    dB curve are checked here."""
+    ident = identity_of(body) or "<no identity>"
+    out = []
+    for slot, curves in _frequency_curve_lists(body):
+        for c_i, curve in enumerate(curves):
+            if not isinstance(curve, dict):
+                continue          # rule 6: a curve that is not an object fails the schema
+            where = "%s[%d]" % (slot, c_i)
+            xs, ys = curve.get("xData"), curve.get("yData")
+            if not isinstance(xs, list) or not isinstance(ys, list):
+                continue          # rule 6: missing arrays fail the schema
+            if len(xs) != len(ys):
+                out.append(Refusal(FrequencyCurveRule.LENGTH_MISMATCH, ident,
+                                   "%s has %d xData and %d yData points: the arrays are "
+                                   "index-aligned and must have equal length"
+                                   % (where, len(xs), len(ys))))
+            for i in range(1, len(xs)):
+                if _is_number(xs[i - 1]) and _is_number(xs[i]) and xs[i] <= xs[i - 1]:
+                    out.append(Refusal(FrequencyCurveRule.NOT_INCREASING, ident,
+                                       "%s.xData[%d] = %g Hz is not above xData[%d] = %g Hz: "
+                                       "frequency must strictly increase"
+                                       % (where, i, xs[i], i - 1, xs[i - 1])))
+                    break
+            if curve.get("quantity") in FREQUENCY_CURVE_DB_QUANTITIES:
+                vals = [y for y in ys if _is_number(y)]
+                if vals and _median(vals) < 0:
+                    out.append(Refusal(FrequencyCurveRule.NEGATIVE_DB_MEDIAN, ident,
+                                       "%s (%s) has median yData %g dB: losses are stored as "
+                                       "positive dB magnitudes, so a negative median is a "
+                                       "sign slip (S21 stored as printed)"
+                                       % (where, curve.get("quantity"), _median(vals))))
     return out
 
 
@@ -1976,6 +2160,7 @@ class IngestGate:
         refusals += check_orderable_codes(body)
         refusals += check_curve_families(body)
         refusals += check_price_breaks(body)
+        refusals += check_frequency_curves(body)
         refusals += check_citation(body)
         refusals += check_units(body, self.cat.fields)
         if self.cat.disc == ["semiconductor", "mosfet"]:
@@ -3096,6 +3281,43 @@ def _selftest():
                         [_by("SMAJ12AQ", "Diodes Inc."), _by("SMAJ12A-Q", "Diodes Inc.")]))
     results.append(_run("1x  batch: twin from two manufacturers", "ACCEPTED", plain,
                         [_by("SMAJ12AQ", "Diodes Inc."), _by("SMAJ12A-Q", "Bourns")]))
+
+    # -- rule 11: frequency curves (PEAS frequencyCurve) ---------------------
+    def _fc_body(**kw):
+        c = {"quantity": "insertionLoss", "unit": "dB", "basis": "typical",
+             "excitationPort": "IN", "responsePort": "OUT",
+             "conditions": {"referenceImpedance": 50.0},
+             "xData": [1.0e8, 9.15e8, 1.83e9, 2.75e9], "yData": [0.1, 0.4, 35.0, 40.0]}
+        c.update(kw)
+        c = {k: v for k, v in c.items() if v is not None}
+        return {"manufacturerInfo": {"name": "Würth Elektronik", "datasheetInfo": {
+            "part": {"partNumber": "748111009"},
+            "electrical": {"response": "lowPass", "frequencyCurves": [c]}}}}
+
+    def _fc_case(name, body, expect_rules):
+        got = [r.rule for r in check_frequency_curves(body)]
+        ok = (got == expect_rules)
+        print("%-4s %s (rules %s, expected %s)" % ("PASS" if ok else "FAIL", name,
+                                                  [str(g) for g in got],
+                                                  [str(e) for e in expect_rules]))
+        return ok
+
+    results.append(_fc_case("11a frequency curve: valid insertion-loss sweep",
+                            _fc_body(), []))
+    results.append(_fc_case("11b frequency curve: xData and yData differ in length",
+                            _fc_body(yData=[0.1, 0.4, 35.0]),
+                            [FrequencyCurveRule.LENGTH_MISMATCH]))
+    results.append(_fc_case("11c frequency curve: frequency not strictly increasing",
+                            _fc_body(xData=[1.0e8, 1.83e9, 1.83e9, 2.75e9]),
+                            [FrequencyCurveRule.NOT_INCREASING]))
+    results.append(_fc_case("11d frequency curve: dB curve stored as printed (negative)",
+                            _fc_body(yData=[-0.1, -0.4, -35.0, -40.0]),
+                            [FrequencyCurveRule.NEGATIVE_DB_MEDIAN]))
+    results.append(_fc_case("11e frequency curve: isolated VNA-noise negative passes",
+                            _fc_body(yData=[-0.002, 0.4, 35.0, 40.0]), []))
+    results.append(_fc_case("11f frequency curve: impedance is not a dB quantity",
+                            _fc_body(quantity="impedance", unit="Ohm", responsePort=None,
+                                     yData=[50.0, 45.0, 5.0, 2.0]), []))
 
     print("\n%d/%d counter-checks behaved as specified" % (sum(results), len(results)))
     return 0 if all(results) else 1

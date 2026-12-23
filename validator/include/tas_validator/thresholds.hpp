@@ -1331,6 +1331,19 @@ inline constexpr int FLT_LINES_SUS_HI = 64;            // more lines than any fi
 inline constexpr double FLT_PWR_CURRENT_IMP_HI = 1e4;  // > 10 kA
 inline constexpr double FLT_PWR_VOLTAGE_IMP_HI = 1e5;  // > 100 kV
 
+// --- RFAS RF filters (rf_filters.cpp) ---------------------------------------
+// Chip LTCC / SAW / BAW / ceramic / cavity filters (Wurth WE-LPF / WE-BPF, Murata
+// LFL/LFB/SAFxx, Mini-Circuits, TDK): pass-band insertion loss 0.3 .. ~4 dB, worst
+// SAW/BAW sheets ~6 dB; VSWR 1.2 .. ~2.5. A passive filter has no gain, so a
+// negative loss is impossible beyond rounding of a printed typical (0.1 dB).
+inline constexpr double RFF_IL_NEG_TOL_DB = 0.1;  // printed IL below -0.1 dB: gain from a passive part
+inline constexpr double RFF_IL_SUS_HI_DB = 10.0;  // > 10 dB in the pass band: unusual
+inline constexpr double RFF_IL_IMP_HI_DB = 50.0;  // > 50 dB "pass band" is a stop band (or a sign/row slip)
+inline constexpr double RFF_VSWR_SUS_HI = 5.0;    // > 5: |G| > 0.67, not a matched pass band
+// Relative slack on the pass-band edges, so a rejection row printed AT an edge is
+// never judged inside the band by float rounding.
+inline constexpr double RFF_BAND_EDGE_REL = 1e-9;
+
 // --- SAS LEDs (leds.cpp) ------------------------------------------------------
 // Exact SI constants (2019 SI definitions) and the photometric maximum.
 inline constexpr double PLANCK_H = 6.62607015e-34;          // J s

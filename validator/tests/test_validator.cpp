@@ -7841,6 +7841,272 @@ TEST_CASE("RF_VSWR_RANGE: > 65:1 stays quiet", "[rf]") {
     CHECK_FALSE(has_code(V.validate(good_rf()), "RF_VSWR_RANGE"));
 }
 
+
+// --- RFAS RF filters (rf_filters.cpp) ----------------------------------------
+// The good records are two of the nine Wurth rows in
+// staging/vendor_pull/w25_rf_filters/READY1.rf_filters.ndjson: manufacturerInfo,
+// electrical and thermal verbatim (748111009 WE-LPF low-pass with the derived
+// 2f0 / 3f0 rejection rows, 748323024 WE-BPF band-pass); mechanical and the
+// provenance list trimmed to one entry.
+namespace {
+json good_rff_lpf() {
+    return json::parse(R"RFFJ({"rf": {"rfFilter": {"manufacturerInfo": {"name": "Würth Elektronik", "reference": "748111009", "datasheetUrl": "https://www.we-online.com/components/products/datasheet/748111009.pdf", "series": "WE-LPF", "status": "production", "datasheetInfo": {"part": {"partNumber": "748111009", "series": "WE-LPF", "case": "0805", "description": "WE-LPF Multilayer Chip Low-Pass Filter"}, "electrical": {"response": "lowPass", "characteristicImpedance": 50.0, "passbands": [{"frequency": {"minimum": 902000000.0, "maximum": 928000000.0}, "insertionLoss": {"maximum": 0.5}, "vswr": {"maximum": 1.5}}], "attenuationPoints": [{"frequency": {"minimum": 1804000000.0, "maximum": 1856000000.0}, "attenuation": {"minimum": 30.0}}, {"frequency": {"minimum": 2706000000.0, "maximum": 2784000000.0}, "attenuation": {"minimum": 30.0}}]}, "thermal": {"operatingTemperature": {"minimum": -55.0, "maximum": 125.0}}, "provenance": [{"source": "manufacturerDatasheet", "sourceName": "Würth Elektronik datasheet", "sourceUrl": "https://www.we-online.com/components/products/datasheet/748111009.pdf", "retrievedDate": "2026-12-21", "fields": ["electrical.response"], "verification": "valuesReadFromSource", "verificationDate": "2026-12-22"}]}}}}})RFFJ");
+}
+json good_rff_bpf() {
+    return json::parse(R"RFFJ({"rf": {"rfFilter": {"manufacturerInfo": {"name": "Würth Elektronik", "reference": "748323024", "datasheetUrl": "https://www.we-online.com/components/products/datasheet/748323024.pdf", "series": "WE-BPF", "status": "production", "datasheetInfo": {"part": {"partNumber": "748323024", "series": "WE-BPF", "case": "0805", "description": "WE-BPF Multilayer Chip Band-Pass Filter"}, "electrical": {"response": "bandPass", "characteristicImpedance": 50.0, "passbands": [{"frequency": {"minimum": 2400000000.0, "maximum": 2500000000.0}, "insertionLoss": {"maximum": 2.2}, "vswr": {"maximum": 2.0}}], "attenuationPoints": [{"frequency": {"minimum": 500000000.0, "maximum": 1000000000.0}, "attenuation": {"minimum": 25.0}}, {"frequency": {"minimum": 1000000000.0, "maximum": 1700000000.0}, "attenuation": {"minimum": 20.0}}, {"frequency": {"nominal": 2100000000.0}, "attenuation": {"minimum": 10.0}}, {"frequency": {"minimum": 3500000000.0, "maximum": 4000000000.0}, "attenuation": {"minimum": 25.0}}, {"frequency": {"nominal": 4100000000.0}, "attenuation": {"minimum": 30.0}}]}, "thermal": {"operatingTemperature": {"minimum": -55.0, "maximum": 125.0}}, "provenance": [{"source": "manufacturerDatasheet", "sourceName": "Würth Elektronik datasheet", "sourceUrl": "https://www.we-online.com/components/products/datasheet/748323024.pdf", "retrievedDate": "2026-12-21", "fields": ["electrical.response"], "verification": "valuesReadFromSource", "verificationDate": "2026-12-22"}]}}}}})RFFJ");
+}
+json& rff_ds(json& p) { return p["rf"]["rfFilter"]["manufacturerInfo"]["datasheetInfo"]; }
+json& rff_elec(json& p) { return rff_ds(p)["electrical"]; }
+json& rff_pb(json& p) { return rff_elec(p)["passbands"][0]; }
+// A high-pass variant of the band-pass row: pass band 2.4..2.5 GHz, one row below it.
+json good_rff_hpf() {
+    json p = good_rff_bpf();
+    rff_elec(p)["response"] = "highPass";
+    rff_elec(p)["attenuationPoints"] = json::parse(
+        R"([{"frequency": {"minimum": 1.0e9, "maximum": 1.7e9}, "attenuation": {"minimum": 20.0}}])");
+    return p;
+}
+bool rff_quiet(const Verdict& v) {
+    for (const auto& f : v.findings)
+        if (f.code.rfind("RFF_", 0) == 0) return false;
+    return true;
+}
+}  // namespace
+
+TEST_CASE("rf-filter: the Wurth WE-LPF / WE-BPF rows and a high-pass variant carry no RFF finding",
+          "[rf-filter]") {
+    for (const json& p : {good_rff_lpf(), good_rff_bpf(), good_rff_hpf()}) {
+        const Verdict v = V.validate(p);
+        CHECK(v.valid);
+        for (const auto& f : v.findings) {
+            INFO(f.code << ": " << f.message);
+            CHECK(f.severity != Severity::Impossible);
+            CHECK(f.code.rfind("RFF_", 0) != 0);
+        }
+        CHECK(v.completeness == Catch::Approx(1.0));
+    }
+}
+
+TEST_CASE("rf-filter: the dispatcher reaches the rfFilter checks, not a skip", "[rf-filter]") {
+    const Verdict v = V.validate(good_rff_lpf());
+    CHECK(std::find(v.skipped.begin(), v.skipped.end(), "RFF_*") == v.skipped.end());
+    json p = good_rff_lpf();
+    rff_elec(p)["characteristicImpedance"] = -50.0;
+    const Verdict bad = V.validate(p);
+    REQUIRE(has(bad, "RFF_IMPEDANCE", Severity::Impossible));
+    CHECK_FALSE(bad.valid);
+    for (const auto& f : bad.findings)
+        if (f.code == "RFF_IMPEDANCE") {
+            CHECK(f.component == "rfFilter");
+            CHECK(f.reference == "748111009");
+        }
+}
+
+TEST_CASE("rf-filter: family keys parse to the RfFamily enum", "[rf-filter]") {
+    CHECK(rf_family(json::parse(R"({"rfFilter": {}})")) == RfFamily::Filter);
+    CHECK(rf_family(json::parse(R"({"antenna": {}})")) == RfFamily::Antenna);
+    CHECK_FALSE(rf_family(json::object()).has_value());
+    CHECK(std::string(to_string(RfFamily::Filter)) == "rfFilter");
+    CHECK(std::string(to_string(RfFamily::Antenna)) == "antenna");
+}
+
+TEST_CASE("rf-filter: an unknown rf family or two family keys are malformed", "[rf-filter]") {
+    json p = good_rff_lpf();
+    p["rf"]["isolator"] = p["rf"]["rfFilter"];
+    CHECK_THROWS_AS(V.validate(p), MalformedField);  // two keys
+    p["rf"].erase("rfFilter");
+    CHECK_THROWS_AS(V.validate(p), MalformedField);  // unknown key
+}
+
+TEST_CASE("rf-filter: an antenna record is refused, never passed unchecked", "[rf-filter]") {
+    CHECK_THROWS_AS(
+        V.validate(json::parse(R"({"rf": {"antenna": {"manufacturerInfo": {"name": "X",
+            "datasheetInfo": {"part": {"partNumber": "A1"}}}}}})")),
+        std::invalid_argument);
+}
+
+TEST_CASE("rf-filter: an unknown response value is malformed", "[rf-filter]") {
+    json p = good_rff_lpf();
+    rff_elec(p)["response"] = "butterworth";
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+
+TEST_CASE("rf-filter: the empty seed is skipped; no electrical skips RFF_*", "[rf-filter]") {
+    const Verdict seed = V.validate(json::parse(R"({"rf": {}})"));
+    CHECK(seed.findings.empty());
+    CHECK(std::find(seed.skipped.begin(), seed.skipped.end(), "rf:no-datasheetInfo") !=
+          seed.skipped.end());
+    json p = good_rff_lpf();
+    rff_ds(p).erase("electrical");
+    const Verdict v = V.validate(p);
+    CHECK(rff_quiet(v));
+    CHECK(std::find(v.skipped.begin(), v.skipped.end(), "RFF_*") != v.skipped.end());
+}
+
+TEST_CASE("RFF_FREQUENCY_POSITIVE: zero / negative frequencies fire, real ones stay quiet",
+          "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_bpf()), "RFF_FREQUENCY_POSITIVE"));
+    json p = good_rff_bpf();
+    rff_pb(p)["frequency"]["minimum"] = 0.0;
+    CHECK(has(V.validate(p), "RFF_FREQUENCY_POSITIVE", Severity::Impossible));
+    p = good_rff_bpf();
+    rff_elec(p)["attenuationPoints"][2]["frequency"]["nominal"] = -2.1e9;
+    CHECK(has(V.validate(p), "RFF_FREQUENCY_POSITIVE", Severity::Impossible));
+    p = good_rff_bpf();
+    rff_elec(p)["cutOffFrequency"] = 0.0;
+    CHECK(has(V.validate(p), "RFF_FREQUENCY_POSITIVE", Severity::Impossible));
+    p = good_rff_bpf();
+    rff_elec(p)["cutOffFrequency"] = 2.6e9;
+    CHECK_FALSE(has_code(V.validate(p), "RFF_FREQUENCY_POSITIVE"));
+}
+
+TEST_CASE("RFF_BAND_ORDER: a pass band or rejection range with minimum > maximum fires",
+          "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_bpf()), "RFF_BAND_ORDER"));
+    json p = good_rff_bpf();
+    rff_pb(p)["frequency"] = {{"minimum", 2.5e9}, {"maximum", 2.4e9}};
+    CHECK(has(V.validate(p), "RFF_BAND_ORDER", Severity::Impossible));
+    p = good_rff_bpf();
+    rff_pb(p)["frequency"]["nominal"] = 2.6e9;  // centre outside its own edges
+    CHECK(has(V.validate(p), "RFF_BAND_ORDER", Severity::Impossible));
+    p = good_rff_bpf();
+    rff_elec(p)["attenuationPoints"][3]["frequency"] = {{"minimum", 4.0e9}, {"maximum", 3.5e9}};
+    CHECK(has(V.validate(p), "RFF_BAND_ORDER", Severity::Impossible));
+}
+
+TEST_CASE("RFF_TOLERANCE_ORDER: a figure whose minimum exceeds its maximum fires",
+          "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_bpf()), "RFF_TOLERANCE_ORDER"));
+    json p = good_rff_bpf();
+    rff_pb(p)["insertionLoss"] = {{"minimum", 2.5}, {"maximum", 2.2}};
+    CHECK(has(V.validate(p), "RFF_TOLERANCE_ORDER", Severity::Impossible));
+    p = good_rff_bpf();
+    rff_pb(p)["insertionLoss"] = {{"minimum", 1.0}, {"nominal", 1.5}, {"maximum", 2.2}};
+    CHECK_FALSE(has_code(V.validate(p), "RFF_TOLERANCE_ORDER"));
+}
+
+TEST_CASE("RFF_INSERTION_LOSS: negative beyond rounding or absurd fires; > 10 dB is suspicious",
+          "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_bpf()), "RFF_INSERTION_LOSS"));
+    json p = good_rff_bpf();
+    rff_pb(p)["insertionLoss"] = {{"maximum", -0.5}};
+    CHECK(has(V.validate(p), "RFF_INSERTION_LOSS", Severity::Impossible));
+    p = good_rff_bpf();
+    rff_pb(p)["insertionLoss"] = {{"nominal", -0.05}};  // within rounding of a typical
+    CHECK_FALSE(has_code(V.validate(p), "RFF_INSERTION_LOSS"));
+    p = good_rff_bpf();
+    rff_pb(p)["insertionLoss"] = {{"maximum", 80.0}};
+    CHECK(has(V.validate(p), "RFF_INSERTION_LOSS", Severity::Impossible));
+    p = good_rff_bpf();
+    rff_pb(p)["insertionLoss"] = {{"maximum", 12.0}};
+    const Verdict v = V.validate(p);
+    CHECK(has(v, "RFF_INSERTION_LOSS", Severity::Suspicious));
+    CHECK_FALSE(has(v, "RFF_INSERTION_LOSS", Severity::Impossible));
+    CHECK(v.valid);
+}
+
+TEST_CASE("RFF_RETURN_LOSS: a negative return loss fires, a positive one stays quiet",
+          "[rf-filter]") {
+    json p = good_rff_bpf();
+    rff_pb(p)["returnLoss"] = {{"minimum", 10.0}};
+    CHECK_FALSE(has_code(V.validate(p), "RFF_RETURN_LOSS"));
+    rff_pb(p)["returnLoss"] = {{"minimum", -10.0}};
+    CHECK(has(V.validate(p), "RFF_RETURN_LOSS", Severity::Impossible));
+}
+
+TEST_CASE("RFF_VSWR: below 1 is impossible, above 5 suspicious", "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_bpf()), "RFF_VSWR"));
+    json p = good_rff_bpf();
+    rff_pb(p)["vswr"] = {{"maximum", 0.9}};
+    CHECK(has(V.validate(p), "RFF_VSWR", Severity::Impossible));
+    p = good_rff_bpf();
+    rff_pb(p)["vswr"] = {{"nominal", 1.0}};  // a perfect match is the limit, not a violation
+    CHECK_FALSE(has_code(V.validate(p), "RFF_VSWR"));
+    p = good_rff_bpf();
+    rff_pb(p)["vswr"] = {{"maximum", 6.0}};
+    const Verdict v = V.validate(p);
+    CHECK(has(v, "RFF_VSWR", Severity::Suspicious));
+    CHECK_FALSE(has(v, "RFF_VSWR", Severity::Impossible));
+}
+
+TEST_CASE("RFF_ATTENUATION: a negative rejection fires", "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_bpf()), "RFF_ATTENUATION"));
+    json p = good_rff_bpf();
+    rff_elec(p)["attenuationPoints"][0]["attenuation"] = {{"minimum", -25.0}};
+    CHECK(has(V.validate(p), "RFF_ATTENUATION", Severity::Impossible));
+}
+
+TEST_CASE("RFF_IMPEDANCE: zero port impedance fires, 50 ohm stays quiet", "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_bpf()), "RFF_IMPEDANCE"));
+    json p = good_rff_bpf();
+    rff_elec(p)["characteristicImpedance"] = 0.0;
+    CHECK(has(V.validate(p), "RFF_IMPEDANCE", Severity::Impossible));
+}
+
+TEST_CASE("RFF_POWER: a negative power rating fires, a positive one stays quiet",
+          "[rf-filter]") {
+    json p = good_rff_bpf();
+    rff_elec(p)["powerRatings"] = json::parse(R"([{"power": 0.5, "temperature": 25.0}])");
+    CHECK_FALSE(has_code(V.validate(p), "RFF_POWER"));
+    rff_elec(p)["powerRatings"][0]["power"] = -0.5;
+    CHECK(has(V.validate(p), "RFF_POWER", Severity::Impossible));
+}
+
+TEST_CASE("RFF_STOPBAND_SIDE: low-pass rejection below its pass band fires", "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_lpf()), "RFF_STOPBAND_SIDE"));
+    json p = good_rff_lpf();
+    rff_elec(p)["attenuationPoints"][0]["frequency"] = {{"minimum", 4.0e8}, {"maximum", 5.0e8}};
+    CHECK(has(V.validate(p), "RFF_STOPBAND_SIDE", Severity::Impossible));
+    // A row starting exactly AT the upper edge is above the pass band, not in it.
+    p = good_rff_lpf();
+    rff_elec(p)["attenuationPoints"][0]["frequency"] = {{"minimum", 9.28e8}, {"maximum", 1.5e9}};
+    CHECK(rff_quiet(V.validate(p)));
+}
+
+TEST_CASE("RFF_STOPBAND_SIDE: high-pass rejection above its pass band fires", "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_hpf()), "RFF_STOPBAND_SIDE"));
+    json p = good_rff_hpf();
+    rff_elec(p)["attenuationPoints"][0]["frequency"] = {{"minimum", 3.5e9}, {"maximum", 4.0e9}};
+    CHECK(has(V.validate(p), "RFF_STOPBAND_SIDE", Severity::Impossible));
+}
+
+TEST_CASE("RFF_STOPBAND_SIDE: without a response the side test is skipped, not guessed",
+          "[rf-filter]") {
+    json p = good_rff_lpf();
+    rff_elec(p).erase("response");
+    rff_elec(p)["attenuationPoints"][0]["frequency"] = {{"minimum", 4.0e8}, {"maximum", 5.0e8}};
+    const Verdict v = V.validate(p);
+    CHECK_FALSE(has_code(v, "RFF_STOPBAND_SIDE"));
+    CHECK(std::find(v.skipped.begin(), v.skipped.end(), "RFF_STOPBAND_SIDE") != v.skipped.end());
+}
+
+TEST_CASE("RFF_STOPBAND_IN_PASSBAND: a band-pass rejection row inside its own pass band fires",
+          "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_bpf()), "RFF_STOPBAND_IN_PASSBAND"));
+    json p = good_rff_bpf();
+    rff_elec(p)["attenuationPoints"][2]["frequency"] = {{"nominal", 2.45e9}};
+    CHECK(has(V.validate(p), "RFF_STOPBAND_IN_PASSBAND", Severity::Impossible));
+    p = good_rff_bpf();  // a range overlapping the lower edge
+    rff_elec(p)["attenuationPoints"][1]["frequency"] = {{"minimum", 1.0e9}, {"maximum", 2.45e9}};
+    CHECK(has(V.validate(p), "RFF_STOPBAND_IN_PASSBAND", Severity::Impossible));
+    p = good_rff_bpf();  // a point AT the upper edge is not inside
+    rff_elec(p)["attenuationPoints"][2]["frequency"] = {{"nominal", 2.5e9}};
+    CHECK_FALSE(has_code(V.validate(p), "RFF_STOPBAND_IN_PASSBAND"));
+    // A diplexer's rejection row may sit in another channel's band.
+    p = good_rff_bpf();
+    rff_elec(p)["response"] = "diplexer";
+    rff_elec(p)["attenuationPoints"][2]["frequency"] = {{"nominal", 2.45e9}};
+    CHECK(rff_quiet(V.validate(p)));
+}
+
+TEST_CASE("rf-filter: an inverted operating-temperature range fires GEN_TEMP_ORDER",
+          "[rf-filter]") {
+    CHECK_FALSE(has_code(V.validate(good_rff_lpf()), "GEN_TEMP_ORDER"));
+    json p = good_rff_lpf();
+    rff_ds(p)["thermal"]["operatingTemperature"] = {{"minimum", 125.0}, {"maximum", -55.0}};
+    CHECK(has(V.validate(p), "GEN_TEMP_ORDER", Severity::Impossible));
+}
+
 // ---- ruling 216 (2026-12-22, ABT #3049): SAS mosfet part.gateInterface ----------
 // An integrated-driver GaN power stage (TI LMG3624, SLUSFB7C) has no gate pin; its
 // sheet prints no V_GS(th) and SAS does not require one. The record below is SAS

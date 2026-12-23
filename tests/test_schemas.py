@@ -1784,6 +1784,98 @@ def test_topology_mixed_sign_requirement_reported_not_skipped():
     assert _validate_topology().Check.INPUT_VOLTAGE_SPEC_SIGN_UNDEFINED in codes, errs
 
 
+# ---------------------------------------------------------------------------
+# PEAS frequencyCurve, reached through the two families that carry it
+# (RFAS rfFilter.electrical.frequencyCurves, CONAS familyDataInterface.frequencyCurves)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="session")
+def peas_validator(schemas, registry):
+    return Draft202012Validator(schemas["https://psma.com/peas/peas.json"], registry=registry)
+
+
+def _fc_il(**kw):
+    c = {"quantity": "insertionLoss", "unit": "dB", "basis": "typical",
+         "excitationPort": "IN", "responsePort": "OUT",
+         "conditions": {"referenceImpedance": 50.0, "temperature": 20.0},
+         "xData": [1.0e8, 9.15e8, 1.83e9], "yData": [0.1, 0.4, 35.0]}
+    c.update(kw)
+    return {k: v for k, v in c.items() if v is not None}
+
+
+def _fc_rf_filter(curves):
+    return {"inputs": {"designRequirements": {"name": "915 MHz low-pass", "family": "rfFilter"}},
+            "rf": {"rfFilter": {"manufacturerInfo": {"name": "Würth Elektronik", "datasheetInfo": {
+                "part": {"partNumber": "748111009"},
+                "electrical": {"response": "lowPass", "frequencyCurves": curves}}}}}}
+
+
+def _fc_lan_jack(curves, **family):
+    fd = {"family": "dataInterface", "interfaceStandard": "RJ45", "integratedMagnetics": True,
+          "frequencyCurves": curves}
+    fd.update(family)
+    return {"inputs": {"designRequirements": {}},
+            "connector": {"manufacturerInfo": {"name": "Würth Elektronik", "datasheetInfo": {
+                "part": {"partNumber": "7497011611A"},
+                "electrical": {"dielectricWithstandingVoltage": 1500.0},
+                "mechanical": {"positions": 8},
+                "familyDetails": {k: v for k, v in fd.items() if v is not None}}}}}
+
+
+def _fc_lan(**kw):
+    base = dict(excitationPort="TD", responsePort="J1-J2", conditions={"referenceImpedance": 100.0},
+                xData=[1.0e6, 1.0e7, 1.0e8], yData=[0.6, 0.4, 1.0])
+    base.update(kw)
+    return _fc_il(**base)
+
+
+def test_frequency_curve_rf_filter_valid(peas_validator):
+    assert_valid(peas_validator, _fc_rf_filter([
+        _fc_il(),
+        _fc_il(quantity="returnLoss", responsePort=None, yData=[25.0, 15.0, 1.0]),
+        _fc_il(quantity="impedance", unit="Ohm", responsePort=None, conditions=None, yData=[50.0, 45.0, 5.0]),
+    ]))
+
+
+def test_frequency_curve_lan_jack_valid(peas_validator):
+    assert_valid(peas_validator, _fc_lan_jack([
+        _fc_lan(),
+        _fc_lan(quantity="crosstalk", excitationPort="TX", responsePort="RX"),
+        _fc_lan(quantity="commonModeRejection"),
+    ]))
+
+
+@pytest.mark.parametrize("curve", [
+    pytest.param(_fc_il(quantity="crosstalk"), id="crosstalk-on-filter"),
+    pytest.param(_fc_il(quantity="s21"), id="unknown-quantity"),
+    pytest.param(_fc_il(unit="Ohm"), id="unit-mismatch"),
+    pytest.param(_fc_il(conditions=None), id="dB-without-conditions"),
+    pytest.param(_fc_il(conditions={"temperature": 20.0}), id="dB-without-reference-impedance"),
+    pytest.param(_fc_il(responsePort=None), id="transfer-without-response-port"),
+    pytest.param(_fc_il(quantity="returnLoss", responsePort="OUT"), id="reflection-with-response-port"),
+    pytest.param(_fc_il(xData=[0.0, 9.15e8, 1.83e9]), id="zero-frequency"),
+    pytest.param(_fc_il(xData=[9.15e8], yData=[0.4]), id="one-point"),
+    pytest.param(_fc_il(basis="guaranteed"), id="unknown-basis"),
+    pytest.param(_fc_il(yLabel="IL [dB]"), id="extra-key"),
+    pytest.param(_fc_il(conditions={"referenceImpedance": 50.0, "voltage": 1.0}), id="unknown-condition"),
+    pytest.param(_fc_il(quantity="impedance", unit="Ohm", responsePort=None, conditions=None,
+                        yData=[50.0, -1.0, 5.0]), id="negative-impedance"),
+])
+def test_frequency_curve_rf_filter_invalid(peas_validator, curve):
+    assert_invalid(peas_validator, _fc_rf_filter([curve]))
+
+
+@pytest.mark.parametrize("doc", [
+    pytest.param(_fc_lan_jack([_fc_lan(quantity="impedance", unit="Ohm", responsePort=None)]), id="impedance-on-jack"),
+    pytest.param(_fc_lan_jack([_fc_lan()], interfaceStandard="USB-C"), id="not-rj45"),
+    pytest.param(_fc_lan_jack([_fc_lan()], integratedMagnetics=None), id="magnetics-unstated"),
+    pytest.param(_fc_lan_jack([_fc_lan()], integratedMagnetics=False), id="no-magnetics"),
+    pytest.param(_fc_lan_jack([]), id="empty-array"),
+    pytest.param(_fc_lan_jack([_fc_lan(), _fc_lan()]), id="duplicate-curve"),
+])
+def test_frequency_curve_lan_jack_invalid(peas_validator, doc):
+    assert_invalid(peas_validator, doc)
+
 # --- outputs: where the results at an operating point come from --------------------------
 
 def _results(doc, **fields):

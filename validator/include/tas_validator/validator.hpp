@@ -201,6 +201,14 @@ const char* to_string(FilterFamily f);  // the FAS family key, e.g. "signalLineF
 std::optional<FilterFamily> filter_family(const json& filter_obj);
 void check_signal_line_filters(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 void check_power_line_filters(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
+// RFAS RF parts: {"rf": {"antenna"|"rfFilter": ...}}. The family key is parsed ONCE
+// into RfFamily by rf_family(): nullopt for the empty pre-sourcing seed,
+// MalformedField for an unknown key or more than one. Only rfFilter has checks
+// (rf_filters.cpp); an antenna record is refused by the dispatcher as unjudgeable.
+enum class RfFamily { Antenna, Filter };
+const char* to_string(RfFamily f);  // the RFAS family key, e.g. "rfFilter"
+std::optional<RfFamily> rf_family(const json& rf_obj);
+void check_rf_filters(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 // Shared by relays AND switches: EMAS models both families' switched circuit
 // with the same contactSet/isolation types, so the contact physics lives once
 // (contacts.cpp) instead of being mirrored into two files. Takes the family's

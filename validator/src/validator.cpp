@@ -846,6 +846,11 @@ const std::vector<std::string>* core_fields(const std::string& c, const json& da
         // and the rated-current table.
         {"signalLineFilter", {"ratedCurrent", "ratedVoltageDC", "capacitance|cutOffFrequency"}},
         {"powerLineFilter", {"ratedVoltageAC|ratedVoltageDC", "ratedCurrents"}},
+        // RFAS RF filters: what every RF filter sheet prints -- the response type,
+        // at least one pass band and at least one stop-band rejection row.
+        // characteristicImpedance is not counted: some sheets state it only in the
+        // test-fixture note.
+        {"rfFilter", {"response", "passbands", "attenuationPoints"}},
         // Time bases (TDAS). The oscillator schema requires no electrical field at
         // all, so the manifest comes from what a timing-device datasheet always
         // publishes: the nominal/resonant frequency, an accuracy figure, and the
@@ -1046,7 +1051,7 @@ Verdict PartValidator::validate(const json& part) const {
     static const char* DISCRIMINATORS[] = {
         "magnetic", "capacitor", "resistor", "varistor", "thermistor", "connector", "controller",
         "semiconductor", "timeBase", "relay", "switch", "protection", "potentiometer",
-        "connectorAccessory", "thermalManagement", "filter",
+        "connectorAccessory", "thermalManagement", "filter", "rf",
         "operationalAmplifier", "comparator", "instrumentationAmplifier", "differenceAmplifier",
         "programmableGainAmplifier", "buffer", "sampleHold", "analogSwitch", "multiplexer",
         "adc", "dac", "multiplier", "integrator", "summer", "digitalIsolator",
@@ -1130,6 +1135,27 @@ Verdict PartValidator::validate(const json& part) const {
                 case FilterFamily::PowerLine:
                     run(key, flt[key], &check_power_line_filters);
                     break;
+            }
+        }
+    } else if (part.contains("rf")) {
+        // RFAS: the single family key is the discriminator; rf_family() turns it into
+        // an enum (or throws) and the switch below is exhaustive over it.
+        const json& rf = part["rf"];
+        const std::optional<RfFamily> fam = rf_family(rf);
+        if (!fam) {
+            v.skipped.push_back("rf:no-datasheetInfo");  // empty pre-sourcing seed
+        } else {
+            const char* key = to_string(*fam);
+            switch (*fam) {
+                case RfFamily::Filter:
+                    run(key, rf[key], &check_rf_filters);
+                    break;
+                case RfFamily::Antenna:
+                    // No antenna checks exist yet. Refuse rather than return a verdict
+                    // with nothing checked: "valid" must mean "judged and passed".
+                    throw std::invalid_argument(
+                        "rf.antenna has no Blade Runner checks yet -- an antenna record "
+                        "cannot be judged");
             }
         }
     } else if (part.contains("controller")) {
@@ -1218,7 +1244,7 @@ Verdict PartValidator::validate(const json& part) const {
             throw std::invalid_argument(
                 "no known component discriminator (magnetic/capacitor/resistor/varistor/"
                 "connector/thermistor/relay/switch/protection/potentiometer/connectorAccessory/"
-                "thermalManagement/"
+                "thermalManagement/filter/rf/"
                 "semiconductor/analog-AAS)");
     }
 

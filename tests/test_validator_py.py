@@ -938,3 +938,51 @@ def test_led_forward_voltage_in_kilovolts_is_impossible():
     v = tas_validator.validate(_led({"nominal": 1.2e-3}))
     assert not v.valid
     assert any(f.code == "LED_VF_PHOTON_ENERGY" and f.severity == "IMPOSSIBLE" for f in v.findings)
+
+
+# --- RFAS RF filters ({"rf": {"rfFilter": ...}}) -----------------------------
+def _rf_filter(response="bandPass", rows=None):
+    """Electrical block of Wurth 748323024 (WE-BPF, 2.4-2.5 GHz) as staged in
+    staging/vendor_pull/w25_rf_filters/READY1.rf_filters.ndjson."""
+    if rows is None:
+        rows = [{"frequency": {"minimum": 0.5e9, "maximum": 1.0e9}, "attenuation": {"minimum": 25.0}},
+                {"frequency": {"nominal": 2.1e9}, "attenuation": {"minimum": 10.0}},
+                {"frequency": {"minimum": 3.5e9, "maximum": 4.0e9}, "attenuation": {"minimum": 25.0}}]
+    return {"rf": {"rfFilter": {"manufacturerInfo": {
+        "name": "Würth Elektronik", "reference": "748323024",
+        "datasheetInfo": {"part": {"partNumber": "748323024"},
+                          "electrical": {"response": response, "characteristicImpedance": 50.0,
+                                         "passbands": [{"frequency": {"minimum": 2.4e9, "maximum": 2.5e9},
+                                                        "insertionLoss": {"maximum": 2.2},
+                                                        "vswr": {"maximum": 2.0}}],
+                                         "attenuationPoints": rows},
+                          "thermal": {"operatingTemperature": {"minimum": -55.0, "maximum": 125.0}}}}}}}
+
+
+def test_rf_filter_is_judged_through_the_binding():
+    v = tas_validator.validate(_rf_filter())
+    assert v.valid
+    assert not [f for f in v.findings if f.code.startswith("RFF_")]
+    assert v.completeness == 1.0
+    codes = set(tas_validator.check_codes())
+    for c in ("RFF_FREQUENCY_POSITIVE", "RFF_BAND_ORDER", "RFF_TOLERANCE_ORDER",
+              "RFF_INSERTION_LOSS", "RFF_RETURN_LOSS", "RFF_VSWR", "RFF_ATTENUATION",
+              "RFF_IMPEDANCE", "RFF_POWER", "RFF_STOPBAND_SIDE", "RFF_STOPBAND_IN_PASSBAND"):
+        assert c in codes, c
+
+
+def test_rf_filter_rejection_inside_its_pass_band_is_impossible():
+    rec = _rf_filter(rows=[{"frequency": {"nominal": 2.45e9}, "attenuation": {"minimum": 10.0}}])
+    v = tas_validator.validate(rec)
+    assert not v.valid
+    assert [f for f in v.findings if f.code == "RFF_STOPBAND_IN_PASSBAND"
+            and f.severity == tas_validator.Severity.Impossible and f.component == "rfFilter"]
+
+
+def test_rf_low_pass_rejection_below_its_pass_band_is_impossible():
+    rows = [{"frequency": {"minimum": 4.0e9, "maximum": 4.4e9}, "attenuation": {"minimum": 30.0}}]
+    assert tas_validator.validate(_rf_filter("lowPass", rows)).valid
+    rows = [{"frequency": {"minimum": 1.0e9, "maximum": 1.7e9}, "attenuation": {"minimum": 30.0}}]
+    v = tas_validator.validate(_rf_filter("lowPass", rows))
+    assert not v.valid
+    assert [f for f in v.findings if f.code == "RFF_STOPBAND_SIDE"]

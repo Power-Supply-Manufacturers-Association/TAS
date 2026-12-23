@@ -156,6 +156,7 @@ def part_library_validators():
         ("rf_transistors.ndjson", ["semiconductor", "rfTransistor"], "SAS", "rfTransistor.json"),
         ("filters.ndjson",    ["filter"],                  "FAS", "filter.json"),
         ("rf.ndjson",         ["rf"],                      "RFAS", "rf.json"),
+        ("rf_filters.ndjson", ["rf", "rfFilter"],          "RFAS", "rfFilter.json"),
     ]:
         schema = json.loads((PROTEUS / repo / "schemas" / schema_file).read_text())
         out[fname] = (disc_path, Draft202012Validator(schema, registry=reg))
@@ -220,6 +221,7 @@ def _summarise_failures(fails: list[tuple[int, str]], cap: int = 5) -> str:
     "thermal_management.ndjson",
     "potentiometers.ndjson",
     "leds.ndjson", "filters.ndjson", "rf.ndjson", "rf_transistors.ndjson",
+    "rf_filters.ndjson",
 ])
 def test_part_library_records_validate(part_library_validators, fname):
     path = DATA / fname
@@ -282,6 +284,7 @@ def _manufacturer_ref(rec):
     "thermal_management.ndjson",
     "potentiometers.ndjson",
     "leds.ndjson", "filters.ndjson", "rf_transistors.ndjson",
+    "rf_filters.ndjson",
 ])
 def test_part_library_references_unique(fname):
     """No (manufacturer, reference) may appear more than once in a part library.

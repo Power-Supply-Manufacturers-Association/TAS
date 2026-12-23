@@ -74,6 +74,8 @@ FAMILIES = {
                                   "thermalManagement"),
     # FAS: filter.json validates the {"signalLineFilter"|"powerLineFilter": ...} object.
     "filters.ndjson": (["filter"], "FAS", "filter.json", "filter"),
+    # RFAS: rfFilter.json validates the object under {"rf": {"rfFilter": ...}}.
+    "rf_filters.ndjson": (["rf", "rfFilter"], "RFAS", "rfFilter.json", ("rf", "rfFilter")),
 }
 
 # circuits.ndjson is not a part catalogue and cannot use FAMILIES: a record is a whole CIAS
@@ -90,7 +92,7 @@ CIRCUITS = "circuits.ndjson"
 BLADE_DISCRIMINATORS = {"magnetic", "capacitor", "resistor", "varistor", "connector",
                         "thermistor", "semiconductor", "analog", "controller", "timeBase",
                         "connectorAccessory", "relay", "switch", "protection", "potentiometer",
-                        "thermalManagement", "filter"}
+                        "thermalManagement", "filter", "rf"}
 PEAS_NATIVE_ATOMS = {"behavioral", "transmissionLine"}
 
 
