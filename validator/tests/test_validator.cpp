@@ -561,6 +561,19 @@ TEST_CASE("Semiconductors: MosfetCapHierarchy", "[semiconductors]") {
     CHECK(!v.valid);
 }
 
+TEST_CASE("Semiconductors: MosfetCossAboveCissIsSuspicious", "[semiconductors]") {
+    // ROHM R6003KND3 prints Ciss 185 pF, Coss 205 pF at 25 V; Crss is below both.
+    // Coss >= Ciss is printed on real sheets: SUSPICIOUS, the part stays valid.
+    json p = json::parse(R"json({"semiconductor": {"mosfet": {"manufacturerInfo": {
+      "reference": "X", "datasheetInfo": {"part": {"technology": "Si"},
+      "electrical": {"inputCapacitance": 185e-12, "outputCapacitance": 205e-12,
+                     "reverseTransferCapacitance": 10e-12}}}}}})json");
+    Verdict v = V.validate(p);
+    CHECK(has(v, "MOS_CAP_CISS_COSS", Severity::Suspicious));
+    CHECK(!has(v, "MOS_CAP_HIERARCHY", Severity::Impossible));
+    CHECK(v.valid);
+}
+
 TEST_CASE("Semiconductors: MosfetChargeHierarchy", "[semiconductors]") {
     json p = json::parse(R"json({"semiconductor": {"mosfet": {"manufacturerInfo": {
       "reference": "X", "datasheetInfo": {"part": {"technology": "Si"},

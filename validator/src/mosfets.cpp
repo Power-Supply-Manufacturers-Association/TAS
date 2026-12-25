@@ -984,19 +984,31 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
     if (integrated_driver) check_integrated_driver_gate(*elec, "", ctx, out, skipped);
     else skipped.push_back("MOS_INTEGRATED_DRIVER_GATE");
 
-    // CHECK (NEW): capacitance hierarchy Ciss > Coss > Crss > 0.
+    // CHECK (NEW): capacitance hierarchy. C_rss is C_gd, a component of both
+    // C_iss (C_gs + C_gd) and C_oss (C_ds + C_gd), so Crss > 0, Coss > Crss and
+    // Ciss > Crss are structural: breaking one is IMPOSSIBLE (MOS_CAP_HIERARCHY).
+    // Ciss > Coss is only the usual case, not physics: real sheets print Coss >= Ciss
+    // (ROHM R6003KND3 Ciss 185 pF < Coss 205 pF at 25 V; Infineon IPB083N15N5LF
+    // 160 pF < 740 pF). Stored as printed, flagged SUSPICIOUS under its own code
+    // MOS_CAP_CISS_COSS (Alf ruling 2026-12-25).
     auto ciss = scalar_at(*elec, {"inputCapacitance"});
     auto coss = scalar_at(*elec, {"outputCapacitance"});
     auto crss = scalar_at(*elec, {"reverseTransferCapacitance"});
     if (ciss && coss && crss) {
-        if (!(*ciss > *coss && *coss > *crss && *crss > 0)) {
+        if (!(*crss > 0 && *coss > *crss && *ciss > *crss)) {
             std::ostringstream m;
-            m << "capacitance order violated: require Ciss>Coss>Crss>0; Ciss=" << *ciss
-              << " Coss=" << *coss << " Crss=" << *crss;
+            m << "capacitance order violated: require Crss>0, Coss>Crss, Ciss>Crss; Ciss="
+              << *ciss << " Coss=" << *coss << " Crss=" << *crss;
             emit(out, ctx, "MOS_CAP_HIERARCHY", Severity::Impossible, *crss, 0, m.str());
+        } else if (!(*ciss > *coss)) {
+            std::ostringstream m;
+            m << "Coss >= Ciss (usual order is Ciss>Coss; some sheets print it): Ciss="
+              << *ciss << " Coss=" << *coss << " Crss=" << *crss;
+            emit(out, ctx, "MOS_CAP_CISS_COSS", Severity::Suspicious, *coss, *ciss, m.str());
         }
     } else {
         skipped.push_back("MOS_CAP_HIERARCHY");
+        skipped.push_back("MOS_CAP_CISS_COSS");
     }
 
     // CHECK (NEW): gate-charge hierarchy.
