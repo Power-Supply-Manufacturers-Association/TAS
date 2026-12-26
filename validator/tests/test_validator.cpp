@@ -7709,6 +7709,38 @@ TEST_CASE("MAG_NO_INDUCTANCE: reported per electrical entry, multi-connection pa
                      "MAG_NO_INDUCTANCE") == 2);
 }
 
+TEST_CASE("MAG_NO_INDUCTANCE: a CMC specified by impedance or insertion loss is exempt",
+          "[magnetics][no-inductance]") {
+    // Alf ruling 2026-12-27: chokes sold by ohm-at-100-MHz or insertion loss alone.
+    const json zpts = json::array({{{"impedance", {{"magnitude", 90.0}}}, {"frequency", 1e8}}});
+    const json ilpts = json::array({{{"insertionLoss", 30.0}, {"frequency", 1e6}}});
+    for (const char* k : {"impedancePoints", "differentialModeImpedancePoints",
+                          "commonModeInsertionLossPoints", "differentialModeInsertionLossPoints"}) {
+        CAPTURE(k);
+        json e = feedthrough_entry("commonModeChoke");
+        e[k] = std::string(k).find("Impedance") != std::string::npos ? zpts : ilpts;
+        CHECK_FALSE(has_code(V.validate(noL_part(json::array({e}))), "MAG_NO_INDUCTANCE"));
+    }
+    json f = feedthrough_entry("commonModeChoke");
+    f["commonModeFilter"] = {{"attenuation", 35.0}, {"attenuationTestCondition", "100 MHz"}};
+    CHECK_FALSE(has_code(V.validate(noL_part(json::array({f}))), "MAG_NO_INDUCTANCE"));
+    // A CMC with neither L nor impedance data is still flagged, also with an empty list.
+    CHECK(has(V.validate(noL_part(json::array({feedthrough_entry("commonModeChoke")}))),
+              "MAG_NO_INDUCTANCE", Severity::Suspicious));
+    json empty = feedthrough_entry("commonModeChoke");
+    empty["impedancePoints"] = json::array();
+    CHECK(has(V.validate(noL_part(json::array({empty}))), "MAG_NO_INDUCTANCE",
+              Severity::Suspicious));
+    // The exemption is for chokes only: an inductor with impedance data and no L still fires.
+    for (const char* st : {"inductor", "coupledInductor"}) {
+        CAPTURE(st);
+        json e = feedthrough_entry(st);
+        e["impedancePoints"] = zpts;
+        CHECK(has(V.validate(noL_part(json::array({e}))), "MAG_NO_INDUCTANCE",
+                  Severity::Suspicious));
+    }
+}
+
 TEST_CASE("MAG_NO_INDUCTANCE: quiet on parts that carry L, and on non-inductive subtypes",
           "[magnetics][no-inductance]") {
     // A normal inductor, each dimensionWithTolerance shape and a bare number.

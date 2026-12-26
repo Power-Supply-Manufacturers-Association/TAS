@@ -258,13 +258,33 @@ void check_point(const json& pt, int idx, const json& dims, const std::string& m
     // nominal/minimum/maximum is schema-invalid (PEAS dimensionWithTolerance requires
     // one) and still throws MalformedField from scalar_at below - not a finding.
     // transformer, chipBead, cableCore and balun are characterised by turns ratio or
-    // impedance, not L, and are not examined.
+    // impedance, not L, and are not examined; nor is a commonModeChoke entry that carries
+    // impedance or insertion-loss data (see the exemption below).
     if (subtype == "inductor" || subtype == "commonModeChoke" || subtype == "coupledInductor") {
         const auto it = pt.find("inductance");
         const bool no_l = it == pt.end() || it->is_null();
         const auto ip = pt.find("inductancePoints");
         const bool no_points = ip == pt.end() || !ip->is_array() || ip->empty();
-        if (no_l && no_points)
+        // Exemption (Alf ruling 2026-12-27): a common-mode choke may legitimately be
+        // specified by impedance or insertion loss alone (ohm at 100 MHz, dB curves) - the
+        // 2026-12 triage found 812 of the 2,434 flagged rows were such chokes. Any MAS
+        // CMC impedance / insertion-loss field clears it. Inductors and coupled inductors
+        // have no such alternative and keep the rule.
+        bool cmc_by_impedance = false;
+        if (subtype == "commonModeChoke") {
+            for (const char* k : {"impedancePoints", "differentialModeImpedancePoints",
+                                  "commonModeInsertionLossPoints",
+                                  "differentialModeInsertionLossPoints"}) {
+                const auto f = pt.find(k);
+                if (f != pt.end() && f->is_array() && !f->empty()) cmc_by_impedance = true;
+            }
+            const auto cmf = pt.find("commonModeFilter");
+            if (cmf != pt.end() && cmf->is_object() &&
+                ((cmf->contains("attenuation") && (*cmf)["attenuation"].is_number()) ||
+                 (cmf->contains("cutOffFrequency") && (*cmf)["cutOffFrequency"].is_number())))
+                cmc_by_impedance = true;
+        }
+        if (no_l && no_points && !cmc_by_impedance)
             emit(out, ctx, "MAG_NO_INDUCTANCE", Severity::Suspicious, 0, 0,
                  tag + "inductive entry (subtype '" + subtype +
                      "') stores no inductance; the part may not be an inductive component");
