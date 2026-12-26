@@ -42,8 +42,11 @@ const json* at(const json& node, Keys&&... keys) {
 }
 
 // Extract a scalar from a field that is either a bare number or a
-// {nominal|minimum|maximum} object (preferring nominal, then minimum, then
-// maximum — mirrors the Proteus extract_scalar). Returns:
+// {nominal|minimum|maximum} object, resolved as PEAS resolve_dimensional_values
+// resolves it with preferred = NOMINAL: nominal, else (minimum + maximum) / 2 when
+// both are printed, else maximum, else minimum (Alf ruling 231). A check that needs
+// a particular end of the band asks for it (band_end), never relies on this order.
+// Returns:
 //   - std::nullopt        if the field is absent or JSON null
 //   - the double          if it is a finite number (or such an object member)
 // Throws MalformedField if present-but-uninterpretable (e.g. a string, or an

@@ -591,6 +591,43 @@ void check_generic(const json& ds, const Ctx& ctx, std::vector<Finding>& out) {
         }
     }
 
+    // GEN_RTH_POSITIVE / GEN_RTH_BAND_ORDER: the PEAS semiconductor thermal
+    // resistances (datasheetInfoThermalSemiconductor, also $ref-ed by CTAS) are
+    // dimensionWithTolerance since Alf ruling 231 (2026-12-26). A thermal resistance
+    // is > 0 on every printed end (it replaces the minimum: 0 CTAS carried beside its
+    // $ref, and adds the strictness the schema never had: 0 K/W is no path at all),
+    // and its printed ends read minimum <= nominal <= maximum. Read on the
+    // package-level thermal block and on every dies[].thermal block.
+    {
+        static const char* const RTH[] = {
+            "thermalResistanceJunctionCase", "thermalResistanceJunctionAmbient",
+            "thermalResistanceCaseSink", "thermalResistanceJunctionSolderPoint",
+            "thermalResistanceJunctionLead"};
+        std::vector<std::pair<const json*, std::string>> blocks;
+        if (thermal && thermal->is_object()) blocks.emplace_back(thermal, "thermal.");
+        if (const json* dies = at(ds, "dies"); dies && dies->is_array())
+            for (std::size_t i = 0; i < dies->size(); ++i)
+                if (const json* th = at((*dies)[i], "thermal"); th && th->is_object())
+                    blocks.emplace_back(th, "dies[" + std::to_string(i) + "].thermal.");
+        for (const auto& [th, where] : blocks)
+            for (const char* k : RTH) {
+                const json* r = at(*th, k);
+                if (r == nullptr || r->is_null()) continue;
+                const std::string l = where + k;
+                for (const auto& [end, val] : printed_ends(r, l))
+                    if (val <= 0)
+                        emit(out, ctx, "GEN_RTH_POSITIVE", Severity::Impossible, val, 0,
+                             fmt(l + (end == "value" ? std::string() : "." + end) +
+                                     " [K/W] is not positive",
+                                 val));
+                for (const auto& v : band_order_violations(r, l))
+                    emit(out, ctx, "GEN_RTH_BAND_ORDER", Severity::Impossible, v.lower_value,
+                         v.upper_value,
+                         fmt(l + "." + v.lower + " exceeds its " + v.upper + " [K/W]",
+                             v.lower_value, v.upper_value));
+            }
+    }
+
     // GEN_PROVENANCE_MISSING: every PEAS child must carry a data-provenance trail
     // (datasheetInfo.provenance). A missing/empty trail means the data's origin is
     // untracked — a warning, not a physics violation.

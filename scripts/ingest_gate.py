@@ -220,11 +220,15 @@ class Field:
     (a 3000 F supercapacitor exists; a 1e6 F one does not), and it is the only
     magnitude test that runs by default: see the note on `median_outliers`."""
 
-    __slots__ = ("key", "unit", "segs", "positive", "bound", "batch")
+    __slots__ = ("key", "unit", "segs", "positive", "bound", "batch", "dwt")
 
-    def __init__(self, key, segs, unit=None, positive=True, bound=None, batch=True):
+    def __init__(self, key, segs, unit=None, positive=True, bound=None, batch=True, dwt=False):
         self.key, self.segs, self.unit = key, segs, unit
         self.positive, self.bound = positive, bound
+        # dwt=True: the field is a PEAS dimensionWithTolerance that held a bare number
+        # until a one-shot migration wrapped it (diode V_F, Alf ruling 231). The batch
+        # rules see it resolved (batch_value), so the migration does not blind them.
+        self.dwt = dwt
         # batch=False: rule 5's per-row bound/sign only, kept out of the batch rules
         # (3, 4, median). Used for the values of a points list, whose entries sit at
         # different conditions from row to row and are not one comparable quantity.
@@ -288,7 +292,7 @@ _CATALOGUES = [
         Field("powerDissipation", _di("electrical", "powerDissipation")),
     ]),
     Catalogue("diodes.ndjson", ["semiconductor", "diode"], "SAS", "diode.json", [
-        Field("forwardVoltage", _di("electrical", "forwardVoltage")),
+        Field("forwardVoltage", _di("electrical", "forwardVoltage"), dwt=True),
         Field("reverseVoltage", _di("electrical", "reverseVoltage")),
         Field("forwardCurrent", _di("electrical", "forwardCurrent")),
         # TVS/ESD pulse ratings (SAS-RFC 0003). Bounds are physical ceilings for a
@@ -638,7 +642,7 @@ _CATALOGUES = [
         Field("diodeForwardCurrent", _di("electrical", "diode", "forwardCurrent"),
               bound=1e5),
         Field("diodeForwardVoltage", _di("electrical", "diode", "forwardVoltage"),
-              bound=1e2),
+              bound=1e2, dwt=True),
         Field("turnOnEnergy", _di("electrical", "switchingEnergy", "turnOnEnergy"),
               bound=2e1),
         Field("turnOffEnergy", _di("electrical", "switchingEnergy", "turnOffEnergy"),
@@ -714,6 +718,31 @@ _CATALOGUES = [
         Field("cutOffFrequency", _di("electrical", "cutOffFrequency"), bound=1e12),
     ]),
 ]
+
+# Alf ruling 231 (2026-12-26): the five PEAS semiconductor thermal resistances and the
+# diode reverse leakage became dimensionWithTolerance. They get rule 5's per-row SIGN
+# test on every printed end (check_units). No magnitude bound: none has been agreed for
+# them, and the nearest one in this table (a heat sink's 1e3 K/W) is a different part;
+# a SOT-23 R_th(j-a) is already ~500 K/W. batch=False keeps them out of the cohort
+# rules: one package gives a whole family the same R_th, which is not a minted constant.
+SEMICONDUCTOR_RTH = ("thermalResistanceJunctionCase", "thermalResistanceJunctionAmbient",
+                     "thermalResistanceCaseSink", "thermalResistanceJunctionSolderPoint",
+                     "thermalResistanceJunctionLead")
+for _cat in _CATALOGUES:
+    if _cat.repo == "SAS":
+        for _k in SEMICONDUCTOR_RTH:
+            _cat.fields.append(Field(_k, _di("thermal", _k), batch=False))
+            _cat.fields.append(Field("dies." + _k, _di("dies", "*", "thermal", _k), batch=False))
+    elif _cat.name == "controllers.ndjson":
+        for _k in SEMICONDUCTOR_RTH[:2]:  # CTAS $refs PEAS JC / JA only
+            _cat.fields.append(Field(_k, _di("thermal", _k), batch=False))
+    if _cat.name == "diodes.ndjson":
+        _cat.fields.append(Field("reverseLeakageCurrent",
+                                 _di("electrical", "reverseLeakageCurrent"), batch=False))
+    elif _cat.name == "modules.ndjson":
+        _cat.fields.append(Field("diodeReverseLeakageCurrent",
+                                 _di("electrical", "diode", "reverseLeakageCurrent"),
+                                 batch=False))
 
 CATALOGUES = {c.name: c for c in _CATALOGUES}
 
@@ -1891,26 +1920,59 @@ def check_citation(body):
 # rule 5 -- SI and physically possible (per record; the median test is batch)
 # ---------------------------------------------------------------------------
 
+DWT_ENDS = ("nominal", "minimum", "maximum")
+
+
+def _rule5_values(v, key):
+    """(label, number) pairs rule 5 bounds for one walked value: a bare number, or each
+    printed end of a PEAS dimensionWithTolerance. Until Alf ruling 231 (2026-12-26) an
+    object was skipped, so a dwt field (diode V_F, the semiconductor R_th) carried no
+    bound or sign test at all."""
+    if isinstance(v, bool):
+        return []
+    if isinstance(v, (int, float)):
+        return [(key, v)]
+    if isinstance(v, dict):
+        return [("%s.%s" % (key, end), v[end]) for end in DWT_ENDS
+                if isinstance(v.get(end), (int, float)) and not isinstance(v.get(end), bool)]
+    return []
+
+
+def batch_value(v, f):
+    """The value the batch rules (3, 4, median) see for field `f`. A dwt=True field is
+    resolved as PEAS resolve_dimensional_values resolves it (NOMINAL): nominal, else the
+    midpoint of minimum and maximum, else maximum, else minimum. Every other field is
+    passed through, so an object stays invisible to the batch rules as before."""
+    if not f.dwt or not isinstance(v, dict):
+        return v
+    ends = {k: v[k] for k in DWT_ENDS
+            if isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool)}
+    if "nominal" in ends:
+        return ends["nominal"]
+    if "minimum" in ends and "maximum" in ends:
+        return 0.5 * (ends["maximum"] + ends["minimum"])
+    return ends.get("maximum", ends.get("minimum"))
+
+
 def check_units(body, fields):
     out = []
     ident = identity_of(body) or "<no identity>"
     for f in fields:
-        for v in walk(body, f.segs):
-            if not isinstance(v, (int, float)) or isinstance(v, bool):
-                continue
-            if f.bound is not None and abs(v) > f.bound:
-                out.append(Refusal(5, ident,
-                                   "%s = %r exceeds the largest magnitude this "
-                                   "quantity can physically take (%g). A value in "
-                                   "the wrong SI unit lands here: mOhm written as "
-                                   "Ohm, uH as H, uF as F"
-                                   % (f.key, v, f.bound)))
-            if f.positive and v < 0:
-                out.append(Refusal(5, ident,
-                                   "%s = %r is negative; there is no negative "
-                                   "capacitance, resistance or inductance -- this is "
-                                   "a unit/sign bug in the extractor, not a part"
-                                   % (f.key, v)))
+        for walked in walk(body, f.segs):
+            for label, v in _rule5_values(walked, f.key):
+                if f.bound is not None and abs(v) > f.bound:
+                    out.append(Refusal(5, ident,
+                                       "%s = %r exceeds the largest magnitude this "
+                                       "quantity can physically take (%g). A value in "
+                                       "the wrong SI unit lands here: mOhm written as "
+                                       "Ohm, uH as H, uF as F"
+                                       % (label, v, f.bound)))
+                if f.positive and v < 0:
+                    out.append(Refusal(5, ident,
+                                       "%s = %r is negative; there is no negative "
+                                       "capacitance, resistance or inductance -- this is "
+                                       "a unit/sign bug in the extractor, not a part"
+                                       % (label, v)))
     return out
 
 
@@ -2172,7 +2234,8 @@ class IngestGate:
             return refusals
         self.rows.append((identity_of(body), manufacturer_of(body), series_of(body),
                           description_of(body), body))
-        self.values.append({f.key: first(body, f.segs) for f in self.cat.fields if f.batch})
+        self.values.append({f.key: batch_value(first(body, f.segs), f)
+                            for f in self.cat.fields if f.batch})
         kinds = [(u, classify_citation(u, identity_of(body), e))
                  for u, e in _citations(body)]
         self.cites.append((any(k in NAMES_PART_CITATIONS for _, k in kinds),
@@ -3060,7 +3123,7 @@ def _selftest():
                 outputCapacitance=1.04e-08,
                 reverseTransferCapacitance=1.0400000000000001e-09,
                 capacitanceMeasurementVds=50.0, totalGateCharge=4e-06,
-                bodyDiodeForwardVoltage=0.85, bodyDiodeContinuousCurrent=80)
+                bodyDiodeForwardVoltage={"nominal": 0.85}, bodyDiodeContinuousCurrent=80)
     results.append(_run("7a  the deleted FDMU8100L row (Pd = 0.3 x Vds x Id exactly)",
                         "REFUSED", mos, [fdmu]))
 
@@ -3145,6 +3208,53 @@ def _selftest():
                         [_igbt_ic("TESTIGBT3", [{"value": -50.0, "temperature": 95.0}])]))
     results.append(_run("5n  IGBT IC bare number 5e7 A (unchanged)", "REFUSED", igb,
                         [_igbt_ic("TESTIGBT4", 5.0e7)]))
+
+    # 5o-5t: Alf ruling 231 -- diode V_F / I_R and the semiconductor R_th are PEAS
+    # dimensionWithTolerance. Rule 5 bounds and signs every printed end; before, an
+    # object skipped rule 5 entirely.
+    dio = lambda: IngestGate("diodes.ndjson", validate=False)      # noqa: E731
+    mod = lambda: IngestGate("modules.ndjson", validate=False)     # noqa: E731
+
+    def _dio(pn, electrical, thermal=None):
+        ds = {"part": {"partNumber": pn}, "electrical": electrical}
+        if thermal is not None:
+            ds["thermal"] = thermal
+        return {"semiconductor": {"diode": {"manufacturerInfo": {
+            "name": "Test", "reference": pn,
+            "datasheetUrl": "https://example.com/datasheet/%s.pdf" % pn,
+            "datasheetInfo": ds}}}}
+    results.append(_run("5o  diode V_F {nominal 0.7, maximum 0.85}, R_th JA {maximum 250}",
+                        "ACCEPTED", dio,
+                        [_dio("TESTDIO1", {"forwardVoltage": {"nominal": 0.7, "maximum": 0.85}},
+                              {"thermalResistanceJunctionAmbient": {"maximum": 250.0}})]))
+    results.append(_run("5p  diode V_F maximum negative", "REFUSED", dio,
+                        [_dio("TESTDIO2", {"forwardVoltage": {"nominal": 0.7, "maximum": -0.85}})]))
+    results.append(_run("5q  diode I_R nominal negative", "REFUSED", dio,
+                        [_dio("TESTDIO3", {"reverseLeakageCurrent": {"nominal": -1e-6}})]))
+    results.append(_run("5r  diode R_th(j-l) negative", "REFUSED", dio,
+                        [_dio("TESTDIO4", {"forwardVoltage": {"nominal": 0.7}},
+                              {"thermalResistanceJunctionLead": {"nominal": -7.72}})]))
+
+    def _mod_dvf(pn, vf):
+        return {"semiconductor": {"module": {"manufacturerInfo": {
+            "name": "Test", "reference": pn,
+            "datasheetUrl": "https://example.com/datasheet/%s.pdf" % pn,
+            "datasheetInfo": {"part": {"partNumber": pn},
+                              "electrical": {"diode": {"forwardVoltage": vf}}}}}}}
+    results.append(_run("5s  module diode V_F {maximum 1.8}", "ACCEPTED", mod,
+                        [_mod_dvf("TESTMOD1", {"nominal": 1.5, "maximum": 1.8})]))
+    results.append(_run("5t  module diode V_F maximum 1800 (mV written as V)", "REFUSED", mod,
+                        [_mod_dvf("TESTMOD2", {"nominal": 1.5, "maximum": 1800.0})]))
+
+    # 4c: the ABT #1011 ladder (V_F steps with the part index alongside a second field)
+    # after the V_F migration: rule 4 must still see V_F inside {"nominal": x}.
+    vf_ladder = [_dio("DLAD%03d" % (100 + 50 * i),
+                      {"forwardVoltage": {"nominal": 0.20 + 0.0001 * (100 + 50 * i)},
+                       "forwardCurrent": 1.0 + 0.01 * (100 + 50 * i),
+                       "reverseVoltage": 200.0})
+                 for i in range(6)]
+    results.append(_run("4c  diode ladder: V_F {nominal} and I_F affine in the index",
+                        "REFUSED", dio, vf_ladder))
 
     # rf connectors: familyRf impedance, band and VSWR are bounded (2026-10-17)
     def _rfband(pn, **fd):

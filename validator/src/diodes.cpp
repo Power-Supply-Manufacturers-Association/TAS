@@ -53,6 +53,36 @@ void check_diodes(const json& datasheet, const Ctx& ctx, std::vector<Finding>& o
         skipped.push_back("DIO_TRR_BAND_ORDER");
     }
 
+    // CHECK DIO_VF_BAND_ORDER / DIO_IR_BAND_ORDER. forwardVoltage and
+    // reverseLeakageCurrent are PEAS dimensionWithTolerance (Alf ruling 231,
+    // 2026-12-26): typical in nominal, a MAX-column-only figure as {maximum}. As for
+    // t_rr above, minimum <= nominal <= maximum on the printed ends.
+    {
+        struct Banded { const char* key; const char* code; const char* unit; };
+        static const Banded BANDED[] = {{"forwardVoltage", "DIO_VF_BAND_ORDER", "V"},
+                                        {"reverseLeakageCurrent", "DIO_IR_BAND_ORDER", "A"}};
+        for (const auto& b : BANDED) {
+            const json* f = at(*elec, b.key);
+            if (f == nullptr || f->is_null()) {
+                skipped.push_back(b.code);
+                continue;
+            }
+            const std::string l = std::string("electrical.") + b.key;
+            for (const auto& v : band_order_violations(f, l)) {
+                if (std::string(b.code) == "DIO_VF_BAND_ORDER")
+                    emit(out, ctx, "DIO_VF_BAND_ORDER", Severity::Impossible, v.lower_value,
+                         v.upper_value,
+                         fmt(l + "." + v.lower + " exceeds its " + v.upper + " [V]",
+                             v.lower_value, v.upper_value));
+                else
+                    emit(out, ctx, "DIO_IR_BAND_ORDER", Severity::Impossible, v.lower_value,
+                         v.upper_value,
+                         fmt(l + "." + v.lower + " exceeds its " + v.upper + " [A]",
+                             v.lower_value, v.upper_value));
+            }
+        }
+    }
+
     auto Vr = scalar_at(*elec, {"reverseVoltage"});
     auto If = scalar_at(*elec, {"forwardCurrent"});
     auto Vf = scalar_at(*elec, {"forwardVoltage"});
@@ -66,6 +96,28 @@ void check_diodes(const json& datasheet, const Ctx& ctx, std::vector<Finding>& o
     if (Ilk && *Ilk < 0)
         emit(out, ctx, "DIO_POSITIVITY", Severity::Impossible, *Ilk, 0,
              "reverseLeakageCurrent < 0");
+    // The printed minimum of a V_F / I_R band (ruling 231). The value checks above and
+    // below read the resolved scalar (nominal, else the band midpoint), which can sit
+    // in range while the minimum beside it does not; the nominal and maximum of an
+    // ordered band are at least the minimum, so only the minimum needs its own test.
+    // A minimum printed alone IS the resolved scalar and is tested there, not twice.
+    {
+        const json* vf_dim = at(*elec, "forwardVoltage");
+        const json* ir_dim = at(*elec, "reverseLeakageCurrent");
+        auto lone = [](const json* d) {
+            return d == nullptr || !d->is_object() ||
+                   (!d->contains("nominal") && !d->contains("maximum"));
+        };
+        if (!lone(vf_dim))
+            if (auto mn = band_end(vf_dim, "minimum", "electrical.forwardVoltage"); mn && *mn <= 0)
+                emit(out, ctx, "DIO_POSITIVITY", Severity::Impossible, *mn, 0,
+                     "forwardVoltage.minimum <= 0");
+        if (!lone(ir_dim))
+            if (auto mn = band_end(ir_dim, "minimum", "electrical.reverseLeakageCurrent");
+                mn && *mn < 0)
+                emit(out, ctx, "DIO_POSITIVITY", Severity::Impossible, *mn, 0,
+                     "reverseLeakageCurrent.minimum < 0");
+    }
 
     // CHECK (NEW): reverse leakage against the forward-current rating. Both are
     // amps, so the ratio is unit-free and a uA/mA figure left in the amps field

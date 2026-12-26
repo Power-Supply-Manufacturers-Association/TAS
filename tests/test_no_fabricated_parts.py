@@ -739,7 +739,7 @@ def test_phase5_template_knows_every_unit_letter():
 # ── impossible Schottky ratings ───────────────────────────────────────────────
 
 def schottky(ref, vrrm, vf, vf_at=None, verification="partNamed", fields=True):
-    el = {"reverseVoltage": vrrm, "forwardCurrent": 20.0, "forwardVoltage": vf}
+    el = {"reverseVoltage": vrrm, "forwardCurrent": 20.0, "forwardVoltage": {"nominal": vf}}
     if vf_at is not None:
         el["forwardVoltageAt"] = vf_at
     prov = [{"source": "manufacturerDatasheet", "sourceUrl": "https://www.vishay.com/docs/89059/v20150s.pdf",

@@ -20,13 +20,23 @@ std::optional<double> scalar(const json* field, const std::string& path) {
     }
 
     if (field->is_object()) {
-        for (const char* key : {"nominal", "minimum", "maximum"}) {
-            if (field->contains(key) && (*field)[key].is_number()) {
-                double v = (*field)[key].get<double>();
-                if (!std::isfinite(v)) throw MalformedField(path + "." + key + ": non-finite number");
-                return v;
-            }
-        }
+        // PEAS resolve_dimensional_values (DimensionJson.hpp), preferred = NOMINAL:
+        // nominal, else the midpoint of a printed minimum AND maximum, else maximum,
+        // else minimum (Alf ruling 231, 2026-12-26). Until then this read
+        // nominal -> minimum -> maximum, so a {minimum, maximum} band resolved to its
+        // minimum here and to its midpoint everywhere else.
+        auto member = [&](const char* key) -> std::optional<double> {
+            if (!field->contains(key) || !(*field)[key].is_number()) return std::nullopt;
+            double v = (*field)[key].get<double>();
+            if (!std::isfinite(v)) throw MalformedField(path + "." + key + ": non-finite number");
+            return v;
+        };
+        if (const auto nom = member("nominal")) return nom;
+        const auto lo = member("minimum");
+        const auto hi = member("maximum");
+        if (hi && lo) return 0.5 * (*hi + *lo);
+        if (hi) return hi;
+        if (lo) return lo;
         // An object with no usable numeric member is malformed for a scalar field.
         throw MalformedField(path + ": object has no numeric nominal/minimum/maximum");
     }

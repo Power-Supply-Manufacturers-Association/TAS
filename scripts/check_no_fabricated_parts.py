@@ -751,7 +751,20 @@ def impossible_ratings(info, electrical):
         return None
     def num(v):
         return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-    vrrm, vf = num(electrical.get("reverseVoltage")), num(electrical.get("forwardVoltage"))
+
+    def dwt(v):
+        # forwardVoltage is a PEAS dimensionWithTolerance since Alf ruling 231
+        # (2026-12-26); resolved as PEAS resolve_dimensional_values (NOMINAL) does:
+        # nominal, else the midpoint of minimum and maximum, else maximum, else minimum.
+        if not isinstance(v, dict):
+            return num(v)
+        nom, lo, hi = num(v.get("nominal")), num(v.get("minimum")), num(v.get("maximum"))
+        if nom is not None:
+            return nom
+        if lo is not None and hi is not None:
+            return 0.5 * (hi + lo)
+        return hi if hi is not None else lo
+    vrrm, vf = num(electrical.get("reverseVoltage")), dwt(electrical.get("forwardVoltage"))
     if vrrm is not None and vrrm > SCHOTTKY_MAX_VRRM:
         return f"silicon Schottky rated {vrrm:g} V reverse (barrier height caps this ~{SCHOTTKY_MAX_VRRM:g} V)"
     if vf is not None:

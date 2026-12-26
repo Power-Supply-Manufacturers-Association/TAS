@@ -580,7 +580,7 @@ def test_diode_completeness_is_scored_per_subtype():
     # family shared one manifest this could not differ from the line above.
     assert tas_validator.validate(_diode("rectifier", zener_block)).completeness == 0.0
 
-    rect_block = {"reverseVoltage": 100.0, "forwardVoltage": 0.7,
+    rect_block = {"reverseVoltage": 100.0, "forwardVoltage": {"nominal": 0.7},
                   "forwardCurrent": 1.0, "surgeCurrent": 30.0}
     assert tas_validator.validate(_diode("rectifier", rect_block)).completeness == 1.0
     assert tas_validator.validate(_diode("zener", rect_block)).completeness == 0.0
@@ -786,7 +786,7 @@ def test_protection_diode_forward_voltage():
                 "datasheetInfo": {"provenance": [{"source": "manufacturerDatasheet"}],
                                   "part": {"subType": "esd", "technology": "Si"},
                                   "electrical": {"standoffVoltage": 5.5,
-                                                 "forwardVoltage": vf}}}}}}
+                                                 "forwardVoltage": {"nominal": vf}}}}}}}
     assert ("DIO_VF_PROTECTION", "IMPOSSIBLE") in _codes(rec(7.4))
     assert not any(c == "DIO_VF_PROTECTION" for c, _ in _codes(rec(3.5)))
 

@@ -186,12 +186,22 @@ std::optional<double> field_scalar(const json& v) {
         double d = v.get<double>();
         return std::isfinite(d) ? std::optional<double>(d) : std::nullopt;
     }
-    if (v.is_object())
-        for (const char* k : {"nominal", "minimum", "maximum"})
-            if (v.contains(k) && v[k].is_number()) {
-                double d = v[k].get<double>();
-                if (std::isfinite(d)) return d;
-            }
+    if (v.is_object()) {
+        // Same order as scalar() and PEAS resolve_dimensional_values (NOMINAL):
+        // nominal, else the midpoint of minimum and maximum, else maximum, else
+        // minimum. A non-finite member counts as absent here, as it always has.
+        auto member = [&](const char* k) -> std::optional<double> {
+            if (!v.contains(k) || !v[k].is_number()) return std::nullopt;
+            double d = v[k].get<double>();
+            return std::isfinite(d) ? std::optional<double>(d) : std::nullopt;
+        };
+        if (const auto nom = member("nominal")) return nom;
+        const auto lo = member("minimum");
+        const auto hi = member("maximum");
+        if (hi && lo) return 0.5 * (*hi + *lo);
+        if (hi) return hi;
+        if (lo) return lo;
+    }
     return std::nullopt;
 }
 

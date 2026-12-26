@@ -168,7 +168,8 @@ const std::vector<const char*> MOSFET_TIMES = {"turnOnDelay", "riseTime", "turnO
 const std::vector<const char*> DIODE_TIMES = {"reverseRecoveryTime"};
 
 void check_time_bands(const json& elec, const std::vector<const char*>& keys, const std::string& prefix,
-                      const char* code, const Ctx& ctx, std::vector<Finding>& out, bool& any) {
+                      const char* code, const Ctx& ctx, std::vector<Finding>& out, bool& any,
+                      const char* unit = "s") {
     for (const char* k : keys) {
         const json* f = at(elec, k);
         if (f == nullptr || f->is_null()) continue;
@@ -176,8 +177,8 @@ void check_time_bands(const json& elec, const std::vector<const char*>& keys, co
         const std::string l = prefix + k;
         for (const auto& v : band_order_violations(f, l))
             emit(out, ctx, code, Severity::Impossible, v.lower_value, v.upper_value,
-                 fmt(l + "." + v.lower + " exceeds its " + v.upper + " [s]", v.lower_value,
-                     v.upper_value));
+                 fmt(l + "." + v.lower + " exceeds its " + v.upper + " [" + unit + "]",
+                     v.lower_value, v.upper_value));
     }
 }
 
@@ -1110,6 +1111,19 @@ void check_power_modules(const json& datasheet, const Ctx& ctx, std::vector<Find
             check_time_bands(*dio, DIODE_TIMES, "electrical.diode.", "MOD_TIME_BAND_ORDER", ctx,
                              out, any);
         if (!any) skipped.push_back("MOD_TIME_BAND_ORDER");
+    }
+    // CHECK MOD_DIODE_BAND_ORDER: the co-pack diode's forwardVoltage and
+    // reverseLeakageCurrent are dimensionWithTolerance (Alf ruling 231), same ordering
+    // as the discrete diode's DIO_VF_BAND_ORDER / DIO_IR_BAND_ORDER.
+    {
+        bool any = false;
+        if (const json* dio = at(datasheet, "electrical", "diode"); dio != nullptr && dio->is_object()) {
+            check_time_bands(*dio, {"forwardVoltage"}, "electrical.diode.", "MOD_DIODE_BAND_ORDER",
+                             ctx, out, any, "V");
+            check_time_bands(*dio, {"reverseLeakageCurrent"}, "electrical.diode.",
+                             "MOD_DIODE_BAND_ORDER", ctx, out, any, "A");
+        }
+        if (!any) skipped.push_back("MOD_DIODE_BAND_ORDER");
     }
     if (sw == nullptr || !sw->is_object()) {
         skipped.push_back("MOD_SWITCH_AMBIENT_RATINGS");

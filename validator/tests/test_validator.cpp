@@ -8321,3 +8321,135 @@ TEST_CASE("MOD_TIME_BAND_ORDER: a module switch position / co-pack diode band mu
     el["diode"] = {{"reverseRecoveryTime", {{"nominal", 5e-8}, {"maximum", 3e-8}}}};
     CHECK(has(V.validate(p), code, Severity::Impossible));
 }
+
+// ---- Alf ruling 231 (2026-12-26): diode V_F / I_R and the semiconductor R_th as
+// PEAS dimensionWithTolerance ------------------------------------------------------
+namespace {
+json vf_diode(const json& electrical, const json& thermal = json()) {
+    json p = json::parse(R"json({"semiconductor": {"diode": {"manufacturerInfo": {
+      "name": "Vendor", "reference": "VF-TEST-1", "datasheetInfo": {
+      "part": {"technology": "Si", "subType": "rectifier"},
+      "electrical": {"reverseVoltage": 600, "forwardCurrent": 1}}}}}})json");
+    json& ds = p["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"];
+    ds["electrical"].update(electrical);
+    if (!thermal.is_null()) ds["thermal"] = thermal;
+    return p;
+}
+std::multiset<std::string> codes_of(const Verdict& v) {
+    std::multiset<std::string> s;
+    for (const auto& f : v.findings) s.insert(f.code);
+    return s;
+}
+}  // namespace
+
+TEST_CASE("scalar(): a {minimum, maximum} band resolves to its midpoint, as PEAS does",
+          "[helpers][ruling231]") {
+    // PEAS resolve_dimensional_values (NOMINAL): nominal, else (min+max)/2, else max, else min.
+    json band = {{"minimum", 4.0}, {"maximum", 6.0}};
+    CHECK(*scalar(&band, "b") == 5.0);
+    json with_nom = {{"minimum", 4.0}, {"nominal", 4.5}, {"maximum", 6.0}};
+    CHECK(*scalar(&with_nom, "b") == 4.5);
+    json max_only = {{"maximum", 6.0}};
+    CHECK(*scalar(&max_only, "b") == 6.0);
+    json min_only = {{"minimum", 4.0}};
+    CHECK(*scalar(&min_only, "b") == 4.0);
+    json bare = 3.0;
+    CHECK(*scalar(&bare, "b") == 3.0);
+    json empty = json::object();
+    CHECK_THROWS_AS(scalar(&empty, "b"), MalformedField);
+}
+
+TEST_CASE("Ruling 231: a {nominal: x} V_F / I_R / R_th gives the bare-x verdict",
+          "[semiconductors][diode][ruling231]") {
+    // The one-shot migration wraps every bare value as {"nominal": x}: all-nominal
+    // rows must keep their findings exactly (here a Si V_F out of band, a leakage
+    // above the forward rating, and a sane R_th).
+    json bare = vf_diode({{"forwardVoltage", 0.02}, {"reverseLeakageCurrent", 2.0}},
+                         {{"thermalResistanceJunctionAmbient", 80.0}});
+    json wrapped = vf_diode({{"forwardVoltage", {{"nominal", 0.02}}},
+                             {"reverseLeakageCurrent", {{"nominal", 2.0}}}},
+                            {{"thermalResistanceJunctionAmbient", {{"nominal", 80.0}}}});
+    const auto a = codes_of(V.validate(bare));
+    const auto b = codes_of(V.validate(wrapped));
+    CHECK(a == b);
+    CHECK(a.count("DIO_VF_RANGE") == 1);
+}
+
+TEST_CASE("DIO_VF_BAND_ORDER / DIO_IR_BAND_ORDER: V_F and I_R bands read minimum <= nominal <= maximum",
+          "[semiconductors][diode][ruling231]") {
+    CHECK(has(V.validate(vf_diode({{"forwardVoltage", {{"nominal", 1.1}, {"maximum", 0.95}}}})),
+              "DIO_VF_BAND_ORDER", Severity::Impossible));
+    CHECK(has(V.validate(vf_diode({{"forwardVoltage", {{"minimum", 1.0}, {"maximum", 0.9}}}})),
+              "DIO_VF_BAND_ORDER", Severity::Impossible));
+    CHECK(has(V.validate(vf_diode({{"reverseLeakageCurrent", {{"nominal", 5e-6}, {"maximum", 1e-6}}}})),
+              "DIO_IR_BAND_ORDER", Severity::Impossible));
+    // A 1N4007-shaped row: V_F 1.1 V max only, I_R 5 uA max only -- quiet.
+    Verdict ok = V.validate(vf_diode({{"forwardVoltage", {{"maximum", 1.1}}},
+                                      {"reverseLeakageCurrent", {{"maximum", 5e-6}}}}));
+    CHECK(!has_code(ok, "DIO_VF_BAND_ORDER"));
+    CHECK(!has_code(ok, "DIO_IR_BAND_ORDER"));
+    CHECK(!has_code(ok, "DIO_POSITIVITY"));
+    Verdict none = V.validate(vf_diode(json::object()));
+    CHECK(skipped_has(none, "DIO_VF_BAND_ORDER"));
+    CHECK(skipped_has(none, "DIO_IR_BAND_ORDER"));
+}
+
+TEST_CASE("DIO_POSITIVITY: the printed minimum of a V_F / I_R band",
+          "[semiconductors][diode][ruling231]") {
+    // The resolved nominal is in range; the minimum beside it is not.
+    CHECK(has(V.validate(vf_diode({{"forwardVoltage", {{"minimum", -0.1}, {"nominal", 0.7}}}})),
+              "DIO_POSITIVITY", Severity::Impossible));
+    CHECK(has(V.validate(vf_diode({{"reverseLeakageCurrent",
+                                    {{"minimum", -1e-9}, {"nominal", 1e-6}, {"maximum", 5e-6}}}})),
+              "DIO_POSITIVITY", Severity::Impossible));
+    // A minimum printed alone is the resolved scalar: one finding, from the scalar test.
+    Verdict lone = V.validate(vf_diode({{"reverseLeakageCurrent", {{"minimum", -1e-9}}}}));
+    CHECK(std::count_if(lone.findings.begin(), lone.findings.end(),
+                        [](const Finding& f) { return f.code == "DIO_POSITIVITY"; }) == 1);
+}
+
+TEST_CASE("GEN_RTH_POSITIVE / GEN_RTH_BAND_ORDER: every semiconductor R_th is > 0 and ordered",
+          "[semiconductors][thermal][ruling231]") {
+    const json elec = {{"forwardVoltage", {{"nominal", 0.7}}}};
+    // GeneSiC GB01SLT12-214 prints R_thJL 7.72 C/W: quiet.
+    Verdict ok = V.validate(vf_diode(elec, {{"thermalResistanceJunctionLead", {{"nominal", 7.72}}},
+                                            {"thermalResistanceJunctionAmbient", {{"maximum", 250.0}}}}));
+    CHECK(!has_code(ok, "GEN_RTH_POSITIVE"));
+    CHECK(!has_code(ok, "GEN_RTH_BAND_ORDER"));
+    for (const char* k : {"thermalResistanceJunctionCase", "thermalResistanceJunctionAmbient",
+                          "thermalResistanceCaseSink", "thermalResistanceJunctionSolderPoint",
+                          "thermalResistanceJunctionLead"}) {
+        INFO(k);
+        CHECK(has(V.validate(vf_diode(elec, {{k, {{"nominal", 0.0}}}})), "GEN_RTH_POSITIVE",
+                  Severity::Impossible));
+        CHECK(has(V.validate(vf_diode(elec, {{k, -3.0}})), "GEN_RTH_POSITIVE", Severity::Impossible));
+        CHECK(has(V.validate(vf_diode(elec, {{k, {{"nominal", 3.0}, {"maximum", -1.0}}}})),
+                  "GEN_RTH_POSITIVE", Severity::Impossible));
+        CHECK(has(V.validate(vf_diode(elec, {{k, {{"nominal", 3.0}, {"maximum", 2.0}}}})),
+                  "GEN_RTH_BAND_ORDER", Severity::Impossible));
+    }
+    // Per die as well as on the package block.
+    json multi = vf_diode(elec);
+    multi["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["dies"] =
+        json::array({{{"thermal", {{"thermalResistanceJunctionCase", {{"nominal", -2.0}}}}}}});
+    CHECK(has(V.validate(multi), "GEN_RTH_POSITIVE", Severity::Impossible));
+    // A CTAS controller $refs the same PEAS JC / JA.
+    json ctl = json::parse(R"json({"controller": {"manufacturerInfo": {"name": "V", "reference": "C1",
+      "datasheetInfo": {"thermal": {"thermalResistanceJunctionAmbient": {"nominal": 0}}}}}})json");
+    CHECK(has(V.validate(ctl), "GEN_RTH_POSITIVE", Severity::Impossible));
+}
+
+TEST_CASE("MOD_DIODE_BAND_ORDER: a module co-pack diode V_F / I_R band must be ordered",
+          "[module][ruling231]") {
+    const char* code = "MOD_DIODE_BAND_ORDER";
+    json p = power_module(false);
+    json& el = p["semiconductor"]["module"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
+    CHECK(skipped_has(V.validate(p), code));
+    el["diode"] = {{"forwardVoltage", {{"nominal", 1.5}, {"maximum", 1.8}}}};
+    CHECK(!has_code(V.validate(p), code));
+    el["diode"]["forwardVoltage"] = {{"nominal", 1.8}, {"maximum", 1.5}};
+    CHECK(has(V.validate(p), code, Severity::Impossible));
+    el["diode"]["forwardVoltage"] = {{"nominal", 1.5}};
+    el["diode"]["reverseLeakageCurrent"] = {{"minimum", 1e-3}, {"maximum", 1e-4}};
+    CHECK(has(V.validate(p), code, Severity::Impossible));
+}

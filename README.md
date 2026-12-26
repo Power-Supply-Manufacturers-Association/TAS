@@ -263,6 +263,10 @@ tests build the registry from the sibling repos checked out alongside TAS
 - Inductance: H (not µH) → `10e-6` not `10`
 - Voltage: V, Current: A, Frequency: Hz
 
+**Diode `forwardVoltage` / `reverseLeakageCurrent`, MOSFET `bodyDiodeForwardVoltage` and the semiconductor
+thermal resistances are PEAS `dimensionWithTolerance`, never bare numbers** (Alf ruling 231): the printed
+typical in `nominal`, a value the sheet prints only in its MAX column as `{"maximum": x}` alone.
+
 **`dissipationFactor` is a fraction, not percent.**
 X7R typical DF = 0.025 (not 2.5). This was a systematic error in early database population — all entries have been corrected.
 
@@ -277,7 +281,7 @@ X7R typical DF = 0.025 (not 2.5). This was a systematic error in early database 
         "datasheetInfo": {
           "part": { "partNumber": "…", "technology": "Si", "subType": "nChannel" },
           "electrical": { "drainSourceVoltage": 100, "onResistance": 0.0018, ... },
-          "thermal": { "thermalResistanceJunctionCase": 0.9, ... }
+          "thermal": { "thermalResistanceJunctionCase": { "maximum": 0.9 }, ... }
         }
       }
     }
