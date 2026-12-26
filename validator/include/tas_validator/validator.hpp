@@ -213,7 +213,13 @@ void check_rf_filters(const json& datasheet, const Ctx&, std::vector<Finding>&, 
 // with the same contactSet/isolation types, so the contact physics lives once
 // (contacts.cpp) instead of being mirrored into two files. Takes the family's
 // datasheetInfo.electrical object, not a datasheetInfo.
-void check_contact_block(const json& electrical, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
+// What closes the circuit: a metallic contact interface (every switch, and the
+// electromechanical / reed / hybrid / mercury-wetted relay) or a semiconductor
+// output stage (a solid-state relay, e.g. PhotoMOS: its "contact resistance" is
+// a MOSFET on-resistance). The caller decides from a typed field (relay
+// part.technology == "solidState"), never from description text.
+enum class ContactKind { Metallic, SemiconductorOutput };
+void check_contact_block(const json& electrical, ContactKind, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 void check_thermistors(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 void check_analog(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);
 void check_controllers(const json& datasheet, const Ctx&, std::vector<Finding>&, std::vector<std::string>& skipped);

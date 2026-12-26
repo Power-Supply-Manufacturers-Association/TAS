@@ -161,8 +161,17 @@ void check_relays(const json& datasheet, const Ctx& ctx, std::vector<Finding>& o
         return;
     }
 
-    // Shared contact-set / isolation physics (contacts.cpp).
-    check_contact_block(*elec, ctx, out, skipped);
+    // Shared contact-set / isolation physics (contacts.cpp). The relay's
+    // `part.technology` enum says what closes the circuit: only `solidState`
+    // switches through a semiconductor output; every other value (including
+    // `hybrid`, whose closed state is carried by its metallic contact) and an
+    // absent technology keep the metallic-contact checks.
+    const json* tech_field = at(datasheet, "part", "technology");
+    const bool solid_state = tech_field != nullptr && tech_field->is_string() &&
+                             tech_field->get<std::string>() == "solidState";
+    check_contact_block(*elec,
+                        solid_state ? ContactKind::SemiconductorOutput : ContactKind::Metallic,
+                        ctx, out, skipped);
 
     // Transition times: a relay that operates in zero or negative time, or takes
     // longer than an hour to change state, is not reporting a transition time.

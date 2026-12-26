@@ -114,8 +114,8 @@ void check_isolation(const json& iso, const Ctx& ctx, std::vector<Finding>& out)
 
 }  // namespace
 
-void check_contact_block(const json& electrical, const Ctx& ctx, std::vector<Finding>& out,
-                         std::vector<std::string>& skipped) {
+void check_contact_block(const json& electrical, ContactKind kind, const Ctx& ctx,
+                         std::vector<Finding>& out, std::vector<std::string>& skipped) {
     if (const json* iso = at(electrical, "isolation"); iso != nullptr && iso->is_object())
         check_isolation(*iso, ctx, out);
 
@@ -193,7 +193,12 @@ void check_contact_block(const json& electrical, const Ctx& ctx, std::vector<Fin
                  *Pmax, *I * *V));
 
     // CHECK: a closed metallic contact is milliohms (see CONTACT_R_IMP_HI).
-    if (Rc && *Rc > thr::CONTACT_R_IMP_HI)
+    // Not applied to a semiconductor output (solid-state / PhotoMOS relay): its
+    // closed-state resistance is a MOSFET on-resistance, and signal PhotoMOS
+    // parts legitimately print tens to hundreds of ohms (Alf ruling 2026-12-26).
+    if (kind == ContactKind::SemiconductorOutput)
+        skipped.push_back("CONTACT_RESISTANCE");
+    else if (Rc && *Rc > thr::CONTACT_R_IMP_HI)
         emit(out, ctx, "CONTACT_RESISTANCE", Severity::Impossible, *Rc, thr::CONTACT_R_IMP_HI,
              fmt("contacts.contactResistance [ohm] is not a closed metallic contact", *Rc,
                  thr::CONTACT_R_IMP_HI));

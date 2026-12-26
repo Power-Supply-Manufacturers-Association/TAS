@@ -156,7 +156,7 @@ void check_switches(const json& datasheet, const Ctx& ctx, std::vector<Finding>&
     }
 
     // Shared contact-set / isolation physics (contacts.cpp).
-    check_contact_block(*elec, ctx, out, skipped);
+    check_contact_block(*elec, ContactKind::Metallic, ctx, out, skipped);
 
     const std::string tech = norm_tech(at(datasheet, "part", "technology"));
     const json* trip = at(*elec, "trip");

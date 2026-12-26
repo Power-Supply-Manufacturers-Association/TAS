@@ -4459,6 +4459,29 @@ TEST_CASE("CONTACT_RESISTANCE: 100 milliohm stays quiet", "[relay][contacts]") {
     CHECK_FALSE(has_code(V.validate(good_relay()), "CONTACT_RESISTANCE"));
 }
 
+// Alf ruling 2026-12-26: a solid-state / PhotoMOS relay's closed-state
+// resistance is a MOSFET on-resistance, legitimately above 100 ohm on signal
+// parts. The discriminator is the typed part.technology enum.
+TEST_CASE("CONTACT_RESISTANCE: a 150 ohm solid-state (PhotoMOS) output is not judged as a "
+          "metallic contact, a 150 ohm electromechanical contact still is",
+          "[relay][contacts]") {
+    json ssr = json::parse(R"json({"relay": {"manufacturerInfo": {
+      "name": "Panasonic", "reference": "AQY210EH", "datasheetInfo": {
+        "part": {"partNumber": "AQY210EH", "technology": "solidState"},
+        "electrical": {
+          "input": {"inputType": "optoIsolated"},
+          "contacts": {"form": {"poles": 1, "form": "A", "throw": "normallyOpen"},
+                       "ratedCurrent": 0.13, "ratedVoltage": 350.0,
+                       "contactResistance": 150.0}},
+        "provenance": [{"source": "manufacturerDatasheet"}]
+      }}}})json");
+    CHECK_FALSE(has(V.validate(ssr), "CONTACT_RESISTANCE", Severity::Impossible));
+
+    json mech = good_relay();
+    rel_elec(mech)["contacts"]["contactResistance"] = 150.0;
+    CHECK(has(V.validate(mech), "CONTACT_RESISTANCE", Severity::Impossible));
+}
+
 TEST_CASE("CONTACT_POSITIVITY: a zero contact current rating fires", "[relay][contacts]") {
     json p = good_relay();
     rel_elec(p)["contacts"]["ratedCurrent"] = 0.0;
