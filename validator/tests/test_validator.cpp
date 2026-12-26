@@ -8453,3 +8453,96 @@ TEST_CASE("MOD_DIODE_BAND_ORDER: a module co-pack diode V_F / I_R band must be o
     el["diode"]["reverseLeakageCurrent"] = {{"minimum", 1e-3}, {"maximum", 1e-4}};
     CHECK(has(V.validate(p), code, Severity::Impossible));
 }
+
+// ---- Alf ruling 235 (2026-12-26): checks tuned to one END of a band ask for it ------
+// scalar() reads a {minimum, maximum} band at its midpoint since ruling 231. The TVS
+// breakdown checks and the BJT hFE band were calibrated on the band's printed minimum,
+// so they read it through scalar_toward(..., BandEnd::Minimum). The rows below are
+// the catalogue rows whose verdict moved when those checks read the midpoint
+// (179d9a8 snapshot), restated inline with their printed values.
+TEST_CASE("scalar_toward(): PEAS resolve_dimensional_values with a MINIMUM / MAXIMUM preference",
+          "[helpers][ruling235]") {
+    json band = {{"minimum", 4.0}, {"maximum", 10.0}};
+    CHECK(*scalar_toward(&band, BandEnd::Minimum, "b") == 4.0);
+    CHECK(*scalar_toward(&band, BandEnd::Maximum, "b") == 10.0);
+    // The preferred end, else nominal, else the other end.
+    json nom_max = {{"nominal", 6.0}, {"maximum", 10.0}};
+    CHECK(*scalar_toward(&nom_max, BandEnd::Minimum, "b") == 6.0);
+    json max_only = {{"maximum", 10.0}};
+    CHECK(*scalar_toward(&max_only, BandEnd::Minimum, "b") == 10.0);
+    json min_only = {{"minimum", 4.0}};
+    CHECK(*scalar_toward(&min_only, BandEnd::Maximum, "b") == 4.0);
+    json bare = 3.0;
+    CHECK(*scalar_toward(&bare, BandEnd::Minimum, "b") == 3.0);
+    CHECK(!scalar_toward(nullptr, BandEnd::Minimum, "b"));
+    json null_v = nullptr;
+    CHECK(!scalar_toward(&null_v, BandEnd::Minimum, "b"));
+    json empty = json::object();
+    CHECK_THROWS_AS(scalar_toward(&empty, BandEnd::Minimum, "b"), MalformedField);
+    json text = "4 V";
+    CHECK_THROWS_AS(scalar_toward(&text, BandEnd::Minimum, "b"), MalformedField);
+}
+
+namespace {
+json tvs_row(const char* sub, double vso, const json& vbr, double vcl) {
+    json p = json::parse(R"json({"semiconductor":{"diode":{"manufacturerInfo":{
+      "reference":"X","datasheetInfo":{"part":{"technology":"Si"},"electrical":{}}}}}})json");
+    json& ds = p["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"];
+    ds["part"]["subType"] = sub;
+    ds["electrical"] = {{"standoffVoltage", vso}, {"breakdownVoltage", vbr},
+                        {"clampingVoltage", vcl}};
+    return p;
+}
+json hfe_row(const json& hfe, bool darlington) {
+    json p = json::parse(R"json({"semiconductor":{"bjt":{"manufacturerInfo":{
+      "reference":"X","datasheetInfo":{"part":{"subType":"npn","technology":"Si"},
+      "electrical":{}}}}}})json");
+    json& ds = p["semiconductor"]["bjt"]["manufacturerInfo"]["datasheetInfo"];
+    ds["part"]["darlington"] = darlington;
+    ds["electrical"]["dcCurrentGain"] = hfe;
+    return p;
+}
+}  // namespace
+
+TEST_CASE("Ruling 235: TVS ordering reads the printed V_BR minimum, not the band midpoint",
+          "[semiconductors][diode][ruling235]") {
+    // A clamp inside the printed breakdown band is quiet, as it was before ruling 231:
+    // WE 82402305 (5 V / 6..9 V / 6.8 V), Bourns PTVS1-086C-H and PTVS2-086C-H
+    // (86 V / 96..105 V / 99 V), TSC TESDH5V0B05P1Q1 (esd, 5 V / 7..12.5 V / 8.5 V).
+    // At the midpoint (7.5, 100.5, 9.75 V) each read as clamp < breakdown.
+    for (const json& p : {tvs_row("tvs", 5.0, {{"minimum", 6.0}, {"maximum", 9.0}}, 6.8),
+                          tvs_row("tvs", 86.0, {{"minimum", 96.0}, {"maximum", 105.0}}, 99.0),
+                          tvs_row("esd", 5.0, {{"minimum", 7.0}, {"maximum", 12.5}}, 8.5)})
+        CHECK(!has_code(V.validate(p), "DIO_TVS_ORDERING"));
+    // A clamp below the printed MINIMUM still fires (avalanche: impossible).
+    CHECK(has(V.validate(tvs_row("tvs", 86.0, {{"minimum", 96.0}, {"maximum", 105.0}}, 95.0)),
+              "DIO_TVS_ORDERING", Severity::Impossible));
+    // The snapback guard band compares standoff with the V_BR minimum: 21..30 V on a
+    // 24 V standoff is inside the band (Suspicious) though its midpoint 25.5 V is not.
+    CHECK(has(V.validate(tvs_row("esd", 24.0, {{"minimum", 21.0}, {"maximum", 30.0}}, 40.0)),
+              "DIO_TVS_ORDERING", Severity::Suspicious));
+    // The clamp ratio divides by the V_BR minimum: 3.3..12 V with a 28 V clamp is
+    // 8.5x the minimum (fires), 3.7x the midpoint.
+    CHECK(has(V.validate(tvs_row("esd", 3.0, {{"minimum", 3.3}, {"maximum", 12.0}}, 28.0)),
+              "DIO_TVS_CLAMP_RATIO", Severity::Suspicious));
+}
+
+TEST_CASE("Ruling 235: the BJT hFE band reads the printed hFE minimum",
+          "[semiconductors][bjt][ruling235]") {
+    // ST BUL49D (4..10), BUL7216 (4..11), MD2001FX (4.5..7): the minimum is below
+    // the 5 floor; their midpoints (7, 7.5, 5.75) are not.
+    for (const json& hfe : {json{{"minimum", 4.0}, {"maximum", 10.0}},
+                            json{{"minimum", 4.0}, {"maximum", 11.0}},
+                            json{{"minimum", 4.5}, {"maximum", 7.0}}})
+        CHECK(has(V.validate(hfe_row(hfe, false)), "BJT_HFE_RANGE", Severity::Suspicious));
+    // Darlingtons print maxima far above the 5e4 ceiling (onsemi SMMBT6427LT1G
+    // 20,000..200,000, Central CMLT6427E 15,000..100,000): quiet, as before. Their
+    // midpoints (110,000 and 57,500) would fire.
+    CHECK(!has_code(V.validate(hfe_row({{"minimum", 20000.0}, {"maximum", 200000.0}}, true)),
+                    "BJT_HFE_RANGE"));
+    CHECK(!has_code(V.validate(hfe_row({{"minimum", 15000.0}, {"maximum", 100000.0}}, true)),
+                    "BJT_HFE_RANGE"));
+    // A typical printed on its own is still the value checked.
+    CHECK(has(V.validate(hfe_row({{"nominal", 60000.0}}, true)), "BJT_HFE_RANGE",
+              Severity::Suspicious));
+}

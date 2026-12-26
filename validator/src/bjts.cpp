@@ -65,8 +65,14 @@ void check_bjts(const json& datasheet, const Ctx& ctx, std::vector<Finding>& out
         emit(out, ctx, "BJT_VCESAT_VS_VCEO", Severity::Impossible, *Vcesat, *Vceo,
              fmt("|Vce(sat)| >= |collectorEmitterVoltage|", std::fabs(*Vcesat), std::fabs(*Vceo)));
 
-    // CHECK: DC current gain hFE band.
-    if (auto hfe = scalar_at(*elec, {"dcCurrentGain"})) {
+    // CHECK: DC current gain hFE band. Read at the printed MINIMUM (Alf ruling
+    // 235): the floor is a minimum-gain bound (ST BUL49D, BUL7216 and MD2001FX
+    // print hFE 4..10, 4..11 and 4.5..7, and their midpoints would hide it). The
+    // 5e4 ceiling is applied to the same end: its calibration ("Darlingtons reach
+    // ~30000") is a typical gain, and the printed MAXIMUM of real Darlingtons runs
+    // 70,000..200,000 (14 catalogue rows), so reading the maximum or the midpoint
+    // would accuse them.
+    if (auto hfe = scalar_at_toward(*elec, {"dcCurrentGain"}, BandEnd::Minimum)) {
         if (*hfe <= 0)
             emit(out, ctx, "BJT_HFE_RANGE", Severity::Impossible, *hfe, 0, "dcCurrentGain <= 0");
         else if (*hfe < thr::BJT_HFE_SUS_LO || *hfe > thr::BJT_HFE_SUS_HI)

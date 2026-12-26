@@ -47,7 +47,7 @@
     "electrical.powerDissipation|dies[].electrical.powerDissipation",
     "electrical.bodyDiodeForwardVoltage|dies[].electrical.bodyDiodeForwardVoltage",
     "electrical.reverseRecoveryCharge|dies[].electrical.reverseRecoveryCharge",
-    "thermal.thermalResistanceJunctionCase|thermal.thermalResistanceJunctionAmbient",
+    "thermal.thermalResistanceJunctionCase|thermal.thermalResistanceJunctionAmbient|thermal.thermalResistanceJunctionLead",
     "thermal.junctionTemperatureMax",
     "part.case|part.package"
    ],
@@ -83,7 +83,7 @@
     "electrical.turnOffEnergy",
     "electrical.powerDissipation",
     "electrical.shortCircuitTime",
-    "thermal.thermalResistanceJunctionCase",
+    "thermal.thermalResistanceJunctionCase|thermal.thermalResistanceJunctionLead",
     "thermal.junctionTemperatureMax",
     "part.case|part.package"
    ],
@@ -204,7 +204,7 @@
      }
     },
     {
-     "path": "thermal.thermalResistanceJunctionCase|thermal.thermalResistanceJunctionAmbient",
+     "path": "thermal.thermalResistanceJunctionCase|thermal.thermalResistanceJunctionAmbient|thermal.thermalResistanceJunctionLead",
      "when": {
       "part.subType": [
        "schottky",
@@ -464,7 +464,7 @@
     "electrical.powerDissipation",
     "electrical.transitionFrequency",
     "thermal.junctionTemperatureMax",
-    "thermal.thermalResistanceJunctionAmbient|thermal.thermalResistanceJunctionCase",
+    "thermal.thermalResistanceJunctionAmbient|thermal.thermalResistanceJunctionCase|thermal.thermalResistanceJunctionLead",
     "part.case|part.package"
    ],
    "curves": [],
@@ -2241,7 +2241,7 @@
     "rfPerformance[].powerGain",
     "rfPerformance[].drainEfficiency",
     "loadMismatch[].vswr",
-    "thermal.thermalResistanceJunctionCase",
+    "thermal.thermalResistanceJunctionCase|thermal.thermalResistanceJunctionLead",
     "thermal.junctionTemperatureMax",
     "part.case|part.package"
    ],
@@ -2398,7 +2398,7 @@
       ]
      }
     },
-    "thermal.thermalResistanceJunctionCase",
+    "thermal.thermalResistanceJunctionCase|thermal.thermalResistanceJunctionLead",
     "thermal.junctionTemperatureMax",
     "part.case|part.package"
    ],

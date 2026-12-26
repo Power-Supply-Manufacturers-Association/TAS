@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "tas_validator/helpers.hpp"
 
+#include "DimensionJson.hpp"  // PEAS resolve_dimensional_values
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -55,6 +57,35 @@ std::optional<double> scalar_at(const json& node, const std::vector<std::string>
         cur = &(*cur)[key];
     }
     return scalar(cur, label);
+}
+
+std::optional<double> scalar_toward(const json* field, BandEnd end, const std::string& path) {
+    if (field == nullptr || field->is_null()) return std::nullopt;
+    // scalar() validates the shape and every member (and throws when malformed);
+    // only the choice among the printed members differs here.
+    if (!scalar(field, path)) return std::nullopt;
+    if (field->is_number()) return field->get<double>();
+    if (field->is_object())
+        for (const char* k : {"nominal", "minimum", "maximum"})
+            if (field->contains(k) && (*field)[k].is_number() &&
+                !std::isfinite((*field)[k].get<double>()))
+                throw MalformedField(path + "." + k + ": non-finite number");
+    return PEAS::resolve_dimensional_values(
+        *field, end == BandEnd::Minimum ? PEAS::DimensionalValues::MINIMUM
+                                        : PEAS::DimensionalValues::MAXIMUM);
+}
+
+std::optional<double> scalar_at_toward(const json& node, const std::vector<std::string>& path,
+                                       BandEnd end) {
+    const json* cur = &node;
+    std::string label;
+    for (const auto& key : path) {
+        if (!label.empty()) label += ".";
+        label += key;
+        if (cur == nullptr || !cur->is_object() || !cur->contains(key)) return std::nullopt;
+        cur = &(*cur)[key];
+    }
+    return scalar_toward(cur, end, label);
 }
 
 std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::string& path) {

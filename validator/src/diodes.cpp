@@ -203,7 +203,14 @@ void check_diodes(const json& datasheet, const Ctx& ctx, std::vector<Finding>& o
     // voltage sits below the 1 mA breakdown, which sits below the surge clamp.
     if (tvs) {
         auto vso = scalar_at(*elec, {"standoffVoltage"});
-        auto vbr = scalar_at(*elec, {"breakdownVoltage"});
+        // breakdownVoltage is the 1 mA breakdown LIMIT band (V_BR min..max). Every
+        // check below was calibrated on its printed MINIMUM (the DF2B26M4SL guard
+        // band is "VBR min 21.0 V"; the clamp-ratio ceiling's 6.06 is "a 3.3 V
+        // MINIMUM breakdown"), so it asks for that end: a {minimum, maximum} band
+        // is read at its minimum, not at the midpoint scalar() gives (Alf ruling
+        // 235). Read at the midpoint, a TVS whose clamp sits inside its own
+        // breakdown band (6..9 V, clamp 8 V) was condemned as clamp < breakdown.
+        auto vbr = scalar_at_toward(*elec, {"breakdownVoltage"}, BandEnd::Minimum);
         auto vcl = scalar_at(*elec, {"clampingVoltage"});
         // ESD steering-diode arrays spec the FORWARD clamping voltage (the
         // steering path's VF at IPP), which legitimately sits far below the

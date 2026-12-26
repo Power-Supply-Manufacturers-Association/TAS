@@ -57,6 +57,23 @@ std::optional<double> scalar(const json* field, const std::string& path);
 // error/skip path label.
 std::optional<double> scalar_at(const json& node, const std::vector<std::string>& path);
 
+// The end of a band a check is tuned to.
+enum class BandEnd { Minimum, Maximum };
+
+// scalar() for a check tuned to one END of a band: PEAS resolve_dimensional_values
+// with preferred = MINIMUM (minimum, else nominal, else maximum) or MAXIMUM
+// (maximum, else nominal, else minimum). A bare number passes through. scalar()'s
+// own order (nominal, else the midpoint) is right for a check about the typical
+// value; a limit or ordering check calibrated on a band's printed minimum asks for
+// that end here, so a {minimum, maximum} band is not read at its midpoint (Alf
+// ruling 235). nullopt when the field is absent or JSON null; MalformedField as
+// scalar() (wrong type, a non-finite member, an object with no numeric end).
+std::optional<double> scalar_toward(const json* field, BandEnd end, const std::string& path);
+
+// Convenience: scalar_toward(at(node, keys...)), labelled as scalar_at().
+std::optional<double> scalar_at_toward(const json& node, const std::vector<std::string>& path,
+                                       BandEnd end);
+
 // One current rating at a stated case temperature: SAS collectorCurrentPoint
 // ({value [A], temperature [C]}).
 struct CaseRatedPoint {
