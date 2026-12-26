@@ -7654,6 +7654,91 @@ TEST_CASE("MAG_LLK_*: absent values do not fire and are never defaulted", "[magn
                     MalformedField);
 }
 
+// ---- MAG_NO_INDUCTANCE: an inductive entry that stores no inductance -------------------
+// Approved by Alf 2026-12-27. Reported per electrical entry, "[op N]"-tagged like the
+// other per-entry MAG_* findings.
+namespace {
+json noL_part(const json& electrical, const char* desc = "Test magnetic") {
+    return {{"magnetic", {{"manufacturerInfo", {{"name", "Test"}, {"reference", "NOL-TEST"},
+             {"datasheetInfo", {{"part", {{"description", desc}}},
+                                {"electrical", electrical}}}}}}}};
+}
+// What a feedthrough capacitor mis-stored as an inductor looks like: a DC resistance
+// and a rated current, nothing inductive.
+json feedthrough_entry(const char* subtype) {
+    return {{"subtype", subtype}, {"dcResistance", {{"maximum", 0.01}}},
+            {"ratedCurrents", json::array({6.0})}};
+}
+std::size_t n_findings(const Verdict& v, const std::string& code) {
+    return static_cast<std::size_t>(std::count_if(
+        v.findings.begin(), v.findings.end(), [&](const Finding& f) { return f.code == code; }));
+}
+}  // namespace
+
+TEST_CASE("MAG_NO_INDUCTANCE: inductor, CMC or coupled inductor with no inductance is suspicious",
+          "[magnetics][no-inductance]") {
+    for (const char* st : {"inductor", "commonModeChoke", "coupledInductor"}) {
+        CAPTURE(st);
+        const Verdict v = V.validate(
+            noL_part(json::array({feedthrough_entry(st)}), "Feedthrough capacitor 3-terminal"));
+        CHECK(has(v, "MAG_NO_INDUCTANCE", Severity::Suspicious));
+        CHECK(n_findings(v, "MAG_NO_INDUCTANCE") == 1);
+        CHECK(v.valid);  // SUSPICIOUS only
+        // An explicit null is no inductance too.
+        json e = feedthrough_entry(st);
+        e["inductance"] = nullptr;
+        CHECK(has(V.validate(noL_part(json::array({e}))), "MAG_NO_INDUCTANCE",
+                  Severity::Suspicious));
+    }
+}
+
+TEST_CASE("MAG_NO_INDUCTANCE: reported per electrical entry, multi-connection parts included",
+          "[magnetics][no-inductance]") {
+    // Two connections (series / parallel), only the second missing its inductance: one
+    // finding, on op 1.
+    json good = feedthrough_entry("inductor");
+    good["inductance"] = nom(10e-6);
+    const Verdict v =
+        V.validate(noL_part(json::array({good, feedthrough_entry("inductor")})));
+    REQUIRE(n_findings(v, "MAG_NO_INDUCTANCE") == 1);
+    for (const auto& f : v.findings)
+        if (f.code == "MAG_NO_INDUCTANCE") CHECK(f.message.rfind("[op 1] ", 0) == 0);
+    // Both missing: one finding each.
+    CHECK(n_findings(V.validate(noL_part(json::array(
+                         {feedthrough_entry("inductor"), feedthrough_entry("inductor")}))),
+                     "MAG_NO_INDUCTANCE") == 2);
+}
+
+TEST_CASE("MAG_NO_INDUCTANCE: quiet on parts that carry L, and on non-inductive subtypes",
+          "[magnetics][no-inductance]") {
+    // A normal inductor, each dimensionWithTolerance shape and a bare number.
+    for (const json& L : {nom(4.7e-6), json{{"minimum", 3.76e-6}, {"maximum", 5.64e-6}},
+                          json{{"maximum", 5.64e-6}}, json(4.7e-6)}) {
+        CAPTURE(L.dump());
+        json e = feedthrough_entry("inductor");
+        e["inductance"] = L;
+        CHECK_FALSE(has_code(V.validate(noL_part(json::array({e}))), "MAG_NO_INDUCTANCE"));
+    }
+    // A measured L(I) curve is an inductance.
+    json pts = feedthrough_entry("inductor");
+    pts["inductancePoints"] = json::array({{{"inductance", 1e-6}, {"current", 0}}});
+    CHECK_FALSE(has_code(V.validate(noL_part(json::array({pts}))), "MAG_NO_INDUCTANCE"));
+    // Transformers, beads, cable cores and baluns are not sold by L.
+    for (const char* st : {"transformer", "chipBead", "cableCore", "balun"}) {
+        CAPTURE(st);
+        CHECK_FALSE(has_code(V.validate(noL_part(json::array({feedthrough_entry(st)}))),
+                             "MAG_NO_INDUCTANCE"));
+    }
+    // An entry with no subtype is not claimed to be inductive.
+    json bare = feedthrough_entry("inductor");
+    bare.erase("subtype");
+    CHECK_FALSE(has_code(V.validate(noL_part(json::array({bare}))), "MAG_NO_INDUCTANCE"));
+    // An inductance object with no usable member is schema-invalid: malformed, not absent.
+    json bad = feedthrough_entry("inductor");
+    bad["inductance"] = json::object();
+    CHECK_THROWS_AS(V.validate(noL_part(json::array({bad}))), MalformedField);
+}
+
 
 // ---------------------------------------------------------------------------
 // SAS RF power transistors (rf_transistors.cpp, SAS-RFC 0004, Alf 2026-12-21):

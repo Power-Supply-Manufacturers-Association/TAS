@@ -240,6 +240,36 @@ void check_point(const json& pt, int idx, const json& dims, const std::string& m
     }
 
 
+    // MAG_NO_INDUCTANCE (approved by Alf 2026-12-27): an inductive entry - subtype
+    // inductor, commonModeChoke or coupledInductor - that stores no inductance at all.
+    // Inductance is the quantity these parts are sold by; an entry without it is either
+    // missing its headline value or is not an inductive part. The 2026-12 magnetics audit
+    // found 179 TDK YFF feedthrough capacitors and 245 TDK ACF/ACH/MEA/MEM three-terminal
+    // EMI filters stored as inductors and chokes, each carrying only a DCR and a rated
+    // current. Every check below needs L, so they returned through the skip just under
+    // this one and the rows passed with no finding: the same "examined nothing, reported
+    // success" shape as ABT #387.
+    //
+    // Per electrical entry, tagged "[op N]" like the other per-entry MAG_* findings: under
+    // the multi-connection convention (one entry per series/parallel connection) each
+    // connection is its own rated configuration and must carry its own inductance.
+    // "No inductance" means `inductance` absent or null AND no `inductancePoints` (a
+    // measured L(I) curve is an inductance). A present `inductance` object with no numeric
+    // nominal/minimum/maximum is schema-invalid (PEAS dimensionWithTolerance requires
+    // one) and still throws MalformedField from scalar_at below - not a finding.
+    // transformer, chipBead, cableCore and balun are characterised by turns ratio or
+    // impedance, not L, and are not examined.
+    if (subtype == "inductor" || subtype == "commonModeChoke" || subtype == "coupledInductor") {
+        const auto it = pt.find("inductance");
+        const bool no_l = it == pt.end() || it->is_null();
+        const auto ip = pt.find("inductancePoints");
+        const bool no_points = ip == pt.end() || !ip->is_array() || ip->empty();
+        if (no_l && no_points)
+            emit(out, ctx, "MAG_NO_INDUCTANCE", Severity::Suspicious, 0, 0,
+                 tag + "inductive entry (subtype '" + subtype +
+                     "') stores no inductance; the part may not be an inductive component");
+    }
+
     auto L = scalar_at(pt, {"inductance"});
     if (!L) {
         skipped.push_back("MAG_*");
