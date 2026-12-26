@@ -8,43 +8,53 @@
 #include <cmath>
 #include <regex>
 #include <sstream>
+#include <stdexcept>
 #include <vector>
 
 namespace tas {
 
-std::optional<double> scalar(const json* field, const std::string& path) {
+namespace {
+
+// The one place a field is collapsed to a scalar: PEAS resolve_dimensional_values
+// (DimensionJson.hpp, the mirror of MKF's OpenMagnetics::resolve_dimensional_values),
+// called directly -- Alf ruling 236: "use MKF method for decoding dimensionWithTolerance".
+// NOMINAL: nominal, else (minimum + maximum) / 2, else maximum, else minimum;
+// MINIMUM / MAXIMUM: that end, else nominal, else the other end.
+//
+// Around the resolver only the shape is checked, as before: a non-finite number
+// (bare or as a member) and a value that is neither a number nor an object are
+// MalformedField, and so is an object with no numeric member -- the resolver's own
+// refusal, caught by its type and rethrown as the typed error.
+std::optional<double> resolve(const json* field, PEAS::DimensionalValues preferred,
+                              const std::string& path) {
     if (field == nullptr || field->is_null()) return std::nullopt;
 
     if (field->is_number()) {
-        double v = field->get<double>();
+        const double v = field->get<double>();
         if (!std::isfinite(v)) throw MalformedField(path + ": non-finite number");
         return v;
     }
 
     if (field->is_object()) {
-        // PEAS resolve_dimensional_values (DimensionJson.hpp), preferred = NOMINAL:
-        // nominal, else the midpoint of a printed minimum AND maximum, else maximum,
-        // else minimum (Alf ruling 231, 2026-12-26). Until then this read
-        // nominal -> minimum -> maximum, so a {minimum, maximum} band resolved to its
-        // minimum here and to its midpoint everywhere else.
-        auto member = [&](const char* key) -> std::optional<double> {
-            if (!field->contains(key) || !(*field)[key].is_number()) return std::nullopt;
-            double v = (*field)[key].get<double>();
-            if (!std::isfinite(v)) throw MalformedField(path + "." + key + ": non-finite number");
-            return v;
-        };
-        if (const auto nom = member("nominal")) return nom;
-        const auto lo = member("minimum");
-        const auto hi = member("maximum");
-        if (hi && lo) return 0.5 * (*hi + *lo);
-        if (hi) return hi;
-        if (lo) return lo;
-        // An object with no usable numeric member is malformed for a scalar field.
-        throw MalformedField(path + ": object has no numeric nominal/minimum/maximum");
+        for (const char* k : {"nominal", "minimum", "maximum"})
+            if (field->contains(k) && (*field)[k].is_number() &&
+                !std::isfinite((*field)[k].get<double>()))
+                throw MalformedField(path + "." + k + ": non-finite number");
+        try {
+            return PEAS::resolve_dimensional_values(*field, preferred);
+        } catch (const std::runtime_error&) {
+            throw MalformedField(path + ": object has no numeric nominal/minimum/maximum");
+        }
     }
 
     throw MalformedField(path + ": expected number or {nominal,minimum,maximum}, got " +
                          std::string(field->type_name()));
+}
+
+}  // namespace
+
+std::optional<double> scalar(const json* field, const std::string& path) {
+    return resolve(field, PEAS::DimensionalValues::NOMINAL, path);
 }
 
 std::optional<double> scalar_at(const json& node, const std::vector<std::string>& path) {
@@ -60,19 +70,10 @@ std::optional<double> scalar_at(const json& node, const std::vector<std::string>
 }
 
 std::optional<double> scalar_toward(const json* field, BandEnd end, const std::string& path) {
-    if (field == nullptr || field->is_null()) return std::nullopt;
-    // scalar() validates the shape and every member (and throws when malformed);
-    // only the choice among the printed members differs here.
-    if (!scalar(field, path)) return std::nullopt;
-    if (field->is_number()) return field->get<double>();
-    if (field->is_object())
-        for (const char* k : {"nominal", "minimum", "maximum"})
-            if (field->contains(k) && (*field)[k].is_number() &&
-                !std::isfinite((*field)[k].get<double>()))
-                throw MalformedField(path + "." + k + ": non-finite number");
-    return PEAS::resolve_dimensional_values(
-        *field, end == BandEnd::Minimum ? PEAS::DimensionalValues::MINIMUM
-                                        : PEAS::DimensionalValues::MAXIMUM);
+    return resolve(field,
+                   end == BandEnd::Minimum ? PEAS::DimensionalValues::MINIMUM
+                                           : PEAS::DimensionalValues::MAXIMUM,
+                   path);
 }
 
 std::optional<double> scalar_at_toward(const json& node, const std::vector<std::string>& path,
@@ -133,8 +134,13 @@ std::optional<double> box_volume_m3(const json& dims) {
 bool has_nonpositive_dimension(const json& dims) {
     if (!dims.is_object()) return false;
     for (const char* k : {"length", "width", "height"}) {
-        auto v = scalar_at(dims, {k});  // throws MalformedField on wrong type (intended)
-        if (v && *v <= 0) return true;
+        // scalar_at validates the shape (throws MalformedField on a wrong type or an
+        // object with no numeric end, intended); the sign is then tested on EVERY
+        // printed end (Alf ruling 236), so a {minimum <= 0, maximum > 0} band whose
+        // midpoint is positive is still a non-positive dimension.
+        if (!scalar_at(dims, {k})) continue;
+        for (const auto& [end, v] : printed_ends(at(dims, k), k))
+            if (v <= 0) return true;
     }
     return false;
 }

@@ -181,28 +181,22 @@ constexpr std::size_t CEILING_MIN_AT_MAX = 5;   // enough repeats to be systemat
 // a data-quality ticket, a false one wastes a human's afternoon.
 constexpr double CEILING_MIN_RATIO = 100.0;
 
+// A field's value for the cohort screens: PEAS resolve_dimensional_values (NOMINAL,
+// Alf ruling 236), called directly as scalar() calls it. Only a field the resolver
+// can read is resolved -- a number, or an object with a numeric nominal / minimum /
+// maximum (the presence test band_voltage() makes); any other value (a string, a
+// curve, an enum) is no cohort member. A non-finite result is absent, as it has
+// always been here. The resolver has no notion of a non-finite MEMBER, so an object
+// whose preferred member is non-finite is now absent rather than read from its next
+// member; parsed JSON text cannot carry NaN or Infinity, so no catalogue row does.
 std::optional<double> field_scalar(const json& v) {
-    if (v.is_number()) {
-        double d = v.get<double>();
-        return std::isfinite(d) ? std::optional<double>(d) : std::nullopt;
-    }
-    if (v.is_object()) {
-        // Same order as scalar() and PEAS resolve_dimensional_values (NOMINAL):
-        // nominal, else the midpoint of minimum and maximum, else maximum, else
-        // minimum. A non-finite member counts as absent here, as it always has.
-        auto member = [&](const char* k) -> std::optional<double> {
-            if (!v.contains(k) || !v[k].is_number()) return std::nullopt;
-            double d = v[k].get<double>();
-            return std::isfinite(d) ? std::optional<double>(d) : std::nullopt;
-        };
-        if (const auto nom = member("nominal")) return nom;
-        const auto lo = member("minimum");
-        const auto hi = member("maximum");
-        if (hi && lo) return 0.5 * (*hi + *lo);
-        if (hi) return hi;
-        if (lo) return lo;
-    }
-    return std::nullopt;
+    bool resolvable = v.is_number();
+    if (v.is_object())
+        for (const char* k : {"nominal", "minimum", "maximum"})
+            if (v.contains(k) && v[k].is_number()) resolvable = true;
+    if (!resolvable) return std::nullopt;
+    const double d = PEAS::resolve_dimensional_values(v);
+    return std::isfinite(d) ? std::optional<double>(d) : std::nullopt;
 }
 
 // Locate the component discriminator and its object.

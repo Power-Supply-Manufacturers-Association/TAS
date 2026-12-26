@@ -42,10 +42,11 @@ const json* at(const json& node, Keys&&... keys) {
 }
 
 // Extract a scalar from a field that is either a bare number or a
-// {nominal|minimum|maximum} object, resolved as PEAS resolve_dimensional_values
-// resolves it with preferred = NOMINAL: nominal, else (minimum + maximum) / 2 when
-// both are printed, else maximum, else minimum (Alf ruling 231). A check that needs
-// a particular end of the band asks for it (band_end), never relies on this order.
+// {nominal|minimum|maximum} object by CALLING PEAS resolve_dimensional_values
+// (DimensionJson.hpp, the mirror of MKF's resolver; Alf rulings 231 and 236) with
+// preferred = NOMINAL: nominal, else (minimum + maximum) / 2 when both are printed,
+// else maximum, else minimum. A check that needs a particular end of the band asks
+// for it (scalar_toward / band_end / printed_ends), never relies on this order.
 // Returns:
 //   - std::nullopt        if the field is absent or JSON null
 //   - the double          if it is a finite number (or such an object member)
@@ -96,7 +97,8 @@ std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::stri
 // throws MalformedField only if a present dimension is the wrong TYPE.
 std::optional<double> box_volume_m3(const json& mechanical_dims_or_node);
 
-// True if `dims` is an object with a present length/width/height that is <= 0.
+// True if `dims` is an object with a present length/width/height of which any
+// printed end (bare value, minimum, nominal or maximum) is <= 0.
 // Lets a family check surface a bad dimension as a finding instead of aborting.
 bool has_nonpositive_dimension(const json& dims);
 

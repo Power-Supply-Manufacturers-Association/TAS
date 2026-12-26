@@ -266,8 +266,11 @@ void check_diodes(const json& datasheet, const Ctx& ctx, std::vector<Finding>& o
     // 1.5 (small SOD-523 parts tested at 5 mA). A test current left in mA (5 for
     // 0.005) or read from the I_ZK / I_ZM column lands at 2x-800x. SUSPICIOUS:
     // the product says the three values disagree, not which one is wrong.
+    // V_Z is read toward its printed MINIMUM (Alf ruling 236): the ceiling flags a test
+    // dissipation the part cannot take, so a {minimum, maximum} V_Z band is judged at
+    // the end most favourable to the part, never at its midpoint or maximum.
     if (tech_has(tech, "zener")) {
-        auto vz = scalar_at(*elec, {"breakdownVoltage"});
+        auto vz = scalar_at_toward(*elec, {"breakdownVoltage"}, BandEnd::Minimum);
         auto izt = scalar_at(*elec, {"zenerTestCurrent"});
         auto pd = scalar_at(*elec, {"powerDissipation"});
         if (vz && izt && pd && *vz > 0 && *izt > 0 && *pd > 0) {

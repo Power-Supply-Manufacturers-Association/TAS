@@ -177,6 +177,8 @@ if(BUILD_TAS_VALIDATOR_TESTS AND NOT EMSCRIPTEN)
 
   add_executable(tas_validator_tests tests/test_validator.cpp)
   target_link_libraries(tas_validator_tests PRIVATE tas_validator_core Catch2::Catch2WithMain)
+  # The ruling-236 cases compare scalar() with PEAS resolve_dimensional_values itself.
+  target_include_directories(tas_validator_tests PRIVATE "${PEAS_SRC_DIR}")
   # ABT #549 guard test: re-derive the check-code inventories at test time and
   # assert they equal the compiled-in check_codes()/circuit_check_codes(), so a
   # code emitted from a check but never regenerated into (or hand-removed from)
@@ -213,6 +215,7 @@ if(BUILD_TAS_VALIDATOR_TESTS AND NOT EMSCRIPTEN)
   add_executable(tas_validator_tests_revert tests/test_validator.cpp)
   target_link_libraries(tas_validator_tests_revert PRIVATE tas_validator_core_revert
                         Catch2::Catch2WithMain)
+  target_include_directories(tas_validator_tests_revert PRIVATE "${PEAS_SRC_DIR}")
   target_compile_definitions(tas_validator_tests_revert PRIVATE
     TAS_VALIDATOR_GEN_SCRIPT="${CHECK_CODES_GEN_SCRIPT}"
     TAS_VALIDATOR_SRC_DIR="${CMAKE_CURRENT_SOURCE_DIR}/src"

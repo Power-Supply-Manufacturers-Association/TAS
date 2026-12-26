@@ -27,10 +27,14 @@ namespace {
 
 void require_positive(const json& obj, const char* key, const char* label, const Ctx& ctx,
                       std::vector<Finding>& out) {
-    auto v = scalar_at(obj, {key});
-    if (v && *v <= 0.0)
-        emit(out, ctx, "SWT_POSITIVITY", Severity::Impossible, *v, 0,
-             std::string(label) + " <= 0");
+    // Every printed end (Alf ruling 236): a {minimum <= 0, maximum > 0} band is
+    // impossible however positive its midpoint. A bare number is its own "value".
+    // scalar_at first keeps the shape errors (MalformedField) of a malformed value.
+    if (!scalar_at(obj, {key})) return;
+    for (const auto& [end, v] : printed_ends(at(obj, key), label))
+        if (v <= 0.0)
+            emit(out, ctx, "SWT_POSITIVITY", Severity::Impossible, v, 0,
+                 std::string(label) + (end == "value" ? "" : "." + end) + " <= 0");
 }
 
 // The published time-current band of an overcurrent trip.
@@ -119,10 +123,11 @@ void check_switches(const json& datasheet, const Ctx& ctx, std::vector<Finding>&
                                {"terminalCount", "mechanical.terminalCount"},
                                {"angleBetweenPositions", "mechanical.angleBetweenPositions"}})
             require_positive(*mech, kv.first, kv.second, ctx, out);
-        for (const char* k : {"actuationForce", "actuationTravel", "actuationTorque"})
-            if (auto v = scalar_at(*mech, {k}); v && *v <= 0.0)
-                emit(out, ctx, "SWT_POSITIVITY", Severity::Impossible, *v, 0,
-                     std::string("mechanical.") + k + " <= 0");
+        for (const auto& kv : {std::pair<const char*, const char*>{"actuationForce",
+                                                                   "mechanical.actuationForce"},
+                               {"actuationTravel", "mechanical.actuationTravel"},
+                               {"actuationTorque", "mechanical.actuationTorque"}})
+            require_positive(*mech, kv.first, kv.second, ctx, out);
 
         // CHECK: positionSequence lists the positions IN PHYSICAL ORDER, so it
         // has exactly `positions` entries. A mismatch means one of the two

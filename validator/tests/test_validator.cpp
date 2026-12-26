@@ -5,12 +5,15 @@
 #include "tas_validator/thresholds.hpp"
 #include "tas_validator/validator.hpp"
 
+#include "DimensionJson.hpp"  // PEAS::resolve_dimensional_values (ruling 236 cases)
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/catch_approx.hpp>
 
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <set>
 #include <sstream>
@@ -8545,4 +8548,140 @@ TEST_CASE("Ruling 235: the BJT hFE band reads the printed hFE minimum",
     // A typical printed on its own is still the value checked.
     CHECK(has(V.validate(hfe_row({{"nominal", 60000.0}}, true)), "BJT_HFE_RANGE",
               Severity::Suspicious));
+}
+
+// ---- Alf ruling 236 (2026-12-26): "use MKF method for decoding dimensionWithTolerance" -
+// scalar(), scalar_toward() and the cohort screen's field value CALL PEAS
+// resolve_dimensional_values; sign checks test every printed end; the zener test-power
+// ceiling reads V_Z toward its minimum.
+TEST_CASE("Ruling 236: scalar()/scalar_toward() give PEAS resolve_dimensional_values' answer",
+          "[helpers][ruling236]") {
+    using PD = PEAS::DimensionalValues;
+    const std::vector<json> shapes = {
+        json(3.0),
+        json{{"nominal", 6.0}},
+        json{{"minimum", 4.0}, {"maximum", 10.0}},
+        json{{"minimum", 4.0}},
+        json{{"maximum", 10.0}},
+        json{{"nominal", 6.0}, {"maximum", 10.0}},
+        json{{"minimum", 4.0}, {"nominal", 6.0}, {"maximum", 10.0}},
+        json{{"minimum", -1.0}, {"maximum", 3.0}},
+    };
+    for (const json& s : shapes) {
+        CHECK(*scalar(&s, "s") == PEAS::resolve_dimensional_values(s, PD::NOMINAL));
+        CHECK(*scalar_toward(&s, BandEnd::Minimum, "s") ==
+              PEAS::resolve_dimensional_values(s, PD::MINIMUM));
+        CHECK(*scalar_toward(&s, BandEnd::Maximum, "s") ==
+              PEAS::resolve_dimensional_values(s, PD::MAXIMUM));
+    }
+    // The resolver's refusal (no numeric member) is the typed shape error, as before.
+    json empty = json::object();
+    CHECK_THROWS_AS(scalar(&empty, "e"), MalformedField);
+    json text_members = {{"nominal", "6 V"}};
+    CHECK_THROWS_AS(scalar(&text_members, "e"), MalformedField);
+    CHECK_THROWS_AS(scalar_toward(&text_members, BandEnd::Maximum, "e"), MalformedField);
+    json text = "6 V";
+    CHECK_THROWS_AS(scalar(&text, "e"), MalformedField);
+    // A non-finite member is malformed whichever member the resolver would pick.
+    json inf_min = {{"nominal", 6.0}, {"minimum", std::numeric_limits<double>::infinity()}};
+    CHECK_THROWS_AS(scalar(&inf_min, "e"), MalformedField);
+    json null_v = nullptr;
+    CHECK(!scalar(&null_v, "e"));
+    CHECK(!scalar(nullptr, "e"));
+}
+
+TEST_CASE("Ruling 236: the cohort screen reads a {minimum, maximum} band at the PEAS midpoint",
+          "[corpus][ruling236]") {
+    // Ten bare resistances 1.0..2.4 kOhm plus one band. A band whose MINIMUM sits in the
+    // cohort but whose midpoint is ~5e8 is an outlier; a band whose minimum is 1 mOhm
+    // but whose midpoint (1500.0005) sits in the cohort is not. Read at the minimum
+    // (the pre-ruling order) both verdicts flip.
+    auto recs_with = [](const json& bad_r) {
+        std::vector<json> recs;
+        for (double R : {1000., 1100., 1200., 1300., 1500., 1600., 1800., 2000., 2200., 2400.}) {
+            json r = json::parse(R"json({"resistor":{"manufacturerInfo":{"name":"ACME",
+              "reference":"R","datasheetInfo":{"part":{"series":"S"},
+              "electrical":{"powerRating":0.1}}}}})json");
+            r["resistor"]["manufacturerInfo"]["datasheetInfo"]["electrical"]["resistance"] = R;
+            recs.push_back(r);
+        }
+        json bad = json::parse(R"json({"resistor":{"manufacturerInfo":{"name":"ACME",
+          "reference":"BAD","datasheetInfo":{"part":{"series":"S"},
+          "electrical":{"powerRating":0.1}}}}})json");
+        bad["resistor"]["manufacturerInfo"]["datasheetInfo"]["electrical"]["resistance"] = bad_r;
+        recs.push_back(bad);
+        return recs;
+    };
+    auto bad_flagged = [](const std::vector<json>& recs) {
+        auto f = validate_corpus(recs);
+        return std::any_of(f.begin(), f.end(), [](const CorpusFinding& c) {
+            return c.reference == "BAD" && c.code == "GEN_COHORT_OUTLIER";
+        });
+    };
+    CHECK(bad_flagged(recs_with({{"minimum", 1000.0}, {"maximum", 1.0e9}})));
+    CHECK_FALSE(bad_flagged(recs_with({{"minimum", 1.0e-3}, {"maximum", 3000.0}})));
+    // A nominal is the value, whatever band is printed beside it.
+    CHECK_FALSE(bad_flagged(recs_with({{"minimum", 1.0e-3}, {"nominal", 1500.0},
+                                       {"maximum", 1.0e9}})));
+}
+
+TEST_CASE("Ruling 236: switch actuation positivity tests every printed end",
+          "[switch][ruling236]") {
+    // {minimum <= 0, maximum > 0}: the midpoint is positive, the minimum is impossible.
+    for (const char* k : {"actuationForce", "actuationTorque", "actuationTravel"}) {
+        json p = good_switch();
+        swt_ds(p)["mechanical"][k] = {{"minimum", -0.5}, {"maximum", 2.5}};
+        CHECK(has(V.validate(p), "SWT_POSITIVITY", Severity::Impossible));
+        swt_ds(p)["mechanical"][k] = {{"minimum", 0.0}, {"maximum", 2.5}};
+        CHECK(has(V.validate(p), "SWT_POSITIVITY", Severity::Impossible));
+        // A positive band and a positive bare value stay quiet.
+        swt_ds(p)["mechanical"][k] = {{"minimum", 0.5}, {"maximum", 2.5}};
+        CHECK_FALSE(has_code(V.validate(p), "SWT_POSITIVITY"));
+        swt_ds(p)["mechanical"][k] = 1.5;
+        CHECK_FALSE(has_code(V.validate(p), "SWT_POSITIVITY"));
+        // A bare non-positive value still fires, and a malformed one is still a shape error.
+        swt_ds(p)["mechanical"][k] = 0.0;
+        CHECK(has(V.validate(p), "SWT_POSITIVITY", Severity::Impossible));
+        swt_ds(p)["mechanical"][k] = json::object();
+        CHECK_THROWS_AS(V.validate(p), MalformedField);
+    }
+}
+
+TEST_CASE("Ruling 236: a magnetic dimension band with a non-positive end is non-positive",
+          "[magnetics][ruling236]") {
+    const char* el = R"({"subtype":"inductor","inductance":{"nominal":1e-05},"dcResistance":{"maximum":0.05}})";
+    // width {-0.001, 0.005}: midpoint 2 mm, minimum below zero.
+    CHECK(has(V.validate(inductor("BANDNEG", el,
+              R"({"length":{"nominal":0.005},"width":{"minimum":-0.001,"maximum":0.005},"height":{"nominal":0.003}})")),
+              "MAG_DIM_NONPOSITIVE", Severity::Suspicious));
+    CHECK(has(V.validate(inductor("BANDZERO", el,
+              R"({"length":{"nominal":0.005},"width":{"nominal":0.005},"height":{"minimum":0.0,"maximum":0.004}})")),
+              "MAG_DIM_NONPOSITIVE", Severity::Suspicious));
+    CHECK_FALSE(has_code(V.validate(inductor("BANDOK", el,
+              R"({"length":{"nominal":0.005},"width":{"minimum":0.004,"maximum":0.005},"height":{"nominal":0.003}})")),
+              "MAG_DIM_NONPOSITIVE"));
+}
+
+TEST_CASE("Ruling 236: the zener test-power ceiling reads the printed V_Z minimum",
+          "[semiconductors][diode][ruling236]") {
+    auto zener = [](const json& vz, double izt, double pd) {
+        json p = json::parse(R"json({"semiconductor":{"diode":{"manufacturerInfo":{
+          "reference":"X","datasheetInfo":{"provenance":[{"source":"manufacturerDatasheet"}],
+          "part":{"subType":"zener","technology":"Si"},"electrical":{}}}}}})json");
+        json& e = p["semiconductor"]["diode"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
+        e["breakdownVoltage"] = vz;
+        e["zenerTestCurrent"] = izt;
+        e["powerDissipation"] = pd;
+        return p;
+    };
+    // V_Z 10..50 V at 10 mA on 0.12 W: 0.83x at the minimum (quiet), 2.5x at the
+    // midpoint and 4.2x at the maximum.
+    CHECK_FALSE(has_code(V.validate(zener({{"minimum", 10.0}, {"maximum", 50.0}}, 0.01, 0.12)),
+                         "DIO_ZENER_TEST_POWER"));
+    // Over the ceiling at the minimum too: fires.
+    CHECK(has(V.validate(zener({{"minimum", 30.0}, {"maximum", 50.0}}, 0.01, 0.12)),
+              "DIO_ZENER_TEST_POWER", Severity::Suspicious));
+    // A nominal printed with only a maximum is the value read (minimum, else nominal).
+    CHECK(has(V.validate(zener({{"nominal", 30.0}, {"maximum", 50.0}}, 0.01, 0.12)),
+              "DIO_ZENER_TEST_POWER", Severity::Suspicious));
 }
