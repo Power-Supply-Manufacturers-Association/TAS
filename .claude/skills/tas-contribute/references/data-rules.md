@@ -67,6 +67,11 @@ your notes) stays in your own work files, never inside a record.
   mix conditions in one record.
 - **Store test conditions** wherever the schema has a slot (e.g. RDS(on)'s V_GS and I_D).
 - **TYP/MAX pairs:** store the MAX for limits such as V_F, leakage, RDS(on).
+- **Fields that are a PEAS `dimensionWithTolerance`** (e.g. SAS diode `junctionCapacitance`,
+  the SAS switching and recovery times) keep the column the sheet printed: the TYP value in
+  `nominal`, the MAX value in `maximum`, both when both are printed. A value printed only in
+  the MAX column is `{"maximum": x}` alone, never a `nominal`; an unqualified value is
+  `{"nominal": x}`. A bare number there is refused by the schema.
 - **Ranges:** `minimum <= maximum` numerically. P-channel V_GS(th) -3 ... -1 V is minimum -3,
   maximum -1, whatever column order the sheet uses.
 - **Signs:** MOSFET ratings are stored signed as the datasheet prints them (P-channel V_DS,

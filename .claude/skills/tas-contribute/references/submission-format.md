@@ -35,7 +35,7 @@ applies only to the exact `pn` spelling.
 ```json
 {"catalogue": "diodes.ndjson", "pn": "1SS403E", "mfr": "Toshiba", "op": "set",
  "path": "semiconductor.diode.manufacturerInfo.datasheetInfo.electrical.junctionCapacitance",
- "old": 3e-12, "new": 2.5e-12,
+ "old": {"nominal": 3e-12}, "new": {"nominal": 2.5e-12},
  "provenance": {"source": "manufacturerDatasheet", "sourceName": "Toshiba 1SS403E datasheet",
    "sourceUrl": "https://...", "retrievedDate": "2026-10-26",
    "fields": ["electrical.junctionCapacitance"], "verification": "valuesReadFromSource",
@@ -47,7 +47,7 @@ applies only to the exact `pn` spelling.
 
 | op | required keys | effect |
 |---|---|---|
-| `set` | `pn, mfr, path, old, new, provenance` | `path` is dotted from the record root (wrapper included, list indexes as numbers); `old` must equal the live value (`null` to add a field whose parent exists). The provenance entry is appended; older entries lose their claim on that field. |
+| `set` | `pn, mfr, path, old, new, provenance` | `path` is dotted from the record root (wrapper included, list indexes as numbers); `old` must equal the live value (`null` to add a field whose parent exists). For a `dimensionWithTolerance` field (`junctionCapacitance` above) `old` and `new` are the whole object. The provenance entry is appended; older entries lose their claim on that field. |
 | `unset` | `pn, mfr, path, old, reason` | removes the field |
 | `quarantine` | `pn, mfr, reason` | real part, broken data: moves to the quarantine with the reason |
 | `delete` | `pn, mfr, reason` | fabricated part or data: removed outright |
