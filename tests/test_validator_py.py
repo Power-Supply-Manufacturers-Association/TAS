@@ -681,7 +681,7 @@ def test_electrical_only_families_keep_their_scores():
     mosfet = {"semiconductor": {"mosfet": {"manufacturerInfo": {
         "name": "Fixture", "reference": "FIX-M",
         "datasheetInfo": {"part": {"partNumber": "FIX-M"},
-                          "electrical": {"onResistance": 0.05,
+                          "electrical": {"onResistance": {"maximum": 0.05},
                                          "drainSourceVoltage": 600.0,
                                          "continuousDrainCurrent": 10.0,
                                          "gateThresholdVoltage": 3.0}}}}}}

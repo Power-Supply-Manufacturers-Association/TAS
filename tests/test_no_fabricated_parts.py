@@ -514,7 +514,7 @@ def test_a_single_generated_row_needs_no_cohort(tmp_path):
 
 def test_seed_rule_is_silent_on_a_row_that_omits_the_ratings(tmp_path):
     assert seed_findings(tmp_path, mosfet_record(
-        "SILENT1", onResistance=0.02, totalGateCharge=3e-08)) == []
+        "SILENT1", onResistance={"maximum": 0.02}, totalGateCharge=3e-08)) == []
 
 
 def test_live_mosfet_catalogue_has_no_seed_expanded_rows():

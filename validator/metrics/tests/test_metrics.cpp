@@ -327,7 +327,7 @@ TEST_CASE("an 'unless' field is not counted for the listed value, counted when a
         json di;
         di["part"] = {{"partNumber", "LMG3624"}, {"technology", "GaN"}, {"subType", "nChannel"}};
         di["part"].update(part_extra);
-        di["electrical"] = {{"drainSourceVoltage", 700}, {"onResistance", 0.155}};
+        di["electrical"] = {{"drainSourceVoltage", 700}, {"onResistance", {{"maximum", 0.155}}}};
         json rec;
         rec["semiconductor"]["mosfet"]["manufacturerInfo"] = {{"name", "Texas Instruments"}, {"reference", "LMG3624"},
                                                               {"datasheetInfo", di}};

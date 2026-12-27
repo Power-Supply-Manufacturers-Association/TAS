@@ -40,6 +40,13 @@ applies only to the exact `pn` spelling.
    "sourceUrl": "https://...", "retrievedDate": "2026-10-26",
    "fields": ["electrical.junctionCapacitance"], "verification": "valuesReadFromSource",
    "verificationDate": "2026-10-26"}}
+{"catalogue": "mosfets.ndjson", "pn": "...", "mfr": "...", "op": "set",
+ "path": "semiconductor.mosfet.manufacturerInfo.datasheetInfo.electrical.onResistance",
+ "old": {"maximum": 2.8}, "new": {"nominal": 2.8, "maximum": 3.4},
+ "provenance": {"source": "manufacturerDatasheet", "sourceName": "... datasheet",
+   "sourceUrl": "https://...", "retrievedDate": "2026-12-27",
+   "fields": ["electrical.onResistance"], "verification": "valuesReadFromSource",
+   "verificationDate": "2026-12-27"}}
 {"pn": "...", "mfr": "...", "op": "unset", "path": "...", "old": 0.1, "reason": "value printed for a different package"}
 {"pn": "...", "mfr": "...", "op": "quarantine", "reason": "datasheet prints 8 mOhm / 1155 pF; stored values match nothing printed"}
 {"pn": "...", "mfr": "...", "op": "delete", "reason": "vendor lists no such part: product URL 404 while real-obsolete control resolves; vendor selector has no entry"}
@@ -47,7 +54,7 @@ applies only to the exact `pn` spelling.
 
 | op | required keys | effect |
 |---|---|---|
-| `set` | `pn, mfr, path, old, new, provenance` | `path` is dotted from the record root (wrapper included, list indexes as numbers); `old` must equal the live value (`null` to add a field whose parent exists). For a `dimensionWithTolerance` field (`junctionCapacitance` above) `old` and `new` are the whole object. The provenance entry is appended; older entries lose their claim on that field. |
+| `set` | `pn, mfr, path, old, new, provenance` | `path` is dotted from the record root (wrapper included, list indexes as numbers); `old` must equal the live value (`null` to add a field whose parent exists). For a `dimensionWithTolerance` field (`junctionCapacitance`, `onResistance` above) `old` and `new` are the whole object. The provenance entry is appended; older entries lose their claim on that field. |
 | `unset` | `pn, mfr, path, old, reason` | removes the field |
 | `quarantine` | `pn, mfr, reason` | real part, broken data: moves to the quarantine with the reason |
 | `delete` | `pn, mfr, reason` | fabricated part or data: removed outright |

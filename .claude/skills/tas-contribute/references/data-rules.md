@@ -72,6 +72,14 @@ your notes) stays in your own work files, never inside a record.
   `nominal`, the MAX value in `maximum`, both when both are printed. A value printed only in
   the MAX column is `{"maximum": x}` alone, never a `nominal`; an unqualified value is
   `{"nominal": x}`. A bare number there is refused by the schema.
+- **MOSFET `onResistance` (R_DS(on))** is a `dimensionWithTolerance` too (SAS, Alf 2026-12-27),
+  also in `dies[].electrical` and module switch positions: TYP in `nominal`, MAX in `maximum`,
+  both when both are printed at the record's `onResistanceVgs` / `onResistanceId`. Its one
+  exception to the rule above: a value whose column you cannot tell (a parametric table, an
+  "R_DS(on)" with no Typ/Max heading) is `{"maximum": x}`, not `{"nominal": x}`, because
+  distributor and vendor parametric tables print the maximum. A part named by its R_DS(on)
+  (IPP60R080P7 = 80 mOhm) names the maximum. `designRequirements.onResistance` and
+  `maximumOnResistance` stay plain numbers.
 - **Ranges:** `minimum <= maximum` numerically. P-channel V_GS(th) -3 ... -1 V is minimum -3,
   maximum -1, whatever column order the sheet uses.
 - **Signs:** MOSFET ratings are stored signed as the datasheet prints them (P-channel V_DS,

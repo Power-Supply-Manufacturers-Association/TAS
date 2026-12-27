@@ -281,7 +281,14 @@ _CATALOGUES = [
         Field("bConstant", _di("electrical", "bConstant")),
     ]),
     Catalogue("mosfets.ndjson", ["semiconductor", "mosfet"], "SAS", "mosfet.json", [
-        Field("onResistance", _di("electrical", "onResistance"), "OHM", bound=1e6),
+        # R_DS(on) is a PEAS dimensionWithTolerance (SAS rdson-dwt, Alf 2026-12-27): the
+        # guaranteed maximum in `maximum`, the printed typical in `nominal`. Each slot is
+        # its own Field so rule 5 bounds and signs both (a bare-path Field would get the
+        # object and skip it). Key "onResistance" stays on the maximum: the LADDER_EXEMPT
+        # carve-out and rule 3 read the figure order codes print (IPP60R080P7 = 80 mOhm max).
+        Field("onResistance", _di("electrical", "onResistance", "maximum"), "OHM", bound=1e6),
+        Field("onResistanceNominal", _di("electrical", "onResistance", "nominal"), "OHM",
+              bound=1e6),
         # Signed as the datasheet prints them: a P-channel part's V_DS and I_D are
         # negative. check_channel_sign ties the sign to part.subType instead.
         Field("drainSourceVoltage", _di("electrical", "drainSourceVoltage"), positive=False, bound=1e5),
@@ -627,8 +634,11 @@ _CATALOGUES = [
               _di("electrical", "switch", "continuousDrainCurrent"), bound=1e5),
         # key "onResistance" keeps the LADDER_EXEMPT carve-out: module order codes
         # print R_DS(on) the way discrete ones do (CAB011M12FM3 = 11 mOhm)
-        Field("onResistance", _di("electrical", "switch", "onResistance"), "OHM",
+        Field("onResistance", _di("electrical", "switch", "onResistance", "maximum"), "OHM",
               bound=1e2),
+        # the MOSFET switch R_DS(on) is the SAS dimensionWithTolerance (see mosfets)
+        Field("onResistanceNominal", _di("electrical", "switch", "onResistance", "nominal"),
+              "OHM", bound=1e2),
         Field("totalGateCharge", _di("electrical", "switch", "totalGateCharge"),
               bound=1e-3),
         Field("inputCapacitance", _di("electrical", "switch", "inputCapacitance"), "F",
@@ -750,7 +760,9 @@ CATALOGUES = {c.name: c for c in _CATALOGUES}
 # Rds(on) in the order code (IPP60R080P7 = 80 mOhm), so onResistance tracking a
 # numeric run of the part number is EXPECTED. It is exempt from the count of
 # laddered fields; it is not exempt from any other rule.
-LADDER_EXEMPT = {"onResistance"}
+# Since SAS rdson-dwt the same quantity sits in two slots (typical and maximum), and a
+# series that names parts by R_DS(on) ladders both: both keys are the one carve-out.
+LADDER_EXEMPT = {"onResistance", "onResistanceNominal"}
 
 
 # ---------------------------------------------------------------------------
@@ -3094,7 +3106,7 @@ def _selftest():
 
     # -- rule 4: arithmetic ladder -------------------------------------------
     ladder = [_mos("FDMU81%03d" % (100 + 50 * i),
-                   onResistance=0.001 + 0.0005 * (100 + 50 * i),
+                   onResistance={"maximum": 0.001 + 0.0005 * (100 + 50 * i)},
                    drainSourceVoltage=20.0 + 1.0 * (100 + 50 * i),
                    totalGateCharge=1e-09 * (100 + 50 * i),
                    continuousDrainCurrent=5.0 + 0.25 * (100 + 50 * i))
@@ -3103,13 +3115,27 @@ def _selftest():
                         "REFUSED", mos, ladder))
 
     codes = [80, 99, 125, 190, 280, 400]
-    rdson = [_mos("IPP60R%03dP7" % c, onResistance=c / 1000.0,
+    rdson = [_mos("IPP60R%03dP7" % c, onResistance={"maximum": c / 1000.0},
                   drainSourceVoltage=600.0,
                   continuousDrainCurrent=[24.0, 21.0, 16.0, 12.5, 9.0, 7.0][i],
                   totalGateCharge=[95e-9, 82e-9, 61e-9, 43e-9, 30e-9, 21e-9][i])
              for i, c in enumerate(codes)]
     results.append(_run("4b  IPP60R080P7-style onResistance-only ladder", "ACCEPTED",
                         mos, rdson))
+
+    # 4c: R_DS(on) as a dimensionWithTolerance (SAS rdson-dwt). A typical-only row
+    # keeps its figure in `nominal`, so the carve-out covers that slot too: the
+    # onResistance ladder plus ONE other laddered field (here Qg) is accepted exactly
+    # as 4b's maximum-slot series with the same Qg would be. Without the nominal
+    # carve-out the typical counts as a second "unrelated" field and is refused.
+    rdson_typ = [_mos("IPP60R%03dP7" % c,
+                      onResistance={"nominal": c / 1000.0},
+                      drainSourceVoltage=600.0,
+                      continuousDrainCurrent=[24.0, 21.0, 16.0, 12.5, 9.0, 7.0][i],
+                      totalGateCharge=1e-10 * c)
+                 for i, c in enumerate(codes)]
+    results.append(_run("4c  typ-only onResistance ladder + one laddered Qg", "ACCEPTED",
+                        mos, rdson_typ))
 
     # -- rule 7: two-seed expansion ------------------------------------------
     # 7a is the real FDMU8100L row as it stood in data/mosfets.ndjson before it
@@ -3118,7 +3144,8 @@ def _selftest():
     # 2400 W = 0.3 x 100 V x 80 A exactly.
     fdmu = _mos("FDMU8100L", drainSourceVoltage=100, gateSourceVoltageMax=20,
                 continuousDrainCurrent=80, continuousDrainCurrentAt100C=52.0,
-                powerDissipation=2400.0, onResistance=0.013, onResistanceVgs=10,
+                powerDissipation=2400.0, onResistance={"maximum": 0.013},
+                onResistanceVgs=10,
                 onResistanceId=40.0, inputCapacitance=5.2e-08,
                 outputCapacitance=1.04e-08,
                 reverseTransferCapacitance=1.0400000000000001e-09,
@@ -3131,7 +3158,8 @@ def _selftest():
     # onsemi NDT014, 60 V / 2.7 A / 43 W, against 0.3 x 60 x 2.7 = 48.6 (11.5%
     # off). "Near" is not the signature; exact-in-double is.
     ndt014 = _mos("NDT014", drainSourceVoltage=60.0, continuousDrainCurrent=2.7,
-                  powerDissipation=43.0, onResistance=0.2, onResistanceVgs=10,
+                  powerDissipation=43.0, onResistance={"maximum": 0.2},
+                  onResistanceVgs=10,
                   totalGateCharge=5e-09)
     results.append(_run("7b  onsemi NDT014, Pd 11.5% off the identity", "ACCEPTED",
                         mos, [ndt014]))
@@ -3141,7 +3169,8 @@ def _selftest():
     # It is a mis-mapped dissipation column on a part onsemi ships, and the gate
     # must not call it generated.
     ndt3055 = _mos("NDT3055", drainSourceVoltage=60.0, continuousDrainCurrent=4.0,
-                   powerDissipation=72.0, onResistance=0.1, onResistanceVgs=10,
+                   powerDissipation=72.0, onResistance={"maximum": 0.1},
+                   onResistanceVgs=10,
                    totalGateCharge=9e-09)
     results.append(_run("7c  onsemi NDT3055, identity by coincidence, no derived "
                         "constants", "ACCEPTED", mos, [ndt3055]))
@@ -3169,6 +3198,19 @@ def _selftest():
                         nocheck, [_ch("TESTP2", "pChannel", 30.0, -5.0)]))
     results.append(_run("5d  N-channel stored -60 V", "REFUSED",
                         nocheck, [_ch("TESTN1", "nChannel", -60.0, 4.0)]))
+
+    # 5o-5r: R_DS(on) as a dimensionWithTolerance (SAS rdson-dwt). Each slot is
+    # bounded and signed; an object must not slip past rule 5 because it is not a
+    # number: a mOhm-as-ohm slip in either slot, and a negative typical.
+    results.append(_run("5o  onResistance {nominal 0.07, maximum 0.08}", "ACCEPTED",
+                        nocheck, [_mos("TESTR1", onResistance={"nominal": 0.07,
+                                                               "maximum": 0.08})]))
+    results.append(_run("5p  onResistance maximum 8e7 ohm (mOhm slip)", "REFUSED",
+                        nocheck, [_mos("TESTR2", onResistance={"maximum": 8e7})]))
+    results.append(_run("5q  onResistance nominal 8e7 ohm (mOhm slip)", "REFUSED",
+                        nocheck, [_mos("TESTR3", onResistance={"nominal": 8e7})]))
+    results.append(_run("5r  onResistance nominal negative", "REFUSED",
+                        nocheck, [_mos("TESTR4", onResistance={"nominal": -0.07})]))
 
     # 5e-5f: TVS clamping test current. A 20 kA 8/20 us PTVS is real; the same
     # rating written in mA (2e7) is not a part.
