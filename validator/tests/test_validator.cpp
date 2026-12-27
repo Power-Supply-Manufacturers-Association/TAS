@@ -8742,3 +8742,216 @@ TEST_CASE("MOD_RDSON_BAND_ORDER / MOD_RDSON_NONPOSITIVE: a MOSFET-module switch 
     sw.erase("onResistance");
     CHECK(skipped_has(V.validate(p), "MOD_RDSON_BAND_ORDER"));
 }
+
+// SAS onResistancePoints[] / gateChargePoints[] (Alf 2026-12-27, folded into the R_DS(on) landing). Fixture: SAS
+// example 13, Vishay Si4896DY (doc 71300): R_DS(on) typ 13.5 / max 16.5 mOhm at V_GS 10 V, I_D 10 A and typ 17.5 /
+// max 22 mOhm at 6.0 V, 8.0 A (T_J 25 C); Q_g typ 34 / max 41 nC, Q_gs 7.5, Q_gd 11 nC at V_DS 40 V, V_GS 10 V,
+// I_D 10 A. Headline: onResistance {"maximum": 0.0165} at 10 V / 10 A, totalGateCharge 34 nC (no V_GS stored).
+namespace {
+json& rpts(json& p) { return mos_el(p)["onResistancePoints"]; }
+json& qpts(json& p) { return mos_el(p)["gateChargePoints"]; }
+const char* const kRCodes[] = {"MOS_RDSON_POINTS_HEADLINE", "MOS_RDSON_POINTS_DUPLICATE",
+                               "MOS_RDSON_POINTS_NONPOSITIVE", "MOS_RDSON_POINTS_BAND_ORDER", "MOS_RDSON_VGS_TREND"};
+const char* const kQCodes[] = {"MOS_GATE_CHARGE_POINTS_HEADLINE", "MOS_GATE_CHARGE_POINTS_DUPLICATE",
+                               "MOS_GATE_CHARGE_POINTS_NONPOSITIVE", "MOS_GATE_CHARGE_POINTS_BAND_ORDER"};
+}  // namespace
+
+TEST_CASE("MOS_RDSON_POINTS_*: the R_DS(on) points agree with the headline and with each other",
+          "[semiconductors][mosfet][rdson][points]") {
+    {
+        json p = si4896dy();
+        REQUIRE(rpts(p).size() == 2);
+        const Verdict v = V.validate(p);
+        for (const char* c : kRCodes) {
+            INFO(c);
+            CHECK(!has_code(v, c));
+            CHECK(!skipped_has(v, c));
+        }
+    }
+    // The headline prints both ends of the 10 V point, or the 6 V point with its own conditions: quiet.
+    for (const json& hl : {json{{"onResistance", {{"nominal", 0.0135}, {"maximum", 0.0165}}}},
+                           json{{"onResistance", {{"maximum", 0.022}}}, {"onResistanceVgs", 6.0}, {"onResistanceId", 8.0}}}) {
+        INFO(hl.dump());
+        json p = si4896dy();
+        mos_el(p).update(hl);
+        CHECK(!has_code(V.validate(p), "MOS_RDSON_POINTS_HEADLINE"));
+    }
+    // A headline that is no point: a value no point prints, an end the point does not print, the right value at
+    // the wrong V_GS, or at an I_D the point contradicts.
+    for (const json& hl : {json{{"onResistance", {{"maximum", 0.017}}}},
+                           json{{"onResistance", {{"minimum", 0.0165}}}},
+                           json{{"onResistance", {{"nominal", 0.0135}, {"maximum", 0.0166}}}},
+                           json{{"onResistanceVgs", 6.0}},
+                           json{{"onResistanceId", 8.0}}}) {
+        INFO(hl.dump());
+        json p = si4896dy();
+        mos_el(p).update(hl);
+        const Verdict v = V.validate(p);
+        CHECK(has(v, "MOS_RDSON_POINTS_HEADLINE", Severity::Impossible));
+        CHECK(count_code(v, "MOS_RDSON_POINTS_HEADLINE") == 1);
+    }
+    // The same row twice (same V_GS, I_D and T_J), whatever its value.
+    {
+        json p = si4896dy();
+        json dup = rpts(p)[1];
+        dup["onResistance"] = {{"maximum", 0.025}};
+        rpts(p).push_back(dup);
+        CHECK(has(V.validate(p), "MOS_RDSON_POINTS_DUPLICATE", Severity::Impossible));
+        // A different T_J is a different row (125 C prints a higher R_DS(on)): quiet.
+        rpts(p)[2]["junctionTemperature"] = 125;
+        rpts(p)[2]["onResistance"] = {{"maximum", 0.035}};
+        CHECK(!has_code(V.validate(p), "MOS_RDSON_POINTS_DUPLICATE"));
+    }
+    // Sign and band order within a point.
+    {
+        json p = si4896dy();
+        rpts(p)[1]["onResistance"] = {{"nominal", 0.0}, {"maximum", 0.022}};
+        CHECK(has(V.validate(p), "MOS_RDSON_POINTS_NONPOSITIVE", Severity::Impossible));
+        rpts(p)[1]["onResistance"] = {{"nominal", 0.03}, {"maximum", 0.022}};
+        const Verdict v = V.validate(p);
+        CHECK(has(v, "MOS_RDSON_POINTS_BAND_ORDER", Severity::Impossible));
+        CHECK(!has_code(v, "MOS_RDSON_POINTS_NONPOSITIVE"));
+    }
+    // Trend: at the same I_D and T_J, the 6 V row below the 10 V row is suspicious, one finding per shared end.
+    {
+        json p = si4896dy();
+        rpts(p)[1]["drainCurrent"] = 10;
+        CHECK(!has_code(V.validate(p), "MOS_RDSON_VGS_TREND"));  // 17.5/22 at 6 V above 13.5/16.5 at 10 V
+        rpts(p)[0]["onResistance"] = {{"nominal", 0.019}, {"maximum", 0.024}};
+        mos_el(p)["onResistance"] = {{"maximum", 0.024}};
+        const Verdict v = V.validate(p);
+        CHECK(has(v, "MOS_RDSON_VGS_TREND", Severity::Suspicious));
+        CHECK(count_code(v, "MOS_RDSON_VGS_TREND") == 2);
+        CHECK(!has_code(v, "MOS_RDSON_POINTS_HEADLINE"));
+        // At different I_D (the sheet's own 10 A vs 8 A rows) the rows are not compared.
+        rpts(p)[1]["drainCurrent"] = 8.0;
+        CHECK(!has_code(V.validate(p), "MOS_RDSON_VGS_TREND"));
+    }
+    // P-channel: magnitudes of V_GS.
+    {
+        json p = si4896dy();
+        rpts(p)[0]["gateSourceVoltage"] = -10;
+        rpts(p)[1]["gateSourceVoltage"] = -4.5;
+        rpts(p)[1]["drainCurrent"] = 10;
+        rpts(p)[1]["onResistance"] = {{"nominal", 0.012}, {"maximum", 0.015}};
+        mos_el(p)["onResistanceVgs"] = -10;
+        CHECK(has(V.validate(p), "MOS_RDSON_VGS_TREND", Severity::Suspicious));
+    }
+    // Per die, with the die's own headline.
+    {
+        json p = si4896dy();
+        json el = mos_el(p);
+        el["onResistance"] = {{"maximum", 0.017}};
+        mos_ds(p)["dies"] = json::array({json{{"name", "Q1"}, {"subType", "nChannel"}, {"electrical", el}},
+                                         json{{"name", "Q2"}, {"subType", "nChannel"}, {"electrical", mos_el(p)}}});
+        mos_ds(p).erase("electrical");
+        const Verdict v = V.validate(p);
+        CHECK(count_code(v, "MOS_RDSON_POINTS_HEADLINE") == 1);
+    }
+    // A point that is not an object, or has no numeric V_GS, is malformed data.
+    {
+        json p = si4896dy();
+        rpts(p)[1].erase("gateSourceVoltage");
+        CHECK_THROWS_AS(V.validate(p), MalformedField);
+        json q = si4896dy();
+        rpts(q)[1] = 0.022;
+        CHECK_THROWS_AS(V.validate(q), MalformedField);
+    }
+    // No points anywhere: skipped.
+    {
+        const Verdict v = V.validate(lmg3624(json::object(), json::object()));
+        for (const char* c : kRCodes) CHECK(skipped_has(v, c));
+    }
+}
+
+TEST_CASE("MOS_GATE_CHARGE_POINTS_*: the gate-charge points agree with the headline and with each other",
+          "[semiconductors][mosfet][points]") {
+    {
+        json p = si4896dy();
+        REQUIRE(qpts(p).size() == 1);
+        const Verdict v = V.validate(p);
+        for (const char* c : kQCodes) {
+            INFO(c);
+            CHECK(!has_code(v, c));
+            CHECK(!skipped_has(v, c));
+        }
+        // The headline Q_g is the point's maximum end (41 nC), at the point's V_GS: quiet.
+        mos_el(p)["totalGateCharge"] = 4.1e-08;
+        mos_el(p)["totalGateChargeVgs"] = 10;
+        CHECK(!has_code(V.validate(p), "MOS_GATE_CHARGE_POINTS_HEADLINE"));
+    }
+    // Headline Q_g no point prints, or printed at a V_GS with no point.
+    for (const json& hl : {json{{"totalGateCharge", 3.5e-08}}, json{{"totalGateChargeVgs", 4.5}}}) {
+        INFO(hl.dump());
+        json p = si4896dy();
+        mos_el(p).update(hl);
+        const Verdict v = V.validate(p);
+        CHECK(has(v, "MOS_GATE_CHARGE_POINTS_HEADLINE", Severity::Impossible));
+        CHECK(count_code(v, "MOS_GATE_CHARGE_POINTS_HEADLINE") == 1);
+    }
+    // Headline Q_gs / Q_gd: checked when a point carries the quantity, not when none does.
+    {
+        json p = si4896dy();
+        mos_el(p)["gateSourceCharge"] = 8e-09;
+        CHECK(has(V.validate(p), "MOS_GATE_CHARGE_POINTS_HEADLINE", Severity::Impossible));
+        qpts(p)[0].erase("gateSourceCharge");
+        CHECK(!has_code(V.validate(p), "MOS_GATE_CHARGE_POINTS_HEADLINE"));
+        mos_el(p)["gateDrainCharge"] = 1.2e-08;
+        CHECK(has(V.validate(p), "MOS_GATE_CHARGE_POINTS_HEADLINE", Severity::Impossible));
+    }
+    // A second point at 4.5 V is a different row; the same conditions twice is a duplicate.
+    {
+        json p = si4896dy();
+        json lo = qpts(p)[0];
+        lo["gateSourceVoltage"] = 4.5;
+        lo["totalGateCharge"] = {{"nominal", 1.8e-08}};
+        qpts(p).push_back(lo);
+        CHECK(!has_code(V.validate(p), "MOS_GATE_CHARGE_POINTS_DUPLICATE"));
+        qpts(p)[1]["gateSourceVoltage"] = 10;
+        CHECK(has(V.validate(p), "MOS_GATE_CHARGE_POINTS_DUPLICATE", Severity::Impossible));
+    }
+    // Sign and band order within a point.
+    {
+        json p = si4896dy();
+        qpts(p)[0]["gateDrainCharge"] = {{"nominal", -1.1e-08}};
+        CHECK(has(V.validate(p), "MOS_GATE_CHARGE_POINTS_NONPOSITIVE", Severity::Impossible));
+        json q = si4896dy();
+        qpts(q)[0]["totalGateCharge"] = {{"nominal", 4.1e-08}, {"maximum", 3.4e-08}};
+        mos_el(q)["totalGateCharge"] = 4.1e-08;
+        const Verdict v = V.validate(q);
+        CHECK(has(v, "MOS_GATE_CHARGE_POINTS_BAND_ORDER", Severity::Impossible));
+        CHECK(!has_code(v, "MOS_GATE_CHARGE_POINTS_HEADLINE"));
+    }
+    // No points anywhere: skipped.
+    {
+        const Verdict v = V.validate(lmg3624(json::object(), json::object()));
+        for (const char* c : kQCodes) CHECK(skipped_has(v, c));
+    }
+}
+
+TEST_CASE("MOD_RDSON_POINTS_* / MOD_GATE_CHARGE_POINTS_*: a MOSFET-module switch position", "[module][points]") {
+    json p = power_module(false);
+    json& sw = p["semiconductor"]["module"]["manufacturerInfo"]["datasheetInfo"]["electrical"]["switch"];
+    CHECK(skipped_has(V.validate(p), "MOD_RDSON_POINTS_HEADLINE"));
+    sw["onResistance"] = {{"nominal", 0.0042}, {"maximum", 0.0055}};
+    sw["onResistanceVgs"] = 18;
+    sw["onResistancePoints"] = json::array({json{{"gateSourceVoltage", 18}, {"onResistance", sw["onResistance"]}},
+                                            json{{"gateSourceVoltage", 15}, {"onResistance", {{"nominal", 0.0051}}}}});
+    sw["totalGateCharge"] = 9e-07;
+    sw["gateChargePoints"] = json::array({json{{"gateSourceVoltage", 18}, {"totalGateCharge", {{"nominal", 9e-07}}}}});
+    {
+        const Verdict v = V.validate(p);
+        for (const char* c : {"MOD_RDSON_POINTS_HEADLINE", "MOD_RDSON_VGS_TREND", "MOD_GATE_CHARGE_POINTS_HEADLINE"}) {
+            INFO(c);
+            CHECK(!has_code(v, c));
+            CHECK(!skipped_has(v, c));
+        }
+    }
+    sw["onResistanceVgs"] = 15;
+    CHECK(has(V.validate(p), "MOD_RDSON_POINTS_HEADLINE", Severity::Impossible));
+    sw["onResistanceVgs"] = 18;
+    sw["onResistancePoints"][1]["onResistance"] = {{"nominal", 0.0040}};
+    CHECK(has(V.validate(p), "MOD_RDSON_VGS_TREND", Severity::Suspicious));
+    sw["totalGateCharge"] = 8e-07;
+    CHECK(has(V.validate(p), "MOD_GATE_CHARGE_POINTS_HEADLINE", Severity::Impossible));
+}

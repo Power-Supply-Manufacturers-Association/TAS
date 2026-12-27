@@ -208,6 +208,201 @@ void check_rdson(const json& elec, const std::string& prefix, const char* order_
     }
 }
 
+// SAS onResistancePoints[] / gateChargePoints[] (Alf 2026-12-27, folded into the R_DS(on) landing): the values at
+// every printed gate drive, beside the unchanged headline scalars. The schema makes each point a closed object with
+// a required gateSourceVoltage; what it cannot say is how the points relate to each other and to the headline.
+//   <P>_RDSON_POINTS_HEADLINE        IMPOSSIBLE  the headline onResistance is not one of the points: no point at the
+//                                                headline's V_GS (and I_D, where both state it) prints every end the
+//                                                headline prints with the same value.
+//   <P>_GATE_CHARGE_POINTS_HEADLINE  IMPOSSIBLE  the headline totalGateCharge is not a printed end of the Q_g of a
+//                                                point at totalGateChargeVgs (any V_GS when that is not stored); the
+//                                                headline Q_gs / Q_gd likewise, checked once some point carries that
+//                                                quantity (the stored record gives Q_gs / Q_gd no V_GS of their own).
+//   <P>_RDSON_POINTS_DUPLICATE /
+//   <P>_GATE_CHARGE_POINTS_DUPLICATE IMPOSSIBLE  two points state the same conditions (V_GS, and I_D / T_J or V_DS /
+//                                                I_D, each compared as stated-or-absent): one printed row twice.
+//   <P>_RDSON_POINTS_NONPOSITIVE /
+//   <P>_GATE_CHARGE_POINTS_NONPOSITIVE IMPOSSIBLE a printed end <= 0.
+//   <P>_RDSON_POINTS_BAND_ORDER /
+//   <P>_GATE_CHARGE_POINTS_BAND_ORDER IMPOSSIBLE  minimum <= nominal <= maximum violated within a point.
+//   <P>_RDSON_VGS_TREND              SUSPICIOUS  at the same I_D and T_J, R_DS(on) rises as |V_GS| rises (compared end
+//                                                by end, on the ends both points print): the channel conducts better
+//                                                with more gate drive, so a rise is two rows swapped or a unit slip.
+// <P> is MOS for a discrete block (package or die) and MOD for a MOSFET-module switch position. A point that is not
+// an object, or lacks a numeric gateSourceVoltage, is malformed data, not a finding: MalformedField.
+std::string num_str(double x) {
+    std::ostringstream m;
+    m << x;
+    return m.str();
+}
+double point_number(const json& p, const char* key, const std::string& label) {
+    const json* f = at(p, key);
+    if (f == nullptr || !f->is_number() || !std::isfinite(f->get<double>()))
+        throw MalformedField(label + "." + key + " is required and must be a finite number");
+    return f->get<double>();
+}
+std::optional<double> point_condition(const json& p, const char* key, const std::string& label) {
+    const json* f = at(p, key);
+    if (f == nullptr || f->is_null()) return std::nullopt;
+    if (!f->is_number() || !std::isfinite(f->get<double>()))
+        throw MalformedField(label + "." + key + " must be a finite number");
+    return f->get<double>();
+}
+// Does `value` (a headline: a bare number or a dimensionWithTolerance) sit in `printed` (a point's value)? A bare
+// headline number must equal one printed end; a headline object must print each of its ends, at the same value, in
+// the point.
+bool headline_in_point(const json& value, const json* printed, const std::string& hl, const std::string& pl) {
+    if (printed == nullptr || printed->is_null()) return false;
+    const auto ends = printed_ends(printed, pl);
+    if (value.is_number()) {
+        const double x = value.get<double>();
+        for (const auto& [end, y] : ends)
+            if (y == x) return true;
+        return false;
+    }
+    const auto mine = printed_ends(&value, hl);
+    if (mine.empty()) return false;
+    for (const auto& [end, x] : mine) {
+        const auto y = band_end(printed, end.c_str(), pl);
+        if (!y || *y != x) return false;
+    }
+    return true;
+}
+bool same_condition(const std::optional<double>& a, const std::optional<double>& b) {
+    return a.has_value() == b.has_value() && (!a || *a == *b);
+}
+
+void check_points(const json& elec, const std::string& prefix, const std::string& P, const Ctx& ctx,
+                  std::vector<Finding>& out, bool& any_r, bool& any_q) {
+    auto band_and_sign = [&](const json* v, const std::string& l, const std::string& order_code,
+                             const std::string& sign_code, const char* unit) {
+        for (const auto& b : band_order_violations(v, l))
+            emit(out, ctx, order_code, Severity::Impossible, b.lower_value, b.upper_value,
+                 fmt(l + "." + b.lower + " exceeds its " + b.upper + " [" + unit + "]", b.lower_value, b.upper_value));
+        for (const auto& [end, x] : printed_ends(v, l))
+            if (!(x > 0.0))
+                emit(out, ctx, sign_code, Severity::Impossible, x, 0.0,
+                     fmt(l + (end == "value" ? "" : "." + end) + " <= 0 [" + unit + "]", x, 0.0));
+    };
+
+    // --- onResistancePoints -------------------------------------------------------------------------------------
+    if (const json* rp = array_at(elec, "onResistancePoints", prefix + "onResistancePoints")) {
+        any_r = true;
+        struct RP { size_t i; double vgs; std::optional<double> id, tj; const json* r; };
+        std::vector<RP> pts;
+        for (size_t i = 0; i < rp->size(); ++i) {
+            const json& p = (*rp)[i];
+            const std::string l = prefix + "onResistancePoints[" + std::to_string(i) + "]";
+            if (!p.is_object()) throw MalformedField(l + " is not an object");
+            const json* r = at(p, "onResistance");
+            if (r == nullptr || r->is_null()) throw MalformedField(l + ".onResistance is required");
+            pts.push_back({i, point_number(p, "gateSourceVoltage", l), point_condition(p, "drainCurrent", l),
+                           point_condition(p, "junctionTemperature", l), r});
+            band_and_sign(r, l + ".onResistance", P + "_RDSON_POINTS_BAND_ORDER", P + "_RDSON_POINTS_NONPOSITIVE",
+                          "Ohm");
+        }
+        for (size_t a = 0; a < pts.size(); ++a)
+            for (size_t b = a + 1; b < pts.size(); ++b)
+                if (pts[a].vgs == pts[b].vgs && same_condition(pts[a].id, pts[b].id) &&
+                    same_condition(pts[a].tj, pts[b].tj))
+                    emit(out, ctx, P + "_RDSON_POINTS_DUPLICATE", Severity::Impossible, pts[a].vgs, 0.0,
+                         fmt(prefix + "onResistancePoints[" + std::to_string(pts[a].i) + "] and [" +
+                                 std::to_string(pts[b].i) + "] state the same V_GS, I_D and T_J [V]",
+                             pts[a].vgs));
+        // Trend: at the same I_D and T_J, more gate drive never raises R_DS(on).
+        for (size_t a = 0; a < pts.size(); ++a)
+            for (size_t b = 0; b < pts.size(); ++b) {
+                if (!(std::fabs(pts[b].vgs) > std::fabs(pts[a].vgs))) continue;
+                if (!same_condition(pts[a].id, pts[b].id) || !same_condition(pts[a].tj, pts[b].tj)) continue;
+                for (const char* end : {"minimum", "nominal", "maximum"}) {
+                    const auto lo = band_end(pts[a].r, end, prefix + "onResistancePoints");
+                    const auto hi = band_end(pts[b].r, end, prefix + "onResistancePoints");
+                    if (lo && hi && *hi > *lo)
+                        emit(out, ctx, P + "_RDSON_VGS_TREND", Severity::Suspicious, *hi, *lo,
+                             fmt(prefix + "onResistancePoints[" + std::to_string(pts[b].i) + "]." + end + " at |V_GS| " +
+                                     num_str(std::fabs(pts[b].vgs)) + " exceeds [" +
+                                     std::to_string(pts[a].i) + "]." + end + " at the lower |V_GS| [Ohm]",
+                                 *hi, *lo));
+                }
+            }
+        // Headline.
+        if (const json* hl = at(elec, "onResistance"); hl != nullptr && !hl->is_null()) {
+            const auto hvgs = point_condition(elec, "onResistanceVgs", prefix.substr(0, prefix.size() - 1));
+            const auto hid = point_condition(elec, "onResistanceId", prefix.substr(0, prefix.size() - 1));
+            bool found = false;
+            for (const auto& p : pts) {
+                if (hvgs && p.vgs != *hvgs) continue;
+                if (hid && p.id && *p.id != *hid) continue;
+                if (headline_in_point(*hl, p.r, prefix + "onResistance",
+                                      prefix + "onResistancePoints[" + std::to_string(p.i) + "].onResistance")) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+                emit(out, ctx, P + "_RDSON_POINTS_HEADLINE", Severity::Impossible,
+                     static_cast<double>(pts.size()), 0.0,
+                     fmt(prefix + "onResistance " + hl->dump() + " (V_GS " +
+                             (hvgs ? num_str(*hvgs) : std::string("not stated")) +
+                             ") is none of the onResistancePoints", static_cast<double>(pts.size())));
+        }
+    }
+
+    // --- gateChargePoints ---------------------------------------------------------------------------------------
+    if (const json* qp = array_at(elec, "gateChargePoints", prefix + "gateChargePoints")) {
+        any_q = true;
+        struct QP { size_t i; double vgs; std::optional<double> vds, id; const json* q[3]; };
+        static const char* const CHARGES[3] = {"totalGateCharge", "gateSourceCharge", "gateDrainCharge"};
+        std::vector<QP> pts;
+        for (size_t i = 0; i < qp->size(); ++i) {
+            const json& p = (*qp)[i];
+            const std::string l = prefix + "gateChargePoints[" + std::to_string(i) + "]";
+            if (!p.is_object()) throw MalformedField(l + " is not an object");
+            QP x{i, point_number(p, "gateSourceVoltage", l), point_condition(p, "drainSourceVoltage", l),
+                 point_condition(p, "drainCurrent", l), {nullptr, nullptr, nullptr}};
+            for (int k = 0; k < 3; ++k) {
+                const json* c = at(p, CHARGES[k]);
+                if (c == nullptr || c->is_null()) continue;
+                x.q[k] = c;
+                band_and_sign(c, l + "." + CHARGES[k], P + "_GATE_CHARGE_POINTS_BAND_ORDER",
+                              P + "_GATE_CHARGE_POINTS_NONPOSITIVE", "C");
+            }
+            pts.push_back(x);
+        }
+        for (size_t a = 0; a < pts.size(); ++a)
+            for (size_t b = a + 1; b < pts.size(); ++b)
+                if (pts[a].vgs == pts[b].vgs && same_condition(pts[a].vds, pts[b].vds) &&
+                    same_condition(pts[a].id, pts[b].id))
+                    emit(out, ctx, P + "_GATE_CHARGE_POINTS_DUPLICATE", Severity::Impossible, pts[a].vgs, 0.0,
+                         fmt(prefix + "gateChargePoints[" + std::to_string(pts[a].i) + "] and [" +
+                                 std::to_string(pts[b].i) + "] state the same V_GS, V_DS and I_D [V]",
+                             pts[a].vgs));
+        const auto hvgs = point_condition(elec, "totalGateChargeVgs", prefix.substr(0, prefix.size() - 1));
+        for (int k = 0; k < 3; ++k) {
+            const json* hl = at(elec, CHARGES[k]);
+            if (hl == nullptr || hl->is_null()) continue;
+            if (!hl->is_number()) throw MalformedField(prefix + CHARGES[k] + " must be a number");
+            // Q_gs / Q_gd: checked once a point carries the quantity (the record gives them no V_GS of their own).
+            bool carried = false, found = false;
+            for (const auto& p : pts) {
+                if (p.q[k] == nullptr) continue;
+                carried = true;
+                if (k == 0 && hvgs && p.vgs != *hvgs) continue;
+                if (headline_in_point(*hl, p.q[k], prefix + CHARGES[k],
+                                      prefix + "gateChargePoints[" + std::to_string(p.i) + "]." + CHARGES[k])) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found && (k == 0 || carried))
+                emit(out, ctx, P + "_GATE_CHARGE_POINTS_HEADLINE", Severity::Impossible, hl->get<double>(), 0.0,
+                     fmt(prefix + CHARGES[k] + (k == 0 && hvgs ? " at V_GS " + num_str(*hvgs) : "") +
+                             " is no printed end of any gateChargePoints[]." + CHARGES[k] + " [C]",
+                         hl->get<double>()));
+        }
+    }
+}
+
 }  // namespace
 
 // --- electrical.ambientRatings[] (SAS e2586d7) --------------------------------
@@ -739,6 +934,25 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
             skipped.push_back("MOS_RDSON_NONPOSITIVE");
         }
     }
+    // CHECK MOS_RDSON_POINTS_* / MOS_GATE_CHARGE_POINTS_* / MOS_RDSON_VGS_TREND on the package block and every die.
+    {
+        bool any_r = false, any_q = false;
+        if (elec != nullptr && elec->is_object()) check_points(*elec, "electrical.", "MOS", ctx, out, any_r, any_q);
+        if (const json* dies = array_at(datasheet, "dies", "dies"))
+            for (size_t i = 0; i < dies->size(); ++i) {
+                const json* de = at((*dies)[i], "electrical");
+                if (de == nullptr || !de->is_object()) continue;
+                check_points(*de, "dies[" + std::to_string(i) + "].electrical.", "MOS", ctx, out, any_r, any_q);
+            }
+        if (!any_r)
+            for (const char* c : {"MOS_RDSON_POINTS_HEADLINE", "MOS_RDSON_POINTS_DUPLICATE", "MOS_RDSON_POINTS_NONPOSITIVE",
+                                  "MOS_RDSON_POINTS_BAND_ORDER", "MOS_RDSON_VGS_TREND"})
+                skipped.push_back(c);
+        if (!any_q)
+            for (const char* c : {"MOS_GATE_CHARGE_POINTS_HEADLINE", "MOS_GATE_CHARGE_POINTS_DUPLICATE",
+                                  "MOS_GATE_CHARGE_POINTS_NONPOSITIVE", "MOS_GATE_CHARGE_POINTS_BAND_ORDER"})
+                skipped.push_back(c);
+    }
     if (elec == nullptr) {
         // A multi-die part carries one electrical block per die and none at package
         // level; each die's ambientRatings are checked against that die's own T_C
@@ -1179,6 +1393,19 @@ void check_power_modules(const json& datasheet, const Ctx& ctx, std::vector<Find
             skipped.push_back("MOD_RDSON_BAND_ORDER");
             skipped.push_back("MOD_RDSON_NONPOSITIVE");
         }
+    }
+    // CHECK MOD_RDSON_POINTS_* / MOD_GATE_CHARGE_POINTS_* / MOD_RDSON_VGS_TREND on a MOSFET-module switch position.
+    {
+        bool any_r = false, any_q = false;
+        if (sw != nullptr && sw->is_object()) check_points(*sw, "electrical.switch.", "MOD", ctx, out, any_r, any_q);
+        if (!any_r)
+            for (const char* c : {"MOD_RDSON_POINTS_HEADLINE", "MOD_RDSON_POINTS_DUPLICATE", "MOD_RDSON_POINTS_NONPOSITIVE",
+                                  "MOD_RDSON_POINTS_BAND_ORDER", "MOD_RDSON_VGS_TREND"})
+                skipped.push_back(c);
+        if (!any_q)
+            for (const char* c : {"MOD_GATE_CHARGE_POINTS_HEADLINE", "MOD_GATE_CHARGE_POINTS_DUPLICATE",
+                                  "MOD_GATE_CHARGE_POINTS_NONPOSITIVE", "MOD_GATE_CHARGE_POINTS_BAND_ORDER"})
+                skipped.push_back(c);
     }
     if (sw == nullptr || !sw->is_object()) {
         skipped.push_back("MOD_SWITCH_AMBIENT_RATINGS");
