@@ -293,6 +293,18 @@ _CATALOGUES = [
         # negative. check_channel_sign ties the sign to part.subType instead.
         Field("drainSourceVoltage", _di("electrical", "drainSourceVoltage"), positive=False, bound=1e5),
         Field("continuousDrainCurrent", _di("electrical", "continuousDrainCurrent"), positive=False),
+        # SAS continuousCurrentRating's points branch (I_D and I_S): each point at its own
+        # case, heatsink or junction temperature, so per-row only, as the IGBT points.
+        # check_current_points adds value > 0, the temperature and the reference.
+        Field("continuousDrainCurrentPoint",
+              _di("electrical", "continuousDrainCurrent", "*", "value"),
+              bound=1e5, batch=False),
+        # signed like I_D: 736 live P-channel rows store I_S negative
+        Field("bodyDiodeContinuousCurrent", _di("electrical", "bodyDiodeContinuousCurrent"),
+              positive=False, bound=1e5, batch=False),
+        Field("bodyDiodeContinuousCurrentPoint",
+              _di("electrical", "bodyDiodeContinuousCurrent", "*", "value"),
+              bound=1e5, batch=False),
         Field("totalGateCharge", _di("electrical", "totalGateCharge")),
         Field("inputCapacitance", _di("electrical", "inputCapacitance"), "F", bound=1.0),
         Field("outputCapacitance", _di("electrical", "outputCapacitance"), "F", bound=1.0),
@@ -632,6 +644,16 @@ _CATALOGUES = [
               bound=1e5),
         Field("continuousDrainCurrent",
               _di("electrical", "switch", "continuousDrainCurrent"), bound=1e5),
+        # mosfet.json's points branch for I_D and I_S (see mosfets): per-row only
+        Field("continuousDrainCurrentPoint",
+              _di("electrical", "switch", "continuousDrainCurrent", "*", "value"),
+              bound=1e5, batch=False),
+        Field("bodyDiodeContinuousCurrent",
+              _di("electrical", "switch", "bodyDiodeContinuousCurrent"),
+              bound=1e5, batch=False),
+        Field("bodyDiodeContinuousCurrentPoint",
+              _di("electrical", "switch", "bodyDiodeContinuousCurrent", "*", "value"),
+              bound=1e5, batch=False),
         # key "onResistance" keeps the LADDER_EXEMPT carve-out: module order codes
         # print R_DS(on) the way discrete ones do (CAB011M12FM3 = 11 mOhm)
         Field("onResistance", _di("electrical", "switch", "onResistance", "maximum"), "OHM",
@@ -1988,6 +2010,64 @@ def check_units(body, fields):
     return out
 
 
+# SAS currentRatingPoint (utils.json): {value, temperature, reference?}. Absent
+# reference means case. The keys below hold either a plain number (the Tc = 25 C
+# rating) or a list of such points, wherever they sit in datasheetInfo (a MOSFET's
+# electrical, a module's electrical.switch, a die). ambientRatings reuses two of the
+# names for plain numbers, which the list test leaves alone.
+CURRENT_POINT_KEYS = ("continuousDrainCurrent", "bodyDiodeContinuousCurrent",
+                      "continuousCollectorCurrent")
+CURRENT_POINT_REFERENCES = ("case", "heatsink", "junction")
+# A rating temperature in degC. No datasheet rates a continuous current below -55 C
+# or above a 200 C SiC junction; 225 leaves margin and still refuses a temperature
+# written in kelvin (25 C = 298.15 K).
+CURRENT_POINT_TEMPERATURE = (-55.0, 225.0)
+
+
+def _current_point_lists(o, path=""):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            here = "%s.%s" % (path, k) if path else k
+            if k in CURRENT_POINT_KEYS and isinstance(v, list):
+                yield here, v
+            else:
+                yield from _current_point_lists(v, here)
+    elif isinstance(o, list):
+        for i, v in enumerate(o):
+            yield from _current_point_lists(v, "%s[%d]" % (path, i))
+
+
+def check_current_points(body):
+    """Per-point checks on SAS current-rating lists (I_D, I_S, I_C): the value is a
+    positive current, the temperature is a plausible degC rating temperature, and the
+    reference is one SAS names. An unknown reference is not a refusal but an error:
+    the gate does not know what the temperature means, so it cannot judge the row."""
+    out = []
+    ident = identity_of(body) or "<no identity>"
+    di = (body.get("manufacturerInfo") or {}).get("datasheetInfo") or {}
+    lo, hi = CURRENT_POINT_TEMPERATURE
+    for where, pts in _current_point_lists(di):
+        for i, p in enumerate(pts):
+            at = "%s[%d]" % (where, i)
+            if not isinstance(p, dict):
+                out.append(Refusal(5, ident, "%s = %r is not a {value, temperature} "
+                                             "current-rating point" % (at, p)))
+                continue
+            ref = p.get("reference", "case")
+            if ref not in CURRENT_POINT_REFERENCES:
+                raise ValueError("%s: %s.reference = %r is not one of %s"
+                                 % (ident, at, ref, "|".join(CURRENT_POINT_REFERENCES)))
+            v, t = p.get("value"), p.get("temperature")
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0:
+                out.append(Refusal(5, ident, "%s.value = %r: a continuous current rating "
+                                             "is a positive number of amperes" % (at, v)))
+            if not isinstance(t, (int, float)) or isinstance(t, bool) or not lo <= t <= hi:
+                out.append(Refusal(5, ident, "%s.temperature = %r is not a %s rating "
+                                             "temperature in degC (%g..%g); a kelvin value "
+                                             "lands here" % (at, t, ref, lo, hi)))
+    return out
+
+
 CHANNEL_SIGNED = ("drainSourceVoltage", "continuousDrainCurrent", "pulsedDrainCurrent")
 
 
@@ -2239,6 +2319,9 @@ class IngestGate:
         refusals += check_units(body, self.cat.fields)
         if self.cat.disc == ["semiconductor", "mosfet"]:
             refusals += check_channel_sign(body)
+        if self.cat.disc in (["semiconductor", "mosfet"], ["semiconductor", "module"],
+                             ["semiconductor", "igbt"]):
+            refusals += check_current_points(body)
         refusals += check_seed_identity(body)
         if validator is not None:
             refusals += self._check_schema(body, validator)
