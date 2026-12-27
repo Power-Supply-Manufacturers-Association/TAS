@@ -9110,3 +9110,58 @@ TEST_CASE("IGBT: a junction-referred I_C is labelled T_J, never Tc", "[igbt][jun
     CHECK(f->message.find("at T_J=100 C") != std::string::npos);
     CHECK(f->message.find("Tc=") == std::string::npos);
 }
+
+// ---------------------------------------------------------------------------
+// Current-rating points keep the printed sign (Alf 2026-12-27): on a P-channel part a
+// point's value is negative, as the bare number is. The point helpers pass it through
+// signed and every check compares magnitudes.
+// ---------------------------------------------------------------------------
+
+namespace {
+json si7450dp_as_p_channel() {
+    json p = si7450dp();
+    mos_ds(p)["part"]["subType"] = "pChannel";
+    json& e = mos_el(p);
+    for (const char* k : {"drainSourceVoltage", "pulsedDrainCurrent", "bodyDiodeForwardVoltage"}) {
+        if (e[k].is_number()) {
+            e[k] = -e[k].get<double>();
+            continue;
+        }
+        // V_SD is a dimensionWithTolerance (SAS 9f2ae5a, ruling 231): negate the band, so its
+        // minimum and maximum swap ends.
+        json neg = json::object();
+        if (e[k].contains("nominal")) neg["nominal"] = -e[k]["nominal"].get<double>();
+        if (e[k].contains("minimum")) neg["maximum"] = -e[k]["minimum"].get<double>();
+        if (e[k].contains("maximum")) neg["minimum"] = -e[k]["maximum"].get<double>();
+        e[k] = neg;
+    }
+    if (e.contains("ambientRatings"))
+        for (auto& r : e["ambientRatings"])
+            for (auto& pt : r["points"])
+                for (const char* k : {"continuousDrainCurrent", "bodyDiodeContinuousCurrent"})
+                    if (pt.contains(k)) pt[k] = -pt[k].get<double>();
+    return p;
+}
+}  // namespace
+
+TEST_CASE("P-channel I_D points: signed value passed through, compared by magnitude",
+          "[mosfet][rating-points][p-channel]") {
+    const json l = json::parse(R"([{"value":-60,"temperature":25},{"value":-40,"temperature":100}])");
+    REQUIRE(case_rating_at_25c(&l, "continuousDrainCurrent").has_value());
+    CHECK(*case_rating_at_25c(&l, "continuousDrainCurrent") == -60.0);
+
+    json p = si7450dp_as_p_channel();
+    // |I_DM| 40 A below a case-25 point of |-60| A: impossible, as for the bare -60.
+    mos_el(p)["continuousDrainCurrent"] = json::parse(R"([{"value":-60,"temperature":25}])");
+    CHECK(has(V.validate(p), "MOS_IPULSE_VS_IDC", Severity::Impossible));
+    mos_el(p)["continuousDrainCurrent"] = -60.0;
+    CHECK(has(V.validate(p), "MOS_IPULSE_VS_IDC", Severity::Impossible));
+    // |-19.8| A at T_C = 25 C (the sheet's rating, negated): no pulsed or ambient finding.
+    mos_el(p)["continuousDrainCurrent"] = json::parse(R"([{"value":-19.8,"temperature":25}])");
+    Verdict v = V.validate(p);
+    CHECK_FALSE(has_code(v, "MOS_IPULSE_VS_IDC"));
+    CHECK_FALSE(has_code(v, "MOS_AMB_ABOVE_CASE"));
+    // |-5| A at T_C = 25 C is below the 5.3 A ambient row: impossible by magnitude.
+    mos_el(p)["continuousDrainCurrent"] = json::parse(R"([{"value":-5,"temperature":25}])");
+    CHECK(has(V.validate(p), "MOS_AMB_ABOVE_CASE", Severity::Impossible));
+}
