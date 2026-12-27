@@ -635,7 +635,11 @@ void check_subtype_coherence(const json& datasheet, const json& elec, const Ctx&
         desc += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     auto has = [&](const char* s) { return desc.find(s) != std::string::npos; };
 
+    // `also` is a narrower subtype that the noun covers too: a balun IS a transformer
+    // (unbalanced-to-balanced), so a balun record whose text says only "transformer"
+    // is coherent. The reverse is not: text naming a balun expects subtype balun.
     const char* expected = nullptr;
+    const char* also = nullptr;
     const char* noun = nullptr;
     if ((has("common mode") || has("common-mode")) && (has("choke") || has("filter"))) {
         expected = "commonModeChoke";
@@ -643,8 +647,14 @@ void check_subtype_coherence(const json& datasheet, const json& elec, const Ctx&
     } else if (has("bead")) {
         expected = "chipBead";
         noun = "bead";
+    } else if (has("balun") || has("unbalanced to balanced") || has("unbal-bal")) {
+        // Checked before "transformer": vendors title baluns "Balun Transformers" or
+        // "Balun (unbalanced to balanced transformer)" (TTM, Murata DXP/DXW).
+        expected = "balun";
+        noun = "balun";
     } else if (has("transformer")) {
         expected = "transformer";
+        also = "balun";
         noun = "transformer";
     }
     if (expected == nullptr) return;
@@ -654,8 +664,9 @@ void check_subtype_coherence(const json& datasheet, const json& elec, const Ctx&
         if (!pt.is_object()) continue;
         auto it = pt.find("subtype");
         if (it != pt.end() && it->is_string()) {
-            if (it->get<std::string>() == expected) return;
-            found = it->get<std::string>();
+            const std::string s = it->get<std::string>();
+            if (s == expected || (also != nullptr && s == also)) return;
+            found = s;
         }
     }
     emit(out, ctx, "MAG_SUBTYPE_MISMATCH", Severity::Suspicious, 0, 0,

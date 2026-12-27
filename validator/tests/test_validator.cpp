@@ -189,6 +189,54 @@ TEST_CASE("Magnetics: SubtypeMismatchTransformerAndBead", "[magnetics]") {
     CHECK(!has_code(V.validate(p), "MAG_SUBTYPE_MISMATCH"));
 }
 
+TEST_CASE("Magnetics: SubtypeBalunIsATransformer", "[magnetics]") {
+    // Vendor descriptions of 11 baluns held from publication on 2026-12-27
+    // (TTM 3A412S/3W525S, Murata DXP18/DXW21): each names a balun AND says
+    // "transformer". A balun is a transformer kind, so subtype balun is coherent.
+    const char* balun_descriptions[] = {
+        "Balun Transformers 50\xCE\xA9 to 12.5\xCE\xA9 Balanced",   // TTM 3A412S
+        "Balun Transformers 50\xCE\xA9 to 25\xCE\xA9 Balanced",     // TTM 3W525S
+        "Balun (unbalanced to balanced transformer), 470~790MHz, insertion loss 1.2dB max.(at Freq. Range), port impedance 50~200\xCE\xA9, CMRR min 25dB, power rating 20dBm",  // DXP18BN5014HL
+        "Balun (unbalanced to balanced transformer), 50~870MHz, insertion loss 1.5dB max.(at Freq. Range), port impedance 50~200\xCE\xA9, CMRR min 25dB, power rating 20dBm",   // DXP18BN5014TL
+        "Balun (unbalanced to balanced transformer), 470~870MHz, insertion loss 1.2dB max.(at Freq. Range), port impedance 50~300\xCE\xA9, CMRR min 25dB, power rating 20dBm",  // DXP18BN5016DL
+        "Balun (unbalanced to balanced transformer), 50~870MHz, insertion loss 1.5dB max.(at Freq. Range), port impedance 75~300\xCE\xA9, CMRR min 25dB, power rating 20dBm",   // DXP18BN7514TL
+        "Balun (unbalanced to balanced transformer), 13.56MHz, insertion loss 1.0dB max.(at Freq. Range), port impedance 25~25\xCE\xA9, CMRR min 40dB, power rating None",       // DXW21BN2511NL
+        "Balun (unbalanced to balanced transformer), 1~1.5GHz, insertion loss 1.4dB max.(at Freq. Range), port impedance 75~75\xCE\xA9, CMRR min 20dB, power rating 27dBm",     // DXW21BN7511SL
+        "Balun (unbalanced to balanced transformer), 50~1,800MHz, insertion loss 50 to 200MHz:0.5dB max.,200 to 1800MHz:1.5dB max., port impedance 75~75\xCE\xA9, CMRR min 50 to 200MHz:10dB.,200 to 1800MHz:20dB, power rating 27dBm",  // DXW21BN7511SL07
+        "Balun (unbalanced to balanced transformer), 50~1,800MHz, insertion loss 50 to 870MHz:1.0dB max.,870 to 1200MHz:1.2dB max.,1200 to 1800MHz:2.5dB max., port impedance 75~75\xCE\xA9, CMRR min 20dB, power rating 27dBm",  // DXW21BN7511TL08
+        "Balun (unbalanced to balanced transformer), 100~1,000MHz, insertion loss 1.0dB max.(at Freq. Range), port impedance 50~50\xCE\xA9, CMRR min 10dB, power rating None",   // DXW21HN5011BL
+    };
+    json p = good_magnetic();
+    auto& ds = p["magnetic"]["manufacturerInfo"]["datasheetInfo"];
+    for (const char* d : balun_descriptions) {
+        INFO(d);
+        ds["part"]["description"] = d;
+        ds["electrical"][0]["subtype"] = "balun";
+        CHECK(!has_code(V.validate(p), "MAG_SUBTYPE_MISMATCH"));
+        // The balun noun still carries information: a plain transformer or an
+        // inductor under balun text is flagged.
+        ds["electrical"][0]["subtype"] = "transformer";
+        CHECK(has(V.validate(p), "MAG_SUBTYPE_MISMATCH", Severity::Suspicious));
+        ds["electrical"][0]["subtype"] = "inductor";
+        CHECK(has(V.validate(p), "MAG_SUBTYPE_MISMATCH", Severity::Suspicious));
+    }
+
+    // Text that says only "transformer": balun (a transformer kind) is coherent,
+    // an inductor is not.
+    ds["part"]["description"] = "RF transformer 1:4, 5-1000 MHz";
+    ds["electrical"][0]["subtype"] = "balun";
+    CHECK(!has_code(V.validate(p), "MAG_SUBTYPE_MISMATCH"));
+    ds["electrical"][0]["subtype"] = "inductor";
+    CHECK(has(V.validate(p), "MAG_SUBTYPE_MISMATCH", Severity::Suspicious));
+
+    // "unbal-bal" spelling identifies a balun as well.
+    ds["part"]["description"] = "Wideband unbal-bal 1:2 50 ohm";
+    ds["electrical"][0]["subtype"] = "transformer";
+    CHECK(has(V.validate(p), "MAG_SUBTYPE_MISMATCH", Severity::Suspicious));
+    ds["electrical"][0]["subtype"] = "balun";
+    CHECK(!has_code(V.validate(p), "MAG_SUBTYPE_MISMATCH"));
+}
+
 TEST_CASE("Magnetics: SubtypeCoherencePlainInductorUnaffected", "[magnetics]") {
     // A DM "power line choke" or a plain inductor must NOT be flagged — the
     // check requires the common-mode noun, not just "choke"/"filter".
