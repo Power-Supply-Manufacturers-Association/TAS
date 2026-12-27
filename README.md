@@ -2,7 +2,7 @@
 
 > The universal data format for complete power converter designs — and the component catalog that powers them.
 
-TAS is a JSON schema standard for describing power converter designs end-to-end: requirements, components, circuit connections, and computed results. It also hosts a curated component database of **960,000+ real parts** used by the Proteus AI design system.
+TAS is a JSON schema standard for describing power converter designs end-to-end: requirements, components, circuit connections, and computed results. It also hosts a curated component database of **3,600,000+ real parts** used by the Proteus AI design system.
 
 ## Quick Stats (measured 2026-09-04)
 
