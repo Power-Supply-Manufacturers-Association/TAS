@@ -3,7 +3,7 @@
 //   electrical.{collectorEmitterVoltage,continuousCollectorCurrent,
 //     collectorEmitterSaturation}. continuousCollectorCurrent is a bare number
 //     (Tc = 25 C) or a list of {value, temperature[, reference]} points (SAS igbt.json);
-//     a point's reference is case (T_C, also when absent) or heatsink (T_H).
+//     a point's reference is case (T_C, also when absent), heatsink (T_H) or junction (T_J).
 #include "tas_validator/helpers.hpp"
 #include "tas_validator/thresholds.hpp"
 #include "tas_validator/validator.hpp"
@@ -28,12 +28,13 @@ void check_igbts(const json& datasheet, const Ctx& ctx, std::vector<Finding>& ou
     // runs over every point and none needs a 25 C value. A future check that does
     // need the 25 C rating must take the point stated at 25 C, or push its code to
     // `skipped` when there is none -- never derate or extrapolate one.
-    // A point referred to the HEATSINK (reference "heatsink", T_H) is not a case
-    // rating and is never read as one. The two checks below still run on it, on
+    // A point referred to the HEATSINK (reference "heatsink", T_H) or the JUNCTION
+    // (reference "junction", T_J) is not a case rating and is never read as one. The two checks below still run on it, on
     // purpose: positivity holds at any reference, and the magnitude ceiling bounds a
     // current at any temperature measured anywhere on the thermal path (with heat
     // flowing, the case is hotter than the heatsink, so a rating at T_H = x is never
-    // above the rating at T_C = x). Its message says T_H, never Tc. A case-25 C check must use case_rating_at_25c().
+    // above the rating at T_C = x; the ceiling is a magnitude bound and holds for a
+    // T_J-referred rating too). Its message says T_H / T_J, never Tc. A case-25 C check must use case_rating_at_25c().
     const json* Ic_field = at(*elec, "continuousCollectorCurrent");
     const bool Ic_listed = Ic_field != nullptr && Ic_field->is_array();
     const auto Ic_points = current_rating_points(Ic_field, "continuousCollectorCurrent");
@@ -51,6 +52,7 @@ void check_igbts(const json& datasheet, const Ctx& ctx, std::vector<Finding>& ou
             switch (pt.reference) {
                 case RatingReference::Case: os << " at Tc="; break;
                 case RatingReference::Heatsink: os << " at T_H="; break;
+                case RatingReference::Junction: os << " at T_J="; break;
             }
             os << pt.temperature << " C";
             at_tc = os.str();

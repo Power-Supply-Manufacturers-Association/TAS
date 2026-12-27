@@ -87,7 +87,7 @@ struct CaseRatedPoint {
 // point at 25 C; a list of {value, temperature} states each rating's own case
 // temperature and comes back point for point -- nothing is converted to or
 // inferred at 25 C. Only CASE-referred points come back: a point with reference
-// "heatsink" is left out (see current_rating_points for every point). A {nominal|minimum|maximum} object is read as scalar() reads
+// "heatsink" or "junction" is left out (see current_rating_points for every point). A {nominal|minimum|maximum} object is read as scalar() reads
 // it (the bare-number branch). Empty when the field is absent or JSON null.
 // Throws MalformedField when the field is any other type, the list is empty, or a
 // point is not an object or lacks a finite numeric value / temperature.
@@ -96,9 +96,10 @@ std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::stri
 // What a current rating point's temperature is measured at: SAS currentRatingPoint
 // `reference` (Alf 2026-12-27). Absent means Case -- the schema's own definition,
 // the meaning of every point written before the field existed. A Heatsink point
-// (Infineon XHP: "I_D 1000 A at T_H = 45 C") is NOT a case rating and is never read
-// as one.
-enum class RatingReference { Case, Heatsink };
+// (Infineon XHP: "I_D 1000 A at T_H = 45 C") and a Junction point (TI LMG3410R070:
+// "continuous drain current 40 A at T_J = 25 C") are NOT case ratings and are never
+// read as one.
+enum class RatingReference { Case, Heatsink, Junction };
 
 // One continuous current rating at a stated temperature, with its reference.
 struct CurrentRatingPoint {
@@ -109,12 +110,12 @@ struct CurrentRatingPoint {
 
 // As case_rated_points, but every point keeps its reference; a bare number is one
 // Case point at 25 C. Throws MalformedField on everything case_rated_points refuses,
-// and on a `reference` that is not one of the strings "case" / "heatsink".
+// and on a `reference` that is not one of the strings "case" / "heatsink" / "junction".
 std::vector<CurrentRatingPoint> current_rating_points(const json* field, const std::string& path);
 
 // The T_C = 25 C rating every case-referred check needs: the bare number, or the
 // list's Case point stated at exactly 25 C. nullopt when the field is absent or the
-// list has no such point -- a Heatsink point and a Case point at another temperature
+// list has no such point -- a Heatsink or Junction point and a Case point at another temperature
 // are never derated, extrapolated or substituted. Throws as current_rating_points, and
 // when two Case points at 25 C state different values.
 std::optional<double> case_rating_at_25c(const json* field, const std::string& path);

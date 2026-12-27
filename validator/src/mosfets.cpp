@@ -963,7 +963,7 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
                 const json* de = at((*dies)[i], "electrical");
                 if (de == nullptr || !de->is_object()) continue;
                 const std::string where = "dies[" + std::to_string(i) + "].";
-                // The die's T_C = 25 C rating only; a heatsink-referred point is never one.
+                // The die's T_C = 25 C rating only; a heatsink- or junction-referred point is never one.
                 const json* die_idc = at(*de, "continuousDrainCurrent");
                 const auto die_tc_idc = case_rating_at_25c(die_idc, where + "electrical.continuousDrainCurrent");
                 if (!die_tc_idc && die_idc != nullptr && !die_idc->is_null())
@@ -1103,7 +1103,8 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
     // The case-referred T_C = 25 C drain-current rating, which every check below that
     // uses `idc` assumes (MOS_IDC_VS_THERMAL holds the case at 25 C). From the list form
     // only a case point at 25 C counts: a point referred to the HEATSINK (SAS
-    // currentRatingPoint reference "heatsink", T_H) is not a case rating and a case
+    // currentRatingPoint reference "heatsink", T_H) or to the JUNCTION (reference
+    // "junction", T_J; TI LMG3410R070 "40 A at T_J = 25 C") is not a case rating and a case
     // point at another temperature is not the 25 C one -- neither is derated or
     // substituted. A rating with no such point skips those checks, named in `skipped`.
     const json* idc_field = at(*elec, "continuousDrainCurrent");

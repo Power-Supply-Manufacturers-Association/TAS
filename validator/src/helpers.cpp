@@ -118,12 +118,13 @@ std::vector<CurrentRatingPoint> current_rating_points(const json* field, const s
         const auto r = p.find("reference");
         if (r != p.end()) {
             if (!r->is_string())
-                throw MalformedField(label + ".reference: expected \"case\" or \"heatsink\", got " +
+                throw MalformedField(label + ".reference: expected \"case\", \"heatsink\" or \"junction\", got " +
                                      std::string(r->type_name()));
             const std::string& v = r->get_ref<const std::string&>();
             if (v == "case") ref = RatingReference::Case;
             else if (v == "heatsink") ref = RatingReference::Heatsink;
-            else throw MalformedField(label + ".reference: '" + v + "' is neither case nor heatsink");
+            else if (v == "junction") ref = RatingReference::Junction;
+            else throw MalformedField(label + ".reference: '" + v + "' is not case, heatsink or junction");
         }
         out.push_back({got[0], got[1], ref});
     }

@@ -9051,3 +9051,62 @@ TEST_CASE("IGBT: a heatsink-referred I_C is labelled T_H and an unknown referenc
     pt["reference"] = "ambient";
     CHECK_THROWS_AS(V.validate(z), MalformedField);
 }
+
+// ---------------------------------------------------------------------------
+// SAS currentRatingPoint.reference "junction" (Alf 2026-12-27): TI LMG3410R070 prints
+// "continuous drain current 40 A at T_J = 25 C, 30 A at T_J = 100 C". A junction point
+// is never read as a case rating.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("current_rating_points: junction parsed; case_rating_at_25c never returns it",
+          "[rating-points][junction]") {
+    json l = json::parse(R"([{"value":40,"temperature":25,"reference":"junction"},
+                              {"value":30,"temperature":100,"reference":"junction"}])");
+    auto p = current_rating_points(&l, "id");
+    REQUIRE(p.size() == 2);
+    CHECK(p[0].reference == RatingReference::Junction);
+    CHECK(p[1].reference == RatingReference::Junction);
+    CHECK(p[1].value == 30.0);
+    CHECK(p[1].temperature == 100.0);
+    CHECK(case_rated_points(&l, "id").empty());
+    // A junction point at 25 C is NOT the T_C = 25 C rating.
+    CHECK_FALSE(case_rating_at_25c(&l, "id").has_value());
+    // Beside a case point at 25 C, the case point is the one returned, and a junction
+    // point at 25 C with another value is not a clash.
+    json mixed = json::parse(R"([{"value":40,"temperature":25,"reference":"junction"},
+                                  {"value":35,"temperature":25}])");
+    CHECK(case_rating_at_25c(&mixed, "id") == std::optional<double>(35.0));
+    for (const char* bad : {R"([{"value":1,"temperature":25,"reference":"Junction"}])",
+                            R"([{"value":1,"temperature":25,"reference":"tj"}])"}) {
+        json b = json::parse(bad);
+        CHECK_THROWS_AS(current_rating_points(&b, "id"), MalformedField);
+    }
+}
+
+TEST_CASE("MOSFET: a junction-referred I_D never enters the case-25 C checks",
+          "[mosfet][junction]") {
+    // Si7450DP pulses 40 A: 60 A read as the case rating trips MOS_IPULSE_VS_IDC.
+    json p = si7450dp();
+    mos_el(p)["continuousDrainCurrent"] =
+        json::parse(R"([{"value":60,"temperature":25,"reference":"junction"}])");
+    Verdict v = V.validate(p);
+    CHECK_FALSE(has_code(v, "MOS_IPULSE_VS_IDC"));
+    for (const char* c : {"MOS_IPULSE_VS_IDC", "MOS_IDC_VS_THERMAL", "MOS_PD_VS_IDC",
+                          "MOS_AMB_ABOVE_CASE", "MOS_TA_IN_TC_FIELD"})
+        CHECK(std::find(v.skipped.begin(), v.skipped.end(), c) != v.skipped.end());
+    // Below the 5.3 A ambient row a junction point is not compared with it either.
+    mos_el(p)["continuousDrainCurrent"] =
+        json::parse(R"([{"value":5,"temperature":25,"reference":"junction"}])");
+    CHECK_FALSE(has_code(V.validate(p), "MOS_AMB_ABOVE_CASE"));
+}
+
+TEST_CASE("IGBT: a junction-referred I_C is labelled T_J, never Tc", "[igbt][junction]") {
+    json z = json::parse(R"json({"semiconductor":{"igbt":{"manufacturerInfo":{
+      "reference":"X","datasheetInfo":{"electrical":{"collectorEmitterVoltage":1200,
+        "continuousCollectorCurrent":[{"value":0,"temperature":100,"reference":"junction"}]}}}}}})json");
+    Verdict v = V.validate(z);
+    const Finding* f = find_code(v, "IGBT_POSITIVITY");
+    REQUIRE(f != nullptr);
+    CHECK(f->message.find("at T_J=100 C") != std::string::npos);
+    CHECK(f->message.find("Tc=") == std::string::npos);
+}
