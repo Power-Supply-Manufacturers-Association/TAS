@@ -182,6 +182,32 @@ void check_time_bands(const json& elec, const std::vector<const char*>& keys, co
     }
 }
 
+// SAS onResistance as a PEAS dimensionWithTolerance (DRAFT SAS R_DS(on) RFC, 2026-12-27): the printed typical in
+// nominal, the guaranteed maximum in maximum. A typ above its max is a transposed column or a unit slip on one
+// end (MOS_RDSON_BAND_ORDER), and a resistance at or below zero on any printed end is no resistance at all
+// (MOS_RDSON_NONPOSITIVE): the schema cannot bound the members of a dimensionWithTolerance, so the > 0 check lives
+// here. A bare number (the pre-RFC form) has no ends to order but is still checked for > 0.
+void check_rdson(const json& elec, const std::string& prefix, const char* order_code, const char* sign_code,
+                 const Ctx& ctx, std::vector<Finding>& out, bool& any) {
+    const json* f = at(elec, "onResistance");
+    if (f == nullptr || f->is_null()) return;
+    any = true;
+    const std::string l = prefix + "onResistance";
+    for (const auto& v : band_order_violations(f, l))
+        emit(out, ctx, order_code, Severity::Impossible, v.lower_value, v.upper_value,
+             fmt(l + "." + v.lower + " exceeds its " + v.upper + " [Ohm]", v.lower_value, v.upper_value));
+    auto nonpositive = [&](double x, const std::string& where) {
+        if (!(x > 0.0))
+            emit(out, ctx, sign_code, Severity::Impossible, x, 0.0, fmt(where + " <= 0 [Ohm]", x, 0.0));
+    };
+    if (f->is_number()) {
+        nonpositive(f->get<double>(), l);
+    } else if (f->is_object()) {
+        for (const char* k : {"minimum", "nominal", "maximum"})
+            if (f->contains(k) && (*f)[k].is_number()) nonpositive((*f)[k].get<double>(), l + "." + k);
+    }
+}
+
 }  // namespace
 
 // --- electrical.ambientRatings[] (SAS e2586d7) --------------------------------
@@ -696,6 +722,23 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
             }
         if (!any) skipped.push_back("MOS_TIME_BAND_ORDER");
     }
+    // CHECK MOS_RDSON_BAND_ORDER / MOS_RDSON_NONPOSITIVE on the package block and on every die's block.
+    {
+        bool any = false;
+        if (elec != nullptr && elec->is_object())
+            check_rdson(*elec, "electrical.", "MOS_RDSON_BAND_ORDER", "MOS_RDSON_NONPOSITIVE", ctx, out, any);
+        if (const json* dies = array_at(datasheet, "dies", "dies"))
+            for (size_t i = 0; i < dies->size(); ++i) {
+                const json* de = at((*dies)[i], "electrical");
+                if (de == nullptr || !de->is_object()) continue;
+                check_rdson(*de, "dies[" + std::to_string(i) + "].electrical.", "MOS_RDSON_BAND_ORDER",
+                            "MOS_RDSON_NONPOSITIVE", ctx, out, any);
+            }
+        if (!any) {
+            skipped.push_back("MOS_RDSON_BAND_ORDER");
+            skipped.push_back("MOS_RDSON_NONPOSITIVE");
+        }
+    }
     if (elec == nullptr) {
         // A multi-die part carries one electrical block per die and none at package
         // level; each die's ambientRatings are checked against that die's own T_C
@@ -1124,6 +1167,18 @@ void check_power_modules(const json& datasheet, const Ctx& ctx, std::vector<Find
                              "MOD_DIODE_BAND_ORDER", ctx, out, any, "A");
         }
         if (!any) skipped.push_back("MOD_DIODE_BAND_ORDER");
+    }
+
+    // CHECK MOD_RDSON_BAND_ORDER / MOD_RDSON_NONPOSITIVE: a MOSFET-module switch position's R_DS(on) is the same
+    // dimensionWithTolerance as the discrete part's (an IGBT switch carries none).
+    {
+        bool any = false;
+        if (sw != nullptr && sw->is_object())
+            check_rdson(*sw, "electrical.switch.", "MOD_RDSON_BAND_ORDER", "MOD_RDSON_NONPOSITIVE", ctx, out, any);
+        if (!any) {
+            skipped.push_back("MOD_RDSON_BAND_ORDER");
+            skipped.push_back("MOD_RDSON_NONPOSITIVE");
+        }
     }
     if (sw == nullptr || !sw->is_object()) {
         skipped.push_back("MOD_SWITCH_AMBIENT_RATINGS");

@@ -8685,3 +8685,60 @@ TEST_CASE("Ruling 236: the zener test-power ceiling reads the printed V_Z minimu
     CHECK(has(V.validate(zener({{"nominal", 30.0}, {"maximum", 50.0}}, 0.01, 0.12)),
               "DIO_ZENER_TEST_POWER", Severity::Suspicious));
 }
+
+// DRAFT SAS R_DS(on) RFC (2026-12-27): onResistance as a PEAS dimensionWithTolerance, the printed typical in
+// nominal and the guaranteed maximum in maximum. ROHM R6002END3TL1 prints typ 2.8 / max 3.4 Ohm.
+TEST_CASE("MOS_RDSON_BAND_ORDER / MOS_RDSON_NONPOSITIVE: an R_DS(on) band is ordered and positive",
+          "[semiconductors][mosfet][rdson]") {
+    const char* order = "MOS_RDSON_BAND_ORDER";
+    const char* sign = "MOS_RDSON_NONPOSITIVE";
+    auto with = [&](const json& r) { return V.validate(lmg3624(json::object(), {{"onResistance", r}})); };
+    for (const json& good : {json{{"nominal", 2.8}, {"maximum", 3.4}}, json{{"maximum", 3.4}}, json{{"nominal", 2.8}},
+                             json{{"minimum", 2.0}, {"nominal", 2.8}, {"maximum", 3.4}}, json(0.155)}) {
+        INFO(good.dump());
+        const Verdict v = with(good);
+        CHECK(!has_code(v, order));
+        CHECK(!has_code(v, sign));
+        CHECK(!skipped_has(v, order));
+    }
+    // typ and max transposed: one Impossible finding.
+    const Verdict swapped = with({{"nominal", 3.4}, {"maximum", 2.8}});
+    CHECK(has(swapped, order, Severity::Impossible));
+    CHECK(count_code(swapped, order) == 1);
+    CHECK_FALSE(swapped.valid);
+    // min > max with no nominal: one finding.
+    CHECK(count_code(with({{"minimum", 3.4}, {"maximum", 2.8}}), order) == 1);
+    // A zero or negative end, in either form.
+    CHECK(has(with({{"maximum", 0.0}}), sign, Severity::Impossible));
+    CHECK(has(with({{"nominal", -2.8}, {"maximum", 3.4}}), sign, Severity::Impossible));
+    CHECK(has(with(json(0.0)), sign, Severity::Impossible));
+    CHECK(count_code(with({{"nominal", 0.0}, {"maximum", 0.0}}), sign) == 2);
+    // Per die (a dies[] entry reuses the package electrical shape).
+    json two = lmg3624(json::object(), json::object());
+    json& ds = two["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"];
+    ds["dies"] = json::array({json{{"name", "high side"},
+                                   {"electrical", {{"drainSourceVoltage", 650},
+                                                   {"onResistance", {{"nominal", 0.3}, {"maximum", 0.248}}}}}}});
+    ds.erase("electrical");
+    CHECK(has(V.validate(two), order, Severity::Impossible));
+    // No R_DS(on) anywhere: skipped.
+    json none = lmg3624(json::object(), json::object());
+    none["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"].erase("onResistance");
+    CHECK(skipped_has(V.validate(none), order));
+    CHECK(skipped_has(V.validate(none), sign));
+}
+
+TEST_CASE("MOD_RDSON_BAND_ORDER / MOD_RDSON_NONPOSITIVE: a MOSFET-module switch R_DS(on) band",
+          "[module][rdson]") {
+    json p = power_module(false);
+    json& sw = p["semiconductor"]["module"]["manufacturerInfo"]["datasheetInfo"]["electrical"]["switch"];
+    CHECK(!has_code(V.validate(p), "MOD_RDSON_BAND_ORDER"));
+    sw["onResistance"] = {{"nominal", 0.0042}, {"maximum", 0.0055}};
+    CHECK(!has_code(V.validate(p), "MOD_RDSON_BAND_ORDER"));
+    sw["onResistance"] = {{"nominal", 0.0055}, {"maximum", 0.0042}};
+    CHECK(has(V.validate(p), "MOD_RDSON_BAND_ORDER", Severity::Impossible));
+    sw["onResistance"] = {{"maximum", -0.0042}};
+    CHECK(has(V.validate(p), "MOD_RDSON_NONPOSITIVE", Severity::Impossible));
+    sw.erase("onResistance");
+    CHECK(skipped_has(V.validate(p), "MOD_RDSON_BAND_ORDER"));
+}
