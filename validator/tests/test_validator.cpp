@@ -8955,3 +8955,99 @@ TEST_CASE("MOD_RDSON_POINTS_* / MOD_GATE_CHARGE_POINTS_*: a MOSFET-module switch
     sw["totalGateCharge"] = 8e-07;
     CHECK(has(V.validate(p), "MOD_GATE_CHARGE_POINTS_HEADLINE", Severity::Impossible));
 }
+
+// ---------------------------------------------------------------------------
+// SAS currentRatingPoint.reference (Alf 2026-12-27): a point is case-referred (T_C,
+// also when `reference` is absent) or heatsink-referred (T_H, Infineon XHP "I_D 1000 A
+// at T_H = 45 C"). A heatsink point is never read as a case rating.
+// ---------------------------------------------------------------------------
+
+TEST_CASE("current_rating_points: reference absent/case/heatsink, unknown refused",
+          "[rating-points][heatsink]") {
+    json l = json::parse(R"([{"value":195,"temperature":25},
+                              {"value":138,"temperature":100,"reference":"case"},
+                              {"value":1000,"temperature":45,"reference":"heatsink"}])");
+    auto p = current_rating_points(&l, "id");
+    REQUIRE(p.size() == 3);
+    CHECK(p[0].reference == RatingReference::Case);
+    CHECK(p[1].reference == RatingReference::Case);
+    CHECK(p[2].reference == RatingReference::Heatsink);
+    CHECK(p[2].value == 1000.0);
+    CHECK(p[2].temperature == 45.0);
+    // case_rated_points keeps only the case points.
+    auto c = case_rated_points(&l, "id");
+    REQUIRE(c.size() == 2);
+    CHECK(c[1].temperature == 100.0);
+    for (const char* bad : {R"([{"value":1,"temperature":45,"reference":"ambient"}])",
+                            R"([{"value":1,"temperature":45,"reference":"Heatsink"}])",
+                            R"([{"value":1,"temperature":45,"reference":null}])",
+                            R"([{"value":1,"temperature":45,"reference":1}])"}) {
+        json b = json::parse(bad);
+        CHECK_THROWS_AS(current_rating_points(&b, "id"), MalformedField);
+        CHECK_THROWS_AS(case_rating_at_25c(&b, "id"), MalformedField);
+    }
+}
+
+TEST_CASE("case_rating_at_25c: only a case point at 25 C, never a heatsink one",
+          "[rating-points][heatsink]") {
+    json n = json::parse("75");
+    CHECK(case_rating_at_25c(&n, "id") == std::optional<double>(75.0));
+    json c25 = json::parse(R"([{"value":195,"temperature":25},{"value":138,"temperature":100}])");
+    CHECK(case_rating_at_25c(&c25, "id") == std::optional<double>(195.0));
+    // A heatsink point at 25 C is NOT the T_C = 25 C rating.
+    json h25 = json::parse(R"([{"value":1000,"temperature":25,"reference":"heatsink"}])");
+    CHECK_FALSE(case_rating_at_25c(&h25, "id").has_value());
+    json h45 = json::parse(R"([{"value":1000,"temperature":45,"reference":"heatsink"}])");
+    CHECK_FALSE(case_rating_at_25c(&h45, "id").has_value());
+    json c100 = json::parse(R"([{"value":138,"temperature":100}])");
+    CHECK_FALSE(case_rating_at_25c(&c100, "id").has_value());
+    json absent = nullptr;
+    CHECK_FALSE(case_rating_at_25c(&absent, "id").has_value());
+    json clash = json::parse(R"([{"value":195,"temperature":25},{"value":190,"temperature":25,"reference":"case"}])");
+    CHECK_THROWS_AS(case_rating_at_25c(&clash, "id"), MalformedField);
+}
+
+TEST_CASE("MOSFET: a heatsink-referred I_D never enters the case-25 C checks",
+          "[mosfet][heatsink]") {
+    // Si7450DP pulses 40 A. A continuous 60 A read as the case rating trips MOS_IPULSE_VS_IDC
+    // (and MOS_AMB_ABOVE_CASE cannot fire: 60 A is above every ambient row).
+    json p = si7450dp();
+    mos_el(p)["continuousDrainCurrent"] = json::parse(R"([{"value":60,"temperature":25}])");
+    CHECK(has(V.validate(p), "MOS_IPULSE_VS_IDC", Severity::Impossible));
+    // The same 60 A referred to the heatsink is not a case rating: no finding, and the
+    // case-25 C checks are named as skipped.
+    mos_el(p)["continuousDrainCurrent"] =
+        json::parse(R"([{"value":60,"temperature":25,"reference":"heatsink"}])");
+    Verdict v = V.validate(p);
+    CHECK_FALSE(has_code(v, "MOS_IPULSE_VS_IDC"));
+    for (const char* c : {"MOS_IPULSE_VS_IDC", "MOS_IDC_VS_THERMAL", "MOS_PD_VS_IDC",
+                          "MOS_AMB_ABOVE_CASE", "MOS_TA_IN_TC_FIELD"})
+        CHECK(std::find(v.skipped.begin(), v.skipped.end(), c) != v.skipped.end());
+    // A heatsink point BELOW an ambient row is not compared with it either (the
+    // ambient 10 s row at T_A = 25 C is 5.3 A).
+    mos_el(p)["continuousDrainCurrent"] =
+        json::parse(R"([{"value":5,"temperature":25,"reference":"heatsink"}])");
+    CHECK_FALSE(has_code(V.validate(p), "MOS_AMB_ABOVE_CASE"));
+    mos_el(p)["continuousDrainCurrent"] = json::parse(R"([{"value":5,"temperature":25}])");
+    CHECK(has(V.validate(p), "MOS_AMB_ABOVE_CASE", Severity::Impossible));
+    // An unknown reference is a typed error, never a pass.
+    mos_el(p)["continuousDrainCurrent"] =
+        json::parse(R"([{"value":5,"temperature":25,"reference":"ambient"}])");
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+
+TEST_CASE("IGBT: a heatsink-referred I_C is labelled T_H and an unknown reference throws",
+          "[igbt][heatsink]") {
+    json z = json::parse(R"json({"semiconductor":{"igbt":{"manufacturerInfo":{
+      "reference":"X","datasheetInfo":{"electrical":{"collectorEmitterVoltage":1200,
+        "continuousCollectorCurrent":[{"value":0,"temperature":45,"reference":"heatsink"}]}}}}}})json");
+    Verdict v = V.validate(z);
+    const Finding* f = find_code(v, "IGBT_POSITIVITY");
+    REQUIRE(f != nullptr);
+    CHECK(f->message.find("at T_H=45 C") != std::string::npos);
+    CHECK(f->message.find("Tc=") == std::string::npos);
+    json& pt = z["semiconductor"]["igbt"]["manufacturerInfo"]["datasheetInfo"]["electrical"]
+                ["continuousCollectorCurrent"][0];
+    pt["reference"] = "ambient";
+    CHECK_THROWS_AS(V.validate(z), MalformedField);
+}

@@ -963,8 +963,12 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
                 const json* de = at((*dies)[i], "electrical");
                 if (de == nullptr || !de->is_object()) continue;
                 const std::string where = "dies[" + std::to_string(i) + "].";
-                check_ambient_ratings(*de, scalar_at(*de, {"continuousDrainCurrent"}), tjmax_amb,
-                                      where, ctx, out, skipped);
+                // The die's T_C = 25 C rating only; a heatsink-referred point is never one.
+                const json* die_idc = at(*de, "continuousDrainCurrent");
+                const auto die_tc_idc = case_rating_at_25c(die_idc, where + "electrical.continuousDrainCurrent");
+                if (!die_tc_idc && die_idc != nullptr && !die_idc->is_null())
+                    skipped.push_back("MOS_AMB_ABOVE_CASE");
+                check_ambient_ratings(*de, die_tc_idc, tjmax_amb, where, ctx, out, skipped);
                 // A die states its own channel (a complementary pair has one of each);
                 // a die that does not inherits the part's.
                 auto channel = mosfet_channel(&(*dies)[i], where + "subType");
@@ -1096,8 +1100,20 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
              fmt("onResistanceVgs exceeds |gateSourceVoltageMax| (drive above abs-max rating)",
                  std::fabs(*vdrive), std::fabs(*vgsmax)));
 
+    // The case-referred T_C = 25 C drain-current rating, which every check below that
+    // uses `idc` assumes (MOS_IDC_VS_THERMAL holds the case at 25 C). From the list form
+    // only a case point at 25 C counts: a point referred to the HEATSINK (SAS
+    // currentRatingPoint reference "heatsink", T_H) is not a case rating and a case
+    // point at another temperature is not the 25 C one -- neither is derated or
+    // substituted. A rating with no such point skips those checks, named in `skipped`.
+    const json* idc_field = at(*elec, "continuousDrainCurrent");
+    auto idc = case_rating_at_25c(idc_field, "continuousDrainCurrent");
+    if (!idc && idc_field != nullptr && !idc_field->is_null())
+        for (const char* c : {"MOS_IPULSE_VS_IDC", "MOS_IDC_VS_THERMAL", "MOS_PD_VS_IDC",
+                              "MOS_AMB_ABOVE_CASE", "MOS_TA_IN_TC_FIELD"})
+            skipped.push_back(c);
+
     // CHECK: pulsed drain current must be >= continuous (magnitude — P-ch negative).
-    auto idc = scalar_at(*elec, {"continuousDrainCurrent"});
     auto ipulse = scalar_at(*elec, {"pulsedDrainCurrent"});
     if (idc && ipulse && std::fabs(*ipulse) + 1e-9 < std::fabs(*idc))
         emit(out, ctx, "MOS_IPULSE_VS_IDC", Severity::Impossible, *ipulse, *idc,

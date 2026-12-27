@@ -89,12 +89,12 @@ std::optional<double> scalar_at_toward(const json& node, const std::vector<std::
     return scalar_toward(cur, end, label);
 }
 
-std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::string& path) {
-    std::vector<CaseRatedPoint> out;
+std::vector<CurrentRatingPoint> current_rating_points(const json* field, const std::string& path) {
+    std::vector<CurrentRatingPoint> out;
     if (field == nullptr || field->is_null()) return out;
     if (!field->is_array()) {
         // The bare-number branch: the schema defines it as the Tc = 25 C rating.
-        if (auto v = scalar(field, path)) out.push_back({*v, 25.0});
+        if (auto v = scalar(field, path)) out.push_back({*v, 25.0, RatingReference::Case});
         return out;
     }
     if (field->empty()) throw MalformedField(path + ": empty list of rating points");
@@ -114,9 +114,38 @@ std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::stri
             if (!std::isfinite(got[k]))
                 throw MalformedField(label + "." + keys[k] + ": non-finite number");
         }
-        out.push_back({got[0], got[1]});
+        RatingReference ref = RatingReference::Case;  // absent = case, by the schema
+        const auto r = p.find("reference");
+        if (r != p.end()) {
+            if (!r->is_string())
+                throw MalformedField(label + ".reference: expected \"case\" or \"heatsink\", got " +
+                                     std::string(r->type_name()));
+            const std::string& v = r->get_ref<const std::string&>();
+            if (v == "case") ref = RatingReference::Case;
+            else if (v == "heatsink") ref = RatingReference::Heatsink;
+            else throw MalformedField(label + ".reference: '" + v + "' is neither case nor heatsink");
+        }
+        out.push_back({got[0], got[1], ref});
     }
     return out;
+}
+
+std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::string& path) {
+    std::vector<CaseRatedPoint> out;
+    for (const auto& p : current_rating_points(field, path))
+        if (p.reference == RatingReference::Case) out.push_back({p.value, p.temperature});
+    return out;
+}
+
+std::optional<double> case_rating_at_25c(const json* field, const std::string& path) {
+    std::optional<double> found;
+    for (const auto& p : current_rating_points(field, path)) {
+        if (p.reference != RatingReference::Case || p.temperature != 25.0) continue;
+        if (found && *found != p.value)
+            throw MalformedField(path + ": two case-referred ratings at 25 C disagree");
+        found = p.value;
+    }
+    return found;
 }
 
 std::optional<double> box_volume_m3(const json& dims) {
