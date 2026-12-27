@@ -295,16 +295,17 @@ _CATALOGUES = [
         Field("continuousDrainCurrent", _di("electrical", "continuousDrainCurrent"), positive=False),
         # SAS continuousCurrentRating's points branch (I_D and I_S): each point at its own
         # case, heatsink or junction temperature, so per-row only, as the IGBT points.
-        # check_current_points adds value > 0, the temperature and the reference.
+        # Signed like the bare values (Alf 2026-12-27): check_current_points ties the sign
+        # to part.subType and checks the temperature and the reference.
         Field("continuousDrainCurrentPoint",
               _di("electrical", "continuousDrainCurrent", "*", "value"),
-              bound=1e5, batch=False),
+              positive=False, bound=1e5, batch=False),
         # signed like I_D: 736 live P-channel rows store I_S negative
         Field("bodyDiodeContinuousCurrent", _di("electrical", "bodyDiodeContinuousCurrent"),
               positive=False, bound=1e5, batch=False),
         Field("bodyDiodeContinuousCurrentPoint",
               _di("electrical", "bodyDiodeContinuousCurrent", "*", "value"),
-              bound=1e5, batch=False),
+              positive=False, bound=1e5, batch=False),
         Field("totalGateCharge", _di("electrical", "totalGateCharge")),
         Field("inputCapacitance", _di("electrical", "inputCapacitance"), "F", bound=1.0),
         Field("outputCapacitance", _di("electrical", "outputCapacitance"), "F", bound=1.0),
@@ -2037,14 +2038,21 @@ def _current_point_lists(o, path=""):
             yield from _current_point_lists(v, "%s[%d]" % (path, i))
 
 
-def check_current_points(body):
-    """Per-point checks on SAS current-rating lists (I_D, I_S, I_C): the value is a
-    positive current, the temperature is a plausible degC rating temperature, and the
-    reference is one SAS names. An unknown reference is not a refusal but an error:
-    the gate does not know what the temperature means, so it cannot judge the row."""
+def check_current_points(body, signed_by_channel=False):
+    """Per-point checks on SAS current-rating lists (I_D, I_S, I_C): the value, the
+    temperature (a plausible degC rating temperature) and the reference (one SAS
+    names). An unknown reference is not a refusal but an error: the gate does not know
+    what the temperature means, so it cannot judge the row.
+
+    Values keep the sign of the bare form (Alf 2026-12-27). signed_by_channel (the
+    MOSFET catalogue): nonzero, and the sign follows part.subType by the same rule as
+    check_channel_sign (_channel_sign_wanted): negative for pChannel, positive for
+    nChannel, either when the record states no channel. Otherwise (IGBTs, always
+    nChannel in igbt.json; modules, whose bare currents are bounded positive) > 0."""
     out = []
     ident = identity_of(body) or "<no identity>"
     di = (body.get("manufacturerInfo") or {}).get("datasheetInfo") or {}
+    want, sub = _channel_sign_wanted(di) if signed_by_channel else (1, None)
     lo, hi = CURRENT_POINT_TEMPERATURE
     for where, pts in _current_point_lists(di):
         for i, p in enumerate(pts):
@@ -2058,9 +2066,14 @@ def check_current_points(body):
                 raise ValueError("%s: %s.reference = %r is not one of %s"
                                  % (ident, at, ref, "|".join(CURRENT_POINT_REFERENCES)))
             v, t = p.get("value"), p.get("temperature")
-            if not isinstance(v, (int, float)) or isinstance(v, bool) or v <= 0:
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or v == 0:
                 out.append(Refusal(5, ident, "%s.value = %r: a continuous current rating "
-                                             "is a positive number of amperes" % (at, v)))
+                                             "is a nonzero number of amperes" % (at, v)))
+            elif want is not None and (v > 0) != (want > 0):
+                out.append(Refusal(5, ident, "%s.value = %r on a %s part; current-rating "
+                                             "points keep the printed sign, as the bare "
+                                             "value does (negative for P-channel, positive "
+                                             "for N-channel)" % (at, v, sub or "nChannel")))
             if not isinstance(t, (int, float)) or isinstance(t, bool) or not lo <= t <= hi:
                 out.append(Refusal(5, ident, "%s.temperature = %r is not a %s rating "
                                              "temperature in degC (%g..%g); a kelvin value "
@@ -2071,14 +2084,21 @@ def check_current_points(body):
 CHANNEL_SIGNED = ("drainSourceVoltage", "continuousDrainCurrent", "pulsedDrainCurrent")
 
 
+def _channel_sign_wanted(di):
+    """(sign, subType) a MOSFET's signed ratings must carry: -1 for pChannel, +1 for
+    nChannel, None when part.subType states neither. One rule for the bare values
+    (check_channel_sign) and the current-rating points (check_current_points)."""
+    sub = (di.get("part") or {}).get("subType")
+    return {"pChannel": -1, "nChannel": 1}.get(sub), sub
+
+
 def check_channel_sign(body):
     """MOSFET ratings are stored signed as the datasheet prints them: negative on a
     P-channel part, positive on an N-channel one. A sign that disagrees with
     part.subType is a mapping bug (or the wrong channel), so it is refused."""
     out = []
     di = (body.get("manufacturerInfo") or {}).get("datasheetInfo") or {}
-    sub = (di.get("part") or {}).get("subType")
-    want = {"pChannel": -1, "nChannel": 1}.get(sub)
+    want, sub = _channel_sign_wanted(di)
     if want is None:
         return out
     el = di.get("electrical") or {}
@@ -2319,8 +2339,9 @@ class IngestGate:
         refusals += check_units(body, self.cat.fields)
         if self.cat.disc == ["semiconductor", "mosfet"]:
             refusals += check_channel_sign(body)
-        if self.cat.disc in (["semiconductor", "mosfet"], ["semiconductor", "module"],
-                             ["semiconductor", "igbt"]):
+        if self.cat.disc == ["semiconductor", "mosfet"]:
+            refusals += check_current_points(body, signed_by_channel=True)
+        elif self.cat.disc in (["semiconductor", "module"], ["semiconductor", "igbt"]):
             refusals += check_current_points(body)
         refusals += check_seed_identity(body)
         if validator is not None:

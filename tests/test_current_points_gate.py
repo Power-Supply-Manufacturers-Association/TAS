@@ -60,13 +60,49 @@ def test_absent_reference_is_case():
         "TESTMOS2", continuousDrainCurrent=[{"value": 20.0, "temperature": 25.0}]))) == []
 
 
-@pytest.mark.parametrize("pt", [
-    {"value": 0.0, "temperature": 25.0},
-    {"value": -5.0, "temperature": 25.0},
-])
-def test_non_positive_value_refused(pt):
-    rec = _mos("TESTMOS3", continuousDrainCurrent=[pt])
-    assert any("value" in str(r) for r in g.check_current_points(_body(rec)))
+def _pmos(pn, **el):
+    rec = _mos(pn, drainSourceVoltage=-30.0, **el)
+    rec["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["subType"] = "pChannel"
+    return rec
+
+
+def test_zero_value_refused():
+    rec = _mos("TESTMOS3", continuousDrainCurrent=[{"value": 0.0, "temperature": 25.0}])
+    assert any("value" in str(r) for r in g.check_current_points(_body(rec), signed_by_channel=True))
+
+
+# Points keep the printed sign, as the bare value does (Alf 2026-12-27): negative on a
+# P-channel part, positive on an N-channel one.
+def test_n_channel_negative_point_refused():
+    rec = _mos("TESTMOS3N", continuousDrainCurrent=[{"value": -5.0, "temperature": 25.0}])
+    assert any("value" in str(r) for r in _offer("mosfets.ndjson", rec))
+
+
+def test_p_channel_negative_points_accepted():
+    rec = _pmos("TESTPMOS1", continuousDrainCurrent=[{"value": -20.0, "temperature": 25.0},
+                                                      {"value": -14.0, "temperature": 100.0}],
+                bodyDiodeContinuousCurrent=[{"value": -20.0, "temperature": 25.0}])
+    assert _offer("mosfets.ndjson", rec) == []
+
+
+@pytest.mark.parametrize("field", ["continuousDrainCurrent", "bodyDiodeContinuousCurrent"])
+def test_p_channel_positive_point_refused(field):
+    rec = _pmos("TESTPMOS2", **{field: [{"value": 20.0, "temperature": 25.0}]})
+    if field != "continuousDrainCurrent":
+        rec["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"][
+            "continuousDrainCurrent"] = -20.0
+    assert any("pChannel" in str(r) for r in _offer("mosfets.ndjson", rec))
+
+
+def test_no_channel_stated_either_sign_accepted():
+    rec = _mos("TESTMOS6", continuousDrainCurrent=[{"value": -5.0, "temperature": 25.0}])
+    del rec["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["subType"]
+    assert g.check_current_points(_body(rec), signed_by_channel=True) == []
+
+
+def test_module_negative_point_refused():
+    rec = _module("TESTXHP4", continuousDrainCurrent=[{"value": -100.0, "temperature": 25.0}])
+    assert any("value" in str(r) for r in _offer("modules.ndjson", rec))
 
 
 @pytest.mark.parametrize("t", [298.15, -100.0, None])
