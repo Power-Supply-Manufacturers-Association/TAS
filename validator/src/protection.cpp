@@ -6,7 +6,8 @@
 // part.family is a pinned discriminator over a closed oneOf, so each family has
 // its own electrical block and its own checks: fuse, resettableFuse (PPTC),
 // gasDischargeTube and sparkGap (both carry the sparkover block),
-// surgeProtectiveDevice, thermalCutoff, and fuseHolder (no physics check yet: a
+// surgeProtectiveDevice, thermalCutoff, esdSuppressor (polymer / thin-film ESD
+// suppressors, EMAS 2026-12-28), and fuseHolder (no physics check yet: a
 // holder's ratings are independent of one another).
 //
 // Only IMPOSSIBLE checks are implemented: each is an ordering a real part cannot
@@ -397,6 +398,131 @@ void check_tco(const json& e, const Ctx& ctx, std::vector<Finding>& out,
     }
 }
 
+// ---------------------------------------------------------------- ESD suppressor
+// IEC 61000-4-2 test levels 1..4: the contact and air discharge voltages a part
+// meeting that level withstands, in V. Constants of the standard, not tuned
+// thresholds, so they live here and not in thresholds.hpp.
+constexpr double kEsdLevelContactV[4] = {2000.0, 4000.0, 6000.0, 8000.0};
+constexpr double kEsdLevelAirV[4] = {2000.0, 4000.0, 8000.0, 15000.0};
+
+// Two esdDischargeTest objects describe the same discharge when both are stated
+// and agree on mode and generator voltage. An unstated test is taken as the same
+// discharge (sheets that print one test for the whole table state it once).
+bool same_esd_test(const json& e, const char* a, const char* b) {
+    const json* ta = at(e, a);
+    const json* tb = at(e, b);
+    if (ta == nullptr || tb == nullptr) return true;
+    if (!ta->is_object()) throw MalformedField(std::string("electrical.") + a + " is not an object");
+    if (!tb->is_object()) throw MalformedField(std::string("electrical.") + b + " is not an object");
+    const auto ma = string_at(*ta, "dischargeMode", std::string("electrical.") + a + ".dischargeMode");
+    const auto mb = string_at(*tb, "dischargeMode", std::string("electrical.") + b + ".dischargeMode");
+    const auto va = scalar_at(*ta, {"testVoltage"});
+    const auto vb = scalar_at(*tb, {"testVoltage"});
+    return ma == mb && va == vb;
+}
+
+void check_esd(const json& e, const Ctx& ctx, std::vector<Finding>& out,
+               std::vector<std::string>& skipped) {
+    const auto rated = scalar_at(e, {"ratedVoltage"});
+
+    // CHECK PRT_ESD_CLAMP_VS_TRIGGER. The trigger (peak) voltage is the HIGHEST
+    // voltage across the part during the discharge; the clamping voltage is read
+    // later in the same discharge, after the part has turned on, so it cannot
+    // exceed the peak. Compared only when both are measured under the same
+    // discharge (a higher generator voltage raises both).
+    //  - the clamp's floor above the trigger's ceiling: IMPOSSIBLE;
+    //  - the clamp's ceiling above the trigger's ceiling: SUSPICIOUS (both bounds
+    //    can hold, but a sheet printing a looser clamp limit than its peak limit
+    //    usually means swapped columns).
+    const auto trig_hi = bound_end(e, "triggerVoltage", /*lower=*/false);
+    const auto clamp_lo = bound_end(e, "clampingVoltage", /*lower=*/true);
+    const auto clamp_hi = bound_end(e, "clampingVoltage", /*lower=*/false);
+    if (!trig_hi || (!clamp_lo && !clamp_hi) ||
+        !same_esd_test(e, "triggerVoltageTest", "clampingVoltageTest")) {
+        skipped.push_back("PRT_ESD_CLAMP_VS_TRIGGER");
+    } else if (clamp_lo && *clamp_lo > *trig_hi) {
+        emit(out, ctx, "PRT_ESD_CLAMP_VS_TRIGGER", Severity::Impossible, *clamp_lo, *trig_hi,
+             fmt("clampingVoltage [V] floor is above the triggerVoltage (peak) ceiling", *clamp_lo,
+                 *trig_hi));
+    } else if (clamp_hi && *clamp_hi > *trig_hi) {
+        emit(out, ctx, "PRT_ESD_CLAMP_VS_TRIGGER", Severity::Suspicious, *clamp_hi, *trig_hi,
+             fmt("clampingVoltage [V] ceiling is above the triggerVoltage (peak) ceiling",
+                 *clamp_hi, *trig_hi));
+    }
+
+    // CHECK PRT_ESD_RATED_VS_CLAMP. The rated voltage is the largest voltage the
+    // part carries continuously in its OFF state. A clamp voltage at or below it
+    // would mean the triggered part holds the line below its own working voltage
+    // and never turns off (same physics as PRT_SPD_UP_UC). Compared with the
+    // clamp's ceiling: the part's guaranteed clamp lies at or below it.
+    if (!rated || !clamp_hi) {
+        skipped.push_back("PRT_ESD_RATED_VS_CLAMP");
+    } else if (*rated >= *clamp_hi) {
+        emit(out, ctx, "PRT_ESD_RATED_VS_CLAMP", Severity::Impossible, *rated, *clamp_hi,
+             fmt("ratedVoltage [V] is not below the clampingVoltage ceiling", *rated, *clamp_hi));
+    }
+
+    // CHECK PRT_ESD_LEAKAGE_VOLTAGE. The leakage current is an OFF-state figure,
+    // measured at a voltage the part may carry. A test voltage above the rated
+    // voltage is a test condition, not a contradiction a part cannot have (as
+    // PRT_FUSE_BREAK_VOLTAGE), so it is SUSPICIOUS: worth a re-read.
+    const auto leak_v = scalar_at(e, {"leakageCurrentVoltage"});
+    if (!rated || !leak_v) {
+        skipped.push_back("PRT_ESD_LEAKAGE_VOLTAGE");
+    } else if (*leak_v > *rated) {
+        emit(out, ctx, "PRT_ESD_LEAKAGE_VOLTAGE", Severity::Suspicious, *leak_v, *rated,
+             fmt("leakageCurrentVoltage [V] is above ratedVoltage", *leak_v, *rated));
+    }
+
+    // CHECK PRT_ESD_CAPACITANCE_SIGN. An off-state capacitance is positive. Every
+    // printed end is checked: no end may be negative, and the typical or upper
+    // end (or a bare value) may not be zero. A printed minimum of 0 is real
+    // ("0.05 +/- 0.05 pF" on NIC NXED0402) and stays quiet.
+    const auto caps = printed_ends(at(e, "capacitance"), "electrical.capacitance");
+    if (caps.empty()) skipped.push_back("PRT_ESD_CAPACITANCE_SIGN");
+    for (const auto& [end, v] : caps) {
+        if (v < 0.0 || (v == 0.0 && end != "minimum"))
+            emit(out, ctx, "PRT_ESD_CAPACITANCE_SIGN", Severity::Impossible, v, 0.0,
+                 fmt("capacitance." + end + " [F] is not positive", v, 0.0));
+    }
+
+    // CHECK PRT_ESD_LEVEL_CONTACT. IEC 61000-4-2 level L means the part withstands
+    // the level's contact discharge (2/4/6/8 kV), or its air discharge
+    // (2/4/8/15 kV) where contact cannot be applied. A contact withstand rating
+    // below the stated level's contact voltage contradicts the level unless the
+    // air rating carries it:
+    //  - air rating stated and also below the level's air voltage: IMPOSSIBLE
+    //    (neither discharge reaches the claimed level);
+    //  - air rating not stated: SUSPICIOUS (the level may rest on an air test the
+    //    record does not carry).
+    // A rating above the level (an understated level) is not flagged.
+    const auto level = scalar_at(e, {"esdLevel"});
+    const auto contact = scalar_at(e, {"esdVoltageContact"});
+    const auto air = scalar_at(e, {"esdVoltageAir"});
+    if (!level || !contact) {
+        skipped.push_back("PRT_ESD_LEVEL_CONTACT");
+    } else {
+        const double lv = *level;
+        if (lv != 1.0 && lv != 2.0 && lv != 3.0 && lv != 4.0)
+            throw MalformedField("electrical.esdLevel: expected 1, 2, 3 or 4");
+        const auto idx = static_cast<std::size_t>(lv) - 1;
+        const double need_c = kEsdLevelContactV[idx];
+        const double need_a = kEsdLevelAirV[idx];
+        if (*contact < need_c) {
+            if (air && *air < need_a)
+                emit(out, ctx, "PRT_ESD_LEVEL_CONTACT", Severity::Impossible, *contact, need_c,
+                     fmt("esdVoltageContact and esdVoltageAir [V] are both below the stated "
+                         "IEC 61000-4-2 esdLevel's discharge voltages (contact shown)",
+                         *contact, need_c));
+            else if (!air)
+                emit(out, ctx, "PRT_ESD_LEVEL_CONTACT", Severity::Suspicious, *contact, need_c,
+                     fmt("esdVoltageContact [V] is below the stated IEC 61000-4-2 esdLevel's "
+                         "contact voltage",
+                         *contact, need_c));
+        }
+    }
+}
+
 }  // namespace
 
 void check_protection(const json& datasheet, const Ctx& ctx, std::vector<Finding>& out,
@@ -426,6 +552,8 @@ void check_protection(const json& datasheet, const Ctx& ctx, std::vector<Finding
         check_spd(*e, ctx, out, skipped);
     else if (*family == "thermalCutoff")
         check_tco(*e, ctx, out, skipped);
+    else if (*family == "esdSuppressor")
+        check_esd(*e, ctx, out, skipped);
     else if (*family == "fuseHolder")
         skipped.push_back("PRT_HOLDER_*");  // no ordering between a holder's ratings
     else

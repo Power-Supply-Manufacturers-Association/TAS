@@ -5074,6 +5074,102 @@ TEST_CASE("PRT_TCO_TM_VS_TF: T_m 150 degC over T_f 73 degC stays quiet", "[prote
     CHECK_FALSE(has_code(V.validate(good_prot_tco()), "PRT_TCO_TM_VS_TF"));
 }
 
+// ESD suppressor (EMAS f7db0a6). The good record is EMAS example 10
+// (NIC NXED0402S15X501TRF), verbatim.
+json good_prot_esd() {
+    return json::parse(R"json({"protection":{"manufacturerInfo":{"name":"NIC Components","reference":"NXED0402S15X501TRF","family":"NXED","description":"Surface-mount polymer ESD suppressor, 0402, 0.05 pF, 15 V rated","datasheetUrl":"https://www.niccomp.com/wp-content/uploads/catalog/nxed.pdf","datasheetInfo":{"part":{"partNumber":"NXED0402S15X501TRF","series":"NXED","case":"0402","family":"esdSuppressor","formFactor":"surfaceMount","application":"dataLine","description":"Surface Mount ESD Suppressor, NXED Series"},"electrical":{"ratedVoltage":15,"capacitance":{"nominal":5e-14,"minimum":0,"maximum":1e-13},"capacitanceTestFrequency":1000000.0,"capacitanceTestVoltage":1,"triggerVoltage":{"nominal":350,"maximum":500},"triggerVoltageTest":{"standard":"IEC 61000-4-2","dischargeMode":"contact","testVoltage":8000},"clampingVoltage":{"maximum":100},"clampingVoltageTime":2e-08,"clampingVoltageTest":{"standard":"IEC 61000-4-2","dischargeMode":"contact","testVoltage":8000},"leakageCurrent":{"maximum":1e-06},"leakageCurrentVoltage":15,"esdLevel":4},"thermal":{"operatingTemperature":{"minimum":-55,"maximum":125}},"mechanical":{"length":{"nominal":0.001,"minimum":0.00095,"maximum":0.00105},"width":{"nominal":0.0005,"minimum":0.00045,"maximum":0.00055},"height":{"nominal":0.00038,"minimum":0.00033,"maximum":0.00043}},"provenance":[{"source":"manufacturerDatasheet","verification":"valuesReadFromSource","verificationDate":"2026-12-28","sourceName":"NIC Components NXED Series datasheet (catalogue pages 68-69)","sourceUrl":"https://www.niccomp.com/wp-content/uploads/catalog/nxed.pdf","retrievedDate":"2026-12-28"}]}}}})json");
+}
+TEST_CASE("protection: the NXED0402 ESD suppressor example has no finding at all",
+          "[protection][esd]") {
+    const Verdict v = V.validate(good_prot_esd());
+    CHECK(v.valid);
+    for (const auto& f : v.findings) INFO(f.code << ": " << f.message);
+    CHECK(v.findings.empty());
+}
+
+TEST_CASE("PRT_ESD_CLAMP_VS_TRIGGER: a clamp floor above the peak ceiling fires",
+          "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["clampingVoltage"] = json::parse(R"json({"minimum":600,"maximum":700})json");
+    CHECK(has(V.validate(p), "PRT_ESD_CLAMP_VS_TRIGGER", Severity::Impossible));
+}
+TEST_CASE("PRT_ESD_CLAMP_VS_TRIGGER: a max-only clamp above the peak maximum is suspicious",
+          "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["clampingVoltage"] = json::parse(R"json({"maximum":600})json");  // peak 500 V max
+    const Verdict v = V.validate(p);
+    CHECK(has(v, "PRT_ESD_CLAMP_VS_TRIGGER", Severity::Suspicious));
+    CHECK_FALSE(has(v, "PRT_ESD_CLAMP_VS_TRIGGER", Severity::Impossible));
+}
+TEST_CASE("PRT_ESD_CLAMP_VS_TRIGGER: different discharges are not compared",
+          "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["clampingVoltage"] = json::parse(R"json({"minimum":600,"maximum":700})json");
+    prt_el(p)["clampingVoltageTest"]["testVoltage"] = 15000;
+    prt_el(p)["clampingVoltageTest"]["dischargeMode"] = "air";
+    CHECK_FALSE(has_code(V.validate(p), "PRT_ESD_CLAMP_VS_TRIGGER"));
+}
+
+TEST_CASE("PRT_ESD_RATED_VS_CLAMP: a rated voltage at the clamp ceiling fires",
+          "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["ratedVoltage"] = 100;                       // clamp 100 V max
+    prt_el(p)["leakageCurrentVoltage"] = 100;
+    CHECK(has(V.validate(p), "PRT_ESD_RATED_VS_CLAMP", Severity::Impossible));
+}
+
+TEST_CASE("PRT_ESD_LEAKAGE_VOLTAGE: leakage tested above the rated voltage is suspicious",
+          "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["leakageCurrentVoltage"] = 24;               // rated 15 V
+    const Verdict v = V.validate(p);
+    CHECK(has(v, "PRT_ESD_LEAKAGE_VOLTAGE", Severity::Suspicious));
+    CHECK_FALSE(has(v, "PRT_ESD_LEAKAGE_VOLTAGE", Severity::Impossible));
+}
+
+TEST_CASE("PRT_ESD_CAPACITANCE_SIGN: a zero capacitance maximum fires", "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["capacitance"] = json::parse(R"json({"maximum":0})json");
+    CHECK(has(V.validate(p), "PRT_ESD_CAPACITANCE_SIGN", Severity::Impossible));
+}
+TEST_CASE("PRT_ESD_CAPACITANCE_SIGN: a negative minimum fires", "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["capacitance"]["minimum"] = -1e-14;
+    CHECK(has(V.validate(p), "PRT_ESD_CAPACITANCE_SIGN", Severity::Impossible));
+}
+TEST_CASE("PRT_ESD_CAPACITANCE_SIGN: NXED's printed minimum of 0 stays quiet",
+          "[protection][esd]") {
+    CHECK_FALSE(has_code(V.validate(good_prot_esd()), "PRT_ESD_CAPACITANCE_SIGN"));
+}
+
+TEST_CASE("PRT_ESD_LEVEL_CONTACT: level 4 with a 6 kV contact rating and no air rating is "
+          "suspicious", "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["esdVoltageContact"] = 6000;                 // level 4 = 8 kV contact
+    const Verdict v = V.validate(p);
+    CHECK(has(v, "PRT_ESD_LEVEL_CONTACT", Severity::Suspicious));
+    CHECK_FALSE(has(v, "PRT_ESD_LEVEL_CONTACT", Severity::Impossible));
+}
+TEST_CASE("PRT_ESD_LEVEL_CONTACT: contact and air both below level 4 fires",
+          "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["esdVoltageContact"] = 6000;
+    prt_el(p)["esdVoltageAir"] = 8000;                     // level 4 = 15 kV air
+    CHECK(has(V.validate(p), "PRT_ESD_LEVEL_CONTACT", Severity::Impossible));
+}
+TEST_CASE("PRT_ESD_LEVEL_CONTACT: an air rating that meets the level keeps it quiet",
+          "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["esdVoltageContact"] = 6000;
+    prt_el(p)["esdVoltageAir"] = 15000;
+    CHECK_FALSE(has_code(V.validate(p), "PRT_ESD_LEVEL_CONTACT"));
+}
+TEST_CASE("PRT_ESD_LEVEL_CONTACT: 8 kV contact at level 4 stays quiet", "[protection][esd]") {
+    json p = good_prot_esd();
+    prt_el(p)["esdVoltageContact"] = 8000;
+    CHECK_FALSE(has_code(V.validate(p), "PRT_ESD_LEVEL_CONTACT"));
+}
+
 // --- SAS thyristor / jfet / optocoupler (SAS 9c20cec) ----------------------
 // The good records are SAS examples 08-12, verbatim, wrapped in the PEAS
 // semiconductor discriminator the way TAS/data stores them.
