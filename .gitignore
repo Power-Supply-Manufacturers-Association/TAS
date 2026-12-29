@@ -85,6 +85,8 @@
 !/scripts/verify_provenance_content.py
 !/scripts/changed_records_gate.py
 !/scripts/blade_gate.py
+# Series monotonicity check (SUSPICIOUS only), called by ingest_gate.series_suspicious (Alf 2026-12-29).
+!/scripts/series_check.py
 # The six per-catalogue audits (identity, units, cohorts, citations,
 # verification, coverage) as arithmetic. It is a standing guard wired into
 # integrity_scan.py, and a guard that is not in a fresh clone does not exist --

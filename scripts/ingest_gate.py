@@ -1653,12 +1653,22 @@ def _evidence_url(url):
     return SEARCH_PARAM_VALUE.sub("", url or "")
 
 
-def classify_citation(url, ident, entry):
+def _is_tdk(mfr):
+    """The -PF rule is TDK's lead-free code (Alf 2026-12-29), not a general suffix rule."""
+    return bool(mfr) and _norm(str(mfr)).startswith("TDK")
+
+
+def classify_citation(url, ident, entry, mfr=None):
     """PART_SPECIFIC / DOCUMENT_NAMES_PART / SERIES_DATASHEET / TOOL_QUERIED /
     DOCUMENT_BY_ID / SEARCH / LANDING."""
     if ident and _norm(ident) and _norm(ident) in _norm(_evidence_url(url)):
         return "PART_SPECIFIC"
     if ident and stored_document_names_part(url, ident):
+        return "DOCUMENT_NAMES_PART"
+    # Alf 2026-12-29: TDK's '-PF' marks the lead-free version of the same part (TDK code
+    # table). A TDK row P is named by a document printing exactly P+"PF" or P+"-PF";
+    # the token rule still forbids anything after the PF.
+    if ident and _is_tdk(mfr) and any(stored_document_names_part(url, ident + s) for s in ("PF", "-PF")):
         return "DOCUMENT_NAMES_PART"
     if entry is not None and entry.get("verification") == SERIES_VERIFICATION:
         return "SERIES_DATASHEET"
@@ -1921,7 +1931,7 @@ def _values_at(body, fields):
 
 def check_citation(body):
     ident = identity_of(body) or "<no identity>"
-    kinds = [classify_citation(u, identity_of(body), e) for u, e in _citations(body)]
+    kinds = [classify_citation(u, identity_of(body), e, manufacturer_of(body)) for u, e in _citations(body)]
     if any(k in ACCEPTABLE_CITATIONS for k in kinds):
         return []
     # No citation names the part. The row may still enter -- most of a catalogue
@@ -2352,7 +2362,7 @@ class IngestGate:
                           description_of(body), body))
         self.values.append({f.key: batch_value(first(body, f.segs), f)
                             for f in self.cat.fields if f.batch})
-        kinds = [(u, classify_citation(u, identity_of(body), e))
+        kinds = [(u, classify_citation(u, identity_of(body), e, manufacturer_of(body)))
                  for u, e in _citations(body)]
         self.cites.append((any(k in NAMES_PART_CITATIONS for _, k in kinds),
                            {u for u, k in kinds if k == "DOCUMENT_BY_ID"}))
@@ -2395,6 +2405,14 @@ class IngestGate:
                 + self._tool_answers_per_part()
                 + self._minted_constants() + self._ladders()
                 + self._outliers())   # _outliers is opt-in
+
+    def series_suspicious(self):
+        """Series check (scripts/series_check.py, Alf 2026-12-29) over the admitted
+        magnetics rows: SUSPICIOUS findings to re-read, never a refusal."""
+        if self.cat.disc != ["magnetic"]:
+            return []
+        from series_check import check_bodies
+        return check_bodies([row[4] for row in self.rows])
 
     def close(self):
         refusals = self.batch_refusals()
