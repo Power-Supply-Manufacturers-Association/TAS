@@ -5376,6 +5376,180 @@ TEST_CASE("PRT_ESD_LEVEL_CONTACT: 8 kV contact at level 4 stays quiet", "[protec
     CHECK_FALSE(has_code(V.validate(p), "PRT_ESD_LEVEL_CONTACT"));
 }
 
+// Electronic current limiter (EMAS 487068b). The good records are the four EMAS worked
+// examples (Bourns TBU-CA050-300-WH, TBU-DT085-300-WH, TBU-PL085-200-WH,
+// TBU-RS085-300-WH), read from the sibling EMAS checkout, as the SAS and CTAS examples
+// are. A missing file FAILS the test -- it never skips.
+json ecl_example(const std::string& file) {
+    const std::string path = std::string(TAS_VALIDATOR_ROOT_DIR) + "/../../EMAS/examples/" + file;
+    std::ifstream in(path);
+    INFO("EMAS example fixture: " << path);
+    REQUIRE(in.good());
+    json doc = json::parse(in);
+    REQUIRE(prt_ds(doc)["part"]["family"] == "electronicCurrentLimiter");
+    return doc;
+}
+json ecl_ca() { return ecl_example("11_protection_electronic_current_limiter_bourns_tbu_ca050_300_wh.json"); }
+json ecl_dt() { return ecl_example("12_protection_electronic_current_limiter_bourns_tbu_dt085_300_wh.json"); }
+json ecl_pl() { return ecl_example("13_protection_electronic_current_limiter_bourns_tbu_pl085_200_wh.json"); }
+json ecl_rs() { return ecl_example("14_protection_electronic_current_limiter_bourns_tbu_rs085_300_wh.json"); }
+// The CA050 example with one electrical field replaced.
+json ecl_with(const char* key, const char* value) {
+    json p = ecl_ca();
+    prt_el(p)[key] = json::parse(value);
+    return p;
+}
+
+TEST_CASE("protection: the four EMAS electronicCurrentLimiter examples have no finding at all",
+          "[protection][electronic_current_limiter]") {
+    for (const json& p : {ecl_ca(), ecl_dt(), ecl_pl(), ecl_rs()}) {
+        const Verdict v = V.validate(p);
+        CHECK(v.valid);
+        for (const auto& f : v.findings) UNSCOPED_INFO(f.code << ": " << f.message);
+        CHECK(v.findings.empty());
+    }
+    // the clamp check really ran on the RS part, and says so where there is no clamp
+    const auto skipped = [](const Verdict& v, const std::string& c) {
+        return std::find(v.skipped.begin(), v.skipped.end(), c) != v.skipped.end();
+    };
+    CHECK_FALSE(skipped(V.validate(ecl_rs()), "PRT_ECL_CLAMP_BREAKDOWN"));
+    CHECK(skipped(V.validate(ecl_ca()), "PRT_ECL_CLAMP_BREAKDOWN"));
+}
+TEST_CASE("protection: a family that EMAS does not have still throws, whatever its block",
+          "[protection][electronic_current_limiter]") {
+    json p = ecl_ca();
+    prt_ds(p)["part"]["family"] = "transientBlockingUnit";
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+TEST_CASE("protection: an electronicCurrentLimiter without a required rating is malformed",
+          "[protection][electronic_current_limiter]") {
+    for (const char* k : {"triggerCurrent", "impulseWithstandVoltage"}) {
+        json p = ecl_ca();
+        prt_el(p).erase(k);
+        CHECK_THROWS_AS(V.validate(p), MalformedField);
+    }
+}
+TEST_CASE("PRT_ECL_POSITIVITY: zero ratings and negative magnitudes fire",
+          "[protection][electronic_current_limiter]") {
+    const char* c = "PRT_ECL_POSITIVITY";
+    CHECK(has(V.validate(ecl_with("triggerCurrent", R"({"minimum":0,"nominal":0.45})")), c, Severity::Impossible));
+    CHECK(has(V.validate(ecl_with("impulseWithstandVoltage", "0")), c, Severity::Impossible));
+    for (const char* k : {"seriesResistance", "resistanceMismatch", "responseTime",
+                          "quiescentCurrent", "resetVoltage", "resetVoltageReverse"}) {
+        INFO(k);
+        CHECK(has(V.validate(ecl_with(k, R"({"minimum":-0.5})")), c, Severity::Impossible));
+        CHECK_FALSE(has_code(V.validate(ecl_with(k, R"({"minimum":0})")), c));
+    }
+}
+TEST_CASE("PRT_ECL_BAND_ORDER: an inverted band fires on every banded field",
+          "[protection][electronic_current_limiter]") {
+    const char* c = "PRT_ECL_BAND_ORDER";
+    const auto fires = [&](json p, const char* pointer) {
+        INFO(pointer);
+        prt_el(p)[json::json_pointer(pointer)] = json{{"minimum", 0.2}, {"maximum", 0.1}};
+        CHECK(has(V.validate(p), c, Severity::Impossible));
+    };
+    for (const char* k : {"/triggerCurrent", "/seriesResistance", "/resistanceMismatch",
+                          "/responseTime", "/quiescentCurrent", "/resetVoltage",
+                          "/resetVoltageReverse", "/lineVoltageMonitor/supplyVoltage",
+                          "/lineVoltageMonitor/thresholdOffsetVoltage",
+                          "/lineVoltageMonitor/supplyCurrent"})
+        fires(ecl_pl(), k);
+    for (const char* k : {"/integratedClamp/capacitance", "/integratedClamp/positive/breakdownVoltage",
+                          "/integratedClamp/negative/breakdownVoltage",
+                          "/integratedClamp/positive/leakageCurrent",
+                          "/integratedClamp/negative/leakageCurrent",
+                          "/integratedClamp/positive/clampingVoltages/0/voltage",
+                          "/integratedClamp/negative/clampingVoltages/2/voltage"})
+        fires(ecl_rs(), k);
+    // the typical value is compared with both ends
+    CHECK(has(V.validate(ecl_with("resetVoltage", R"({"minimum":17,"nominal":16,"maximum":20})")), c, Severity::Impossible));
+    CHECK(has(V.validate(ecl_with("resetVoltage", R"({"minimum":12,"nominal":21,"maximum":20})")), c, Severity::Impossible));
+}
+TEST_CASE("PRT_ECL_TRIGGER_RANGE: a trigger current outside 5 mA..15 A is suspicious",
+          "[protection][electronic_current_limiter]") {
+    const char* c = "PRT_ECL_TRIGGER_RANGE";
+    // 300/450/600 mA written as amperes, and as microampere-scale values
+    CHECK(has(V.validate(ecl_with("triggerCurrent", R"({"minimum":300,"nominal":450,"maximum":600})")), c, Severity::Suspicious));
+    CHECK(has(V.validate(ecl_with("triggerCurrent", R"({"nominal":16})")), c, Severity::Suspicious));
+    CHECK(has(V.validate(ecl_with("triggerCurrent", R"({"nominal":0.0049})")), c, Severity::Suspicious));
+    // the printed extremes: 50 mA (TBU-CAxxx-050) and 1.5 A (TCS-DL004-750)
+    CHECK_FALSE(has_code(V.validate(ecl_with("triggerCurrent", R"({"minimum":0.05,"nominal":0.075,"maximum":0.1})")), c));
+    CHECK_FALSE(has_code(V.validate(ecl_with("triggerCurrent", R"({"minimum":0.75,"nominal":1.1,"maximum":1.5})")), c));
+}
+TEST_CASE("PRT_ECL_WITHSTAND_VS_AC: an impulse rating below the peak of the AC rating fires",
+          "[protection][electronic_current_limiter]") {
+    const char* c = "PRT_ECL_WITHSTAND_VS_AC";
+    json p = ecl_with("impulseWithstandVoltage", "300");  // 250 V RMS peaks at 353.6 V
+    CHECK(has(V.validate(p), c, Severity::Impossible));
+    // P40-G prints 40 V impulse over 28 V RMS (39.6 V peak)
+    p = ecl_with("impulseWithstandVoltage", "40");
+    prt_el(p)["ratedVoltageAc"] = 28;
+    CHECK_FALSE(has_code(V.validate(p), c));
+    // 600 V over 425 V RMS (601 V peak) is rounding of the RMS figure; 580 V is not
+    p = ecl_with("impulseWithstandVoltage", "600");
+    prt_el(p)["ratedVoltageAc"] = 425;
+    CHECK_FALSE(has_code(V.validate(p), c));
+    prt_el(p)["impulseWithstandVoltage"] = 580;
+    CHECK(has(V.validate(p), c, Severity::Impossible));
+}
+TEST_CASE("PRT_ECL_RESET_VS_WITHSTAND: a reset voltage at the withstand voltage fires in both modes",
+          "[protection][electronic_current_limiter]") {
+    const char* c = "PRT_ECL_RESET_VS_WITHSTAND";
+    for (const char* k : {"resetVoltage", "resetVoltageReverse"}) {
+        INFO(k);
+        CHECK(has(V.validate(ecl_with(k, R"({"minimum":500,"maximum":600})")), c, Severity::Impossible));
+        const Verdict loose = V.validate(ecl_with(k, R"({"minimum":12,"maximum":500})"));
+        CHECK(has(loose, c, Severity::Suspicious));
+        CHECK_FALSE(has(loose, c, Severity::Impossible));
+        CHECK_FALSE(has_code(V.validate(ecl_with(k, R"({"minimum":12,"maximum":499})")), c));
+    }
+}
+TEST_CASE("PRT_ECL_RESPONSE_RANGE: a response time outside 5 ns..10 us is suspicious",
+          "[protection][electronic_current_limiter]") {
+    const char* c = "PRT_ECL_RESPONSE_RANGE";
+    CHECK(has(V.validate(ecl_with("responseTime", R"({"maximum":1e-3})")), c, Severity::Suspicious));
+    CHECK(has(V.validate(ecl_with("responseTime", R"({"maximum":1.1e-5})")), c, Severity::Suspicious));
+    CHECK(has(V.validate(ecl_with("responseTime", R"({"maximum":1e-9})")), c, Severity::Suspicious));
+    CHECK(has(V.validate(ecl_with("responseTime", R"({"maximum":4.9e-9})")), c, Severity::Suspicious));
+    CHECK_FALSE(has_code(V.validate(ecl_with("responseTime", R"({"nominal":5e-8})")), c));  // TCS-DL
+}
+TEST_CASE("PRT_ECL_CHANNELS: a channel count is whole, at least 1 and at most a few",
+          "[protection][electronic_current_limiter]") {
+    const char* c = "PRT_ECL_CHANNELS";
+    CHECK(has(V.validate(ecl_with("numberOfChannels", "0")), c, Severity::Impossible));
+    CHECK(has(V.validate(ecl_with("numberOfChannels", "1.5")), c, Severity::Impossible));
+    CHECK(has(V.validate(ecl_with("numberOfChannels", "9")), c, Severity::Suspicious));
+    CHECK_FALSE(has_code(V.validate(ecl_with("numberOfChannels", "8")), c));
+}
+TEST_CASE("PRT_ECL_QUIESCENT_VS_TRIGGER: the tripped current stays far below the trigger current",
+          "[protection][electronic_current_limiter]") {
+    const char* c = "PRT_ECL_QUIESCENT_VS_TRIGGER";
+    // 0.25/0.50/1.00 mA written as amperes against a 0.3/0.45/0.6 A trigger
+    CHECK(has(V.validate(ecl_with("quiescentCurrent", R"({"minimum":0.6,"maximum":1.0})")), c, Severity::Impossible));
+    const Verdict near = V.validate(ecl_with("quiescentCurrent", R"({"maximum":0.031})"));
+    CHECK(has(near, c, Severity::Suspicious));
+    CHECK_FALSE(has(near, c, Severity::Impossible));
+    CHECK_FALSE(has_code(V.validate(ecl_with("quiescentCurrent", R"({"maximum":0.029})")), c));
+    // the largest printed ratio: 1 mA maximum over a 50 mA minimum trigger (TBU-CAxxx-050)
+    CHECK_FALSE(has_code(V.validate(ecl_with("triggerCurrent", R"({"minimum":0.05,"nominal":0.075,"maximum":0.1})")), c));
+}
+TEST_CASE("PRT_ECL_CLAMP_BREAKDOWN: a clamp that breaks down below its working voltage fires",
+          "[protection][electronic_current_limiter]") {
+    const char* c = "PRT_ECL_CLAMP_BREAKDOWN";
+    const auto with_vbr = [](const char* side, double v) {
+        json p = ecl_rs();
+        prt_el(p)["integratedClamp"][side]["breakdownVoltage"] = json{{"minimum", v}};
+        return p;
+    };
+    // the two sides swapped: 7.5 V breakdown on the 12 V side
+    CHECK(has(V.validate(with_vbr("positive", 7.5)), c, Severity::Impossible));
+    CHECK(has(V.validate(with_vbr("negative", 5.0)), c, Severity::Impossible));
+    const Verdict guard = V.validate(with_vbr("positive", 11.0));
+    CHECK(has(guard, c, Severity::Suspicious));
+    CHECK_FALSE(has(guard, c, Severity::Impossible));
+}
+
 // --- SAS thyristor / jfet / optocoupler (SAS 9c20cec) ----------------------
 // The good records are SAS examples 08-12, verbatim, wrapped in the PEAS
 // semiconductor discriminator the way TAS/data stores them.

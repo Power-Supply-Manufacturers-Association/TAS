@@ -524,6 +524,79 @@ _CATALOGUES = [
               _di("electrical", "ratedFunctioningTemperature"), bound=500),
         Field("maximumTemperatureLimit", _di("electrical", "maximumTemperatureLimit"),
               bound=1e3),
+        # electronicCurrentLimiter (EMAS 487068b). Unit traps read off the eleven Bourns
+        # TBU / TCS sheets: each bound lies above the largest value printed for the
+        # quantity and below 1000x the smallest one (the range in each comment), so a
+        # mA, us, kV or pF slip is refused. The two signed supplies are stored as printed.
+        Field("eclTriggerCurrent", _di("electrical", "triggerCurrent"),
+              bound=20.0),                                       # 0.05 .. 1.5 A
+        Field("eclImpulseWithstandVoltage", _di("electrical", "impulseWithstandVoltage"),
+              bound=1e4),                                        # 40 .. 850 V
+        Field("eclImpulseWithstandDuration", _di("electrical", "impulseWithstandDuration"),
+              bound=0.5, batch=False),                           # 1 .. 10 ms
+        Field("eclDcWithstandVoltage", _di("electrical", "dcWithstandVoltage"),
+              bound=1e4),                                        # 450 V
+        Field("eclDcWithstandDuration", _di("electrical", "dcWithstandDuration"),
+              bound=1e5, batch=False),                           # 1 h = 3600 s
+        Field("eclNumberOfChannels", _di("electrical", "numberOfChannels"),
+              bound=100, batch=False),                           # 1 .. 2
+        Field("eclSeriesResistance", _di("electrical", "seriesResistance"),
+              bound=500.0),                                      # 0.7 .. 55 ohm
+        Field("eclResistanceMismatch", _di("electrical", "resistanceMismatch"),
+              bound=15.0),                                       # 0.02 .. 2 ohm
+        Field("eclResponseTime", _di("electrical", "responseTime"),
+              bound=2e-5),                                       # 50 ns .. 1 us
+        Field("eclQuiescentCurrent", _di("electrical", "quiescentCurrent"),
+              bound=0.1),                                        # 0.25 .. 1.5 mA
+        Field("eclQuiescentCurrentVoltage", _di("electrical", "quiescentCurrentVoltage"),
+              bound=1e4, batch=False),                           # 40 .. 50 V
+        Field("eclResetVoltage", _di("electrical", "resetVoltage"),
+              bound=1e3),                                        # 4.5 .. 25 V
+        Field("eclResetVoltageReverse", _di("electrical", "resetVoltageReverse"),
+              bound=1e3),                                        # 10 .. 22 V
+        # shared with esdSuppressor, whose sheets reach 30 kV
+        Field("esdVoltageContact", _di("electrical", "esdVoltageContact"),
+              bound=1e5),                                        # 2 kV
+        Field("eclSupplyVoltage", _di("electrical", "lineVoltageMonitor", "supplyVoltage"),
+              positive=False, bound=2e3),                        # -180 .. -20 V
+        Field("eclThresholdOffsetVoltage",
+              _di("electrical", "lineVoltageMonitor", "thresholdOffsetVoltage"),
+              positive=False, bound=100.0),                      # -1.0 .. 0.2 V
+        Field("eclThresholdOffsetSupplyVoltage",
+              _di("electrical", "lineVoltageMonitor", "thresholdOffsetSupplyVoltage"),
+              positive=False, bound=2e3, batch=False),           # -50 V
+        Field("eclThresholdOffsetFrequency",
+              _di("electrical", "lineVoltageMonitor", "thresholdOffsetFrequency"),
+              bound=1e4, batch=False),                           # 60 Hz
+        Field("eclSupplyCurrent", _di("electrical", "lineVoltageMonitor", "supplyCurrent"),
+              bound=0.05),                                       # 100 uA
+        Field("eclSupplyCurrentVoltage",
+              _di("electrical", "lineVoltageMonitor", "supplyCurrentVoltage"),
+              positive=False, bound=2e3, batch=False),           # -50 V
+    ] + [
+        Field("eclClamp%s%s" % (side.capitalize(), key[0].upper() + key[1:]),
+              _di("electrical", "integratedClamp", side, *segs), bound=bound, batch=batch)
+        for side in ("positive", "negative")
+        for key, segs, bound, batch in (
+            ("workingVoltage", ("workingVoltage",), 1e3, True),           # 7 .. 12 V
+            ("breakdownVoltage", ("breakdownVoltage",), 1e3, True),       # 7.5 .. 13.3 V
+            ("breakdownVoltageCurrent", ("breakdownVoltageCurrent",), 0.5, False),  # 1 mA
+            ("leakageCurrent", ("leakageCurrent",), 5e-4, True),          # 1 .. 20 uA
+            ("clampingVoltage", ("clampingVoltages", "*", "voltage"), 1e3, False),  # 11 .. 26 V
+            ("clampingCurrent", ("clampingVoltages", "*", "current"), 500.0, False),  # 1 .. 17 A
+        )
+    ] + [
+        Field("eclClampCapacitance", _di("electrical", "integratedClamp", "capacitance"),
+              bound=5e-8),                                       # 95 pF
+        Field("eclClampCapacitanceTestFrequency",
+              _di("electrical", "integratedClamp", "capacitanceTestFrequency"),
+              bound=5e8, batch=False),                           # 1 MHz
+        Field("eclClampCapacitanceTestVoltage",
+              _di("electrical", "integratedClamp", "capacitanceTestVoltage"),
+              bound=10.0, batch=False),                          # 30 mV
+        Field("eclClampCapacitanceBiasVoltage",
+              _di("electrical", "integratedClamp", "capacitanceBiasVoltage"),
+              positive=False, bound=1e3, batch=False),           # 0 V
     ]),
     Catalogue("thermal_management.ndjson", ["thermalManagement"], "TMAS",
               "thermalManagement.json", [
@@ -3716,6 +3789,107 @@ def _selftest():
     results.append(_fc_case("11f frequency curve: impedance is not a dB quantity",
                             _fc_body(quantity="impedance", unit="Ohm", responsePort=None,
                                      yData=[50.0, 45.0, 5.0, 2.0]), []))
+
+    # protection: electronicCurrentLimiter (EMAS 487068b). The four EMAS worked examples
+    # (Bourns TBU-CA / DT / PL / RS), read from the sibling EMAS checkout -- a missing file
+    # raises, it never skips -- pass with schema validation on; then every numeric field in
+    # turn is set to 1000x (the unit slip) a value the sheets print, the smallest where they
+    # print a range, and must be refused by its own bound.
+    ecl_dir = PROTEUS / "EMAS" / "examples"
+    ecl_names = {tag: "%s_protection_electronic_current_limiter_bourns_tbu_%s_wh.json" % (n, tag)
+                 for n, tag in ((11, "ca050_300"), (12, "dt085_300"), (13, "pl085_200"),
+                                (14, "rs085_300"))}
+
+    def _ecl(tag):
+        with open(ecl_dir / ecl_names[tag], encoding="utf-8") as fh:
+            return json.load(fh)
+    # The examples cite their series sheet, whose URL does not spell the part: rule 2 wants
+    # the sheet's text in the evidence store, where a real batch registers it. Each
+    # line below names the part as its sheet prints it.
+    for tag, printed_line in (("ca050_300", "TBU-CA050-300-WH 5.6 6.5"),
+                              ("dt085_300", "TBU-DT085-300-WH 6.5 7.7"),
+                              ("pl085_200", "TBU-PL085-200-WH"),
+                              ("rs085_300", "TBU-RS085-300-WH 15 21.5 26")):
+        store.register(_ecl(tag)["protection"]["manufacturerInfo"]["datasheetUrl"],
+                       printed_line + "\n", "2026-12-12", "selftest")
+    prot = lambda: IngestGate("protection.ndjson")    # noqa: E731  (schema validation on)
+    results.append(_run("12a electronicCurrentLimiter: the four EMAS examples", "ACCEPTED", prot,
+                        [_ecl(tag) for tag in ecl_names]))
+
+    def _ecl_slip(tag, path, printed):
+        """The example with electrical.<path> set to 1000x a printed value."""
+        rec = _ecl(tag)
+        node = rec["protection"]["manufacturerInfo"]["datasheetInfo"]["electrical"]
+        for seg in path[:-1]:
+            node = node[seg]
+        node[path[-1]] = printed * 1000
+        return rec
+
+    def _ecl_refused_by(key, path, tag, printed):
+        """True when exactly the field `key` refuses the slipped value, by rule 5."""
+        body = _ecl_slip(tag, path, printed)["protection"]
+        cat = CATALOGUES["protection.ndjson"]
+        by = [f.key for f in cat.fields if check_units(body, [f])]
+        ok = by == [key]
+        print("%-4s 12b slip refused: %-36s %g x1000 (refused by %s)"
+              % ("PASS" if ok else "FAIL", key, printed, by))
+        return ok
+    lvm, clamp = "lineVoltageMonitor", "integratedClamp"
+    ecl_slips = [
+        ("eclTriggerCurrent", ("triggerCurrent", "minimum"), "ca050_300", 0.05),
+        ("eclImpulseWithstandVoltage", ("impulseWithstandVoltage",), "ca050_300", 40),
+        ("eclImpulseWithstandDuration", ("impulseWithstandDuration",), "ca050_300", 0.001),
+        ("eclDcWithstandVoltage", ("dcWithstandVoltage",), "ca050_300", 450),
+        ("eclDcWithstandDuration", ("dcWithstandDuration",), "ca050_300", 3600),
+        ("eclNumberOfChannels", ("numberOfChannels",), "ca050_300", 1),
+        ("eclSeriesResistance", ("seriesResistance", "nominal"), "ca050_300", 0.7),
+        ("eclResistanceMismatch", ("resistanceMismatch", "maximum"), "dt085_300", 0.02),
+        ("eclResponseTime", ("responseTime", "maximum"), "ca050_300", 50e-9),
+        ("eclQuiescentCurrent", ("quiescentCurrent", "minimum"), "ca050_300", 0.25e-3),
+        ("eclQuiescentCurrentVoltage", ("quiescentCurrentVoltage",), "ca050_300", 40),
+        ("eclResetVoltage", ("resetVoltage", "minimum"), "ca050_300", 4.5),
+        ("eclResetVoltageReverse", ("resetVoltageReverse", "minimum"), "pl085_200", 10),
+        ("esdVoltageContact", ("esdVoltageContact",), "rs085_300", 2000),
+        ("eclSupplyVoltage", (lvm, "supplyVoltage", "maximum"), "pl085_200", -20),
+        ("eclThresholdOffsetVoltage", (lvm, "thresholdOffsetVoltage", "maximum"),
+         "pl085_200", 0.2),
+        ("eclThresholdOffsetSupplyVoltage", (lvm, "thresholdOffsetSupplyVoltage"),
+         "pl085_200", -50),
+        ("eclThresholdOffsetFrequency", (lvm, "thresholdOffsetFrequency"), "pl085_200", 60),
+        ("eclSupplyCurrent", (lvm, "supplyCurrent", "nominal"), "pl085_200", 1e-4),
+        ("eclSupplyCurrentVoltage", (lvm, "supplyCurrentVoltage"), "pl085_200", -50),
+        ("eclClampCapacitance", (clamp, "capacitance", "nominal"), "rs085_300", 95e-12),
+        ("eclClampCapacitanceTestFrequency", (clamp, "capacitanceTestFrequency"),
+         "rs085_300", 1e6),
+        ("eclClampCapacitanceTestVoltage", (clamp, "capacitanceTestVoltage"), "rs085_300", 0.03),
+        # printed as 0 V, which no slip moves: 30 V (a plausible bias) stands in for it
+        ("eclClampCapacitanceBiasVoltage", (clamp, "capacitanceBiasVoltage"), "rs085_300", 30),
+    ]
+    for side, vwm, vbr, leak, vc in (("positive", 12, 13.3, 1e-6, 19),
+                                     ("negative", 7, 7.5, 20e-6, 11)):
+        key = "eclClamp" + side.capitalize()
+        ecl_slips += [
+            (key + "WorkingVoltage", (clamp, side, "workingVoltage"), "rs085_300", vwm),
+            (key + "BreakdownVoltage", (clamp, side, "breakdownVoltage", "minimum"),
+             "rs085_300", vbr),
+            (key + "BreakdownVoltageCurrent", (clamp, side, "breakdownVoltageCurrent"),
+             "rs085_300", 1e-3),
+            (key + "LeakageCurrent", (clamp, side, "leakageCurrent", "maximum"),
+             "rs085_300", leak),
+            (key + "ClampingVoltage", (clamp, side, "clampingVoltages", 0, "voltage", "maximum"),
+             "rs085_300", vc),
+            (key + "ClampingCurrent", (clamp, side, "clampingVoltages", 0, "current"),
+             "rs085_300", 1),
+        ]
+    # every electronicCurrentLimiter field has its slip case: a new field without one fails
+    ecl_keys = {f.key for f in CATALOGUES["protection.ndjson"].fields
+                if f.key.startswith("ecl") or f.key == "esdVoltageContact"}
+    covered = {k for k, *_ in ecl_slips} == ecl_keys
+    print("%-4s 12c every electronicCurrentLimiter field has a slip case"
+          % ("PASS" if covered else "FAIL"))
+    results.append(covered)
+    for key, path, tag, printed in ecl_slips:
+        results.append(_ecl_refused_by(key, path, tag, printed))
 
     print("\n%d/%d counter-checks behaved as specified" % (sum(results), len(results)))
     return 0 if all(results) else 1

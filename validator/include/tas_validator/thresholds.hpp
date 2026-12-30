@@ -1187,7 +1187,8 @@ inline constexpr double REL_REED_CURRENT_IMP = 25.0;
 inline constexpr double REL_TIME_IMP_HI = 3600.0;
 
 // ---- Circuit protection (EMAS protection.json, protection.cpp) -------------
-// The protection checks are orderings (no calibrated bounds); this is their one
+// Except for the electronic current limiter's bands (PRT_ECL_*, below), the
+// protection checks are orderings with no calibrated bounds; this is their one
 // constant. Melting (pre-arcing) I2t is a material constant of the fuse element
 // only in the ADIABATIC regime, where the element melts before heat can leave
 // it. IEC 60127 and IEC 60269 state the nominal melting I2t at short pre-arcing
@@ -1199,6 +1200,28 @@ inline constexpr double REL_TIME_IMP_HI = 3600.0;
 // ms. Clearing >= melting is therefore asserted only when the melting time is
 // absent (the datasheet's nominal short-time value) or at most this limit.
 inline constexpr double PRT_I2T_ADIABATIC_TIME_S = 0.010;
+
+// electronicCurrentLimiter (EMAS 487068b). Every number comes from the eleven Bourns
+// sheets of this kind of device: TBU-CA, CA-Q, DB-Q, DF, DT, PL, RS, C650/C850, P40-G,
+// P850-G and TCS-DL. All of these bounds are SUSPICIOUS screens, not physics.
+// Trigger current: printed from 50 mA (TBU-CAxxx-050 minimum) to 1.5 A (TCS-DL004-750
+// maximum). One decade of margin on each side; 300 mA stored as 300 lands far above.
+inline constexpr double PRT_ECL_TRIGGER_SUS_LO = 0.005;
+inline constexpr double PRT_ECL_TRIGGER_SUS_HI = 15.0;
+// Response time: printed from 50 ns (TCS-DL) to 1 us (every TBU). One decade of margin
+// on each side; 1 us stored as 1 ms or as 1 ns lands outside.
+inline constexpr double PRT_ECL_RESPONSE_SUS_LO = 5e-9;
+inline constexpr double PRT_ECL_RESPONSE_SUS_HI = 1e-5;
+// Channels in one package: the sheets print single and dual parts. 8 covers the four
+// pairs of an Ethernet port; more is a pin or reel count in the wrong field.
+inline constexpr double PRT_ECL_CHANNELS_SUS_HI = 8.0;
+// Quiescent (tripped) current over trigger current. The largest printed ratio is 0.02
+// (TBU-CAxxx-050: 1.00 mA maximum over a 50 mA minimum trigger); 5x margin.
+inline constexpr double PRT_ECL_IQ_TRIGGER_SUS = 0.1;
+// Rounding headroom on V_rms * sqrt(2) against the impulse withstand voltage. V_rms is
+// printed to as few as two figures (P40-G: 28 V, peak 39.6 V, under a 40 V impulse
+// rating), and half a unit on 28 is 1.8 %. An allowance for rounding, not a margin.
+inline constexpr double PRT_ECL_AC_PEAK_ROUNDING = 1.02;
 
 // ---- Thyristors (SAS thyristor.json, thyristor.cpp) -------------------------
 // THY_SURGE_VS_CONTINUOUS compares a non-repetitive surge rating I_TSM (a PEAK

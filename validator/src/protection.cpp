@@ -7,10 +7,12 @@
 // its own electrical block and its own checks: fuse, resettableFuse (PPTC),
 // gasDischargeTube and sparkGap (both carry the sparkover block),
 // surgeProtectiveDevice, thermalCutoff, esdSuppressor (polymer / thin-film ESD
-// suppressors, EMAS 2026-12-28), and fuseHolder (no physics check yet: a
-// holder's ratings are independent of one another).
+// suppressors, EMAS 2026-12-28), electronicCurrentLimiter (solid-state series
+// limiters, EMAS 487068b), and fuseHolder (no physics check yet: a holder's
+// ratings are independent of one another).
 //
-// Only IMPOSSIBLE checks are implemented: each is an ordering a real part cannot
+// Apart from the electronicCurrentLimiter bands, whose thresholds come from its
+// eleven datasheets, only IMPOSSIBLE checks are implemented: each is an ordering a real part cannot
 // violate, so it needs no calibration against live rows. The catalogue had no
 // protection.ndjson when this file was written (2026-10-18); the SUSPICIOUS
 // screens of the proposal (cold-resistance power, speed vs I2t, GDT insulation
@@ -21,9 +23,12 @@
 #include "tas_validator/validator.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <initializer_list>
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tas {
@@ -523,6 +528,197 @@ void check_esd(const json& e, const Ctx& ctx, std::vector<Finding>& out,
     }
 }
 
+// ---------------------------------------------------------------- electronic current limiter
+// Every dimensionWithTolerance of the electronicCurrentLimiter block, with its label.
+std::vector<std::pair<std::string, const json*>> ecl_bands(const json& e) {
+    std::vector<std::pair<std::string, const json*>> out;
+    const auto add = [&out](const json& block, const std::string& prefix,
+                            std::initializer_list<const char*> keys) {
+        for (const char* k : keys)
+            if (const json* f = at(block, k); f != nullptr) out.emplace_back(prefix + k, f);
+    };
+    const auto block_at = [](const json& parent, const char* key,
+                             const std::string& label) -> const json* {
+        const json* b = at(parent, key);
+        if (b != nullptr && !b->is_object()) throw MalformedField(label + " is not an object");
+        return b;
+    };
+    add(e, "", {"triggerCurrent", "seriesResistance", "resistanceMismatch", "responseTime",
+                "quiescentCurrent", "resetVoltage", "resetVoltageReverse"});
+    if (const json* m = block_at(e, "lineVoltageMonitor", "electrical.lineVoltageMonitor"))
+        add(*m, "lineVoltageMonitor.",
+            {"supplyVoltage", "thresholdOffsetVoltage", "supplyCurrent"});
+    if (const json* c = block_at(e, "integratedClamp", "electrical.integratedClamp")) {
+        add(*c, "integratedClamp.", {"capacitance"});
+        for (const char* side : {"positive", "negative"}) {
+            const std::string prefix = std::string("integratedClamp.") + side + ".";
+            const json* s = block_at(*c, side, "electrical.integratedClamp." + std::string(side));
+            if (s == nullptr) continue;
+            add(*s, prefix, {"breakdownVoltage", "leakageCurrent"});
+            const json* cl = array_at(*s, "clampingVoltages", "electrical." + prefix + "clampingVoltages");
+            if (cl == nullptr) continue;
+            for (std::size_t i = 0; i < cl->size(); ++i) {
+                const std::string where = prefix + "clampingVoltages[" + std::to_string(i) + "]";
+                if (!(*cl)[i].is_object()) throw MalformedField(where + " is not an object");
+                add((*cl)[i], where + ".", {"voltage"});
+            }
+        }
+    }
+    return out;
+}
+
+void check_ecl(const json& e, const Ctx& ctx, std::vector<Finding>& out,
+               std::vector<std::string>& skipped) {
+    // Both ratings are required by EMAS and every check below rests on them, so a
+    // record without one is malformed, not merely sparse.
+    const auto trigger = printed_ends(at(e, "triggerCurrent"), "electrical.triggerCurrent");
+    if (trigger.empty())
+        throw MalformedField("electrical.triggerCurrent is required on an electronicCurrentLimiter");
+    const auto vimp = scalar_at(e, {"impulseWithstandVoltage"});
+    if (!vimp)
+        throw MalformedField(
+            "electrical.impulseWithstandVoltage is required on an electronicCurrentLimiter");
+
+    // CHECK PRT_ECL_POSITIVITY. A limiter that trips at zero current never conducts, and
+    // one that blocks zero volts blocks nothing. The other figures are magnitudes: none
+    // may be negative (a sign carried over from a "-0.5 ... +0.5" cell).
+    for (const auto& [end, v] : trigger)
+        if (v <= 0.0)
+            emit(out, ctx, "PRT_ECL_POSITIVITY", Severity::Impossible, v, 0.0,
+                 fmt("triggerCurrent." + end + " [A] is not positive", v, 0.0));
+    if (*vimp <= 0.0)
+        emit(out, ctx, "PRT_ECL_POSITIVITY", Severity::Impossible, *vimp, 0.0,
+             fmt("impulseWithstandVoltage [V] is not positive", *vimp, 0.0));
+    for (const char* k : {"seriesResistance", "resistanceMismatch", "responseTime",
+                          "quiescentCurrent", "resetVoltage", "resetVoltageReverse"})
+        for (const auto& [end, v] : printed_ends(at(e, k), std::string("electrical.") + k))
+            if (v < 0.0)
+                emit(out, ctx, "PRT_ECL_POSITIVITY", Severity::Impossible, v, 0.0,
+                     fmt(std::string(k) + "." + end + " is negative", v, 0.0));
+
+    // CHECK PRT_ECL_BAND_ORDER: minimum <= typical <= maximum is what the words mean.
+    for (const auto& [label, dim] : ecl_bands(e))
+        for (const auto& b : band_order_violations(dim, "electrical." + label))
+            emit(out, ctx, "PRT_ECL_BAND_ORDER", Severity::Impossible, b.lower_value,
+                 b.upper_value,
+                 fmt(label + "." + b.lower + " exceeds its " + b.upper, b.lower_value,
+                     b.upper_value));
+
+    // CHECK PRT_ECL_TRIGGER_RANGE: these parts protect signal and telecom lines; a trigger
+    // a decade outside every printed value is a unit slip or a wrong column.
+    for (const auto& [end, v] : trigger)
+        if (v > 0.0 && (v < thr::PRT_ECL_TRIGGER_SUS_LO || v > thr::PRT_ECL_TRIGGER_SUS_HI))
+            emit(out, ctx, "PRT_ECL_TRIGGER_RANGE", Severity::Suspicious, v,
+                 v < thr::PRT_ECL_TRIGGER_SUS_LO ? thr::PRT_ECL_TRIGGER_SUS_LO
+                                                 : thr::PRT_ECL_TRIGGER_SUS_HI,
+                 fmt("triggerCurrent." + end + " [A] is outside the band of real limiters", v));
+
+    // CHECK PRT_ECL_WITHSTAND_VS_AC: the tripped part blocks the crest of its continuous AC
+    // rating on every cycle, so what it blocks for one short pulse cannot be less.
+    const auto vac = scalar_at(e, {"ratedVoltageAc"});
+    if (!vac) {
+        skipped.push_back("PRT_ECL_WITHSTAND_VS_AC");
+    } else {
+        const double crest = *vac * std::sqrt(2.0);
+        if (*vimp * thr::PRT_ECL_AC_PEAK_ROUNDING < crest)
+            emit(out, ctx, "PRT_ECL_WITHSTAND_VS_AC", Severity::Impossible, *vimp, crest,
+                 fmt("impulseWithstandVoltage [V] is below the peak of ratedVoltageAc", *vimp,
+                     crest));
+    }
+
+    // CHECK PRT_ECL_RESET_VS_WITHSTAND: below the reset voltage the part conducts again, so a
+    // reset voltage at or above the withstand voltage would mean it never blocks at its rating.
+    //  - the reset floor there: IMPOSSIBLE;
+    //  - only the reset ceiling there: SUSPICIOUS (a loose limit contradicts nothing).
+    bool any_reset = false;
+    for (const char* k : {"resetVoltage", "resetVoltageReverse"}) {
+        const auto lo = bound_end(e, k, /*lower=*/true);
+        const auto hi = bound_end(e, k, /*lower=*/false);
+        if (lo || hi) any_reset = true;
+        if (lo && *lo >= *vimp)
+            emit(out, ctx, "PRT_ECL_RESET_VS_WITHSTAND", Severity::Impossible, *lo, *vimp,
+                 fmt(std::string(k) + " [V] floor is not below impulseWithstandVoltage", *lo,
+                     *vimp));
+        else if (hi && *hi >= *vimp)
+            emit(out, ctx, "PRT_ECL_RESET_VS_WITHSTAND", Severity::Suspicious, *hi, *vimp,
+                 fmt(std::string(k) + " [V] ceiling is not below impulseWithstandVoltage", *hi,
+                     *vimp));
+    }
+    if (!any_reset) skipped.push_back("PRT_ECL_RESET_VS_WITHSTAND");
+
+    // CHECK PRT_ECL_RESPONSE_RANGE: a MOSFET turning itself off takes tens of ns to about 1 us;
+    // milliseconds are a thermal device (a PPTC), picoseconds a unit slip.
+    const auto response = printed_ends(at(e, "responseTime"), "electrical.responseTime");
+    if (response.empty()) skipped.push_back("PRT_ECL_RESPONSE_RANGE");
+    for (const auto& [end, v] : response)
+        if (v >= 0.0 && (v < thr::PRT_ECL_RESPONSE_SUS_LO || v > thr::PRT_ECL_RESPONSE_SUS_HI))
+            emit(out, ctx, "PRT_ECL_RESPONSE_RANGE", Severity::Suspicious, v,
+                 v < thr::PRT_ECL_RESPONSE_SUS_LO ? thr::PRT_ECL_RESPONSE_SUS_LO
+                                                  : thr::PRT_ECL_RESPONSE_SUS_HI,
+                 fmt("responseTime." + end + " [s] is outside the band of real limiters", v));
+
+    // CHECK PRT_ECL_CHANNELS: a package holds a whole number of limiters, at least one.
+    const auto channels = scalar_at(e, {"numberOfChannels"});
+    if (!channels) {
+        skipped.push_back("PRT_ECL_CHANNELS");
+    } else if (*channels < 1.0 || *channels != std::floor(*channels)) {
+        emit(out, ctx, "PRT_ECL_CHANNELS", Severity::Impossible, *channels, 1.0,
+             fmt("numberOfChannels is not a whole number of at least 1", *channels, 1.0));
+    } else if (*channels > thr::PRT_ECL_CHANNELS_SUS_HI) {
+        emit(out, ctx, "PRT_ECL_CHANNELS", Severity::Suspicious, *channels,
+             thr::PRT_ECL_CHANNELS_SUS_HI,
+             fmt("numberOfChannels is more than one package of limiters holds", *channels,
+                 thr::PRT_ECL_CHANNELS_SUS_HI));
+    }
+
+    // CHECK PRT_ECL_QUIESCENT_VS_TRIGGER: the quiescent current is what still flows after the
+    // part has tripped. At or above the trigger current nothing was limited (IMPOSSIBLE on the
+    // ends that cannot overlap); a sizeable fraction of it is worth a re-read (SUSPICIOUS).
+    const auto iq_lo = bound_end(e, "quiescentCurrent", /*lower=*/true);
+    const auto iq_hi = bound_end(e, "quiescentCurrent", /*lower=*/false);
+    const auto trig_lo = bound_end(e, "triggerCurrent", /*lower=*/true);
+    const auto trig_hi = bound_end(e, "triggerCurrent", /*lower=*/false);
+    if (!(iq_lo && trig_hi) && !(iq_hi && trig_lo)) {
+        skipped.push_back("PRT_ECL_QUIESCENT_VS_TRIGGER");
+    } else if (iq_lo && trig_hi && *iq_lo >= *trig_hi) {
+        emit(out, ctx, "PRT_ECL_QUIESCENT_VS_TRIGGER", Severity::Impossible, *iq_lo, *trig_hi,
+             fmt("quiescentCurrent [A] floor is not below the triggerCurrent ceiling", *iq_lo,
+                 *trig_hi));
+    } else if (iq_hi && trig_lo && *iq_hi > *trig_lo * thr::PRT_ECL_IQ_TRIGGER_SUS) {
+        emit(out, ctx, "PRT_ECL_QUIESCENT_VS_TRIGGER", Severity::Suspicious, *iq_hi,
+             *trig_lo * thr::PRT_ECL_IQ_TRIGGER_SUS,
+             fmt("quiescentCurrent [A] ceiling is a large fraction of the triggerCurrent floor",
+                 *iq_hi, *trig_lo * thr::PRT_ECL_IQ_TRIGGER_SUS));
+    }
+
+    // CHECK PRT_ECL_CLAMP_BREAKDOWN: the integrated clamp is a TVS, off at its working
+    // (standoff) voltage, so it breaks down above it. Read on the lowest printed end, with the
+    // same guard band as DIO_TVS_ORDERING: a breakdown LIMIT slightly below the working voltage
+    // is a sheet convention (SUSPICIOUS), one far below it is a wrong column (IMPOSSIBLE).
+    const json* clamp = at(e, "integratedClamp");
+    bool any_clamp = false;
+    if (clamp != nullptr) {
+        for (const char* side : {"positive", "negative"}) {
+            const json* s = at(*clamp, side);
+            if (s == nullptr) continue;
+            const auto vwm = scalar_at(*s, {"workingVoltage"});
+            const auto vbr = scalar_at_toward(*s, {"breakdownVoltage"}, BandEnd::Minimum);
+            if (!vwm || !vbr) continue;
+            any_clamp = true;
+            const std::string where = std::string("integratedClamp.") + side;
+            if (*vbr < *vwm * thr::DIO_TVS_VBR_VSO_GUARD)
+                emit(out, ctx, "PRT_ECL_CLAMP_BREAKDOWN", Severity::Impossible, *vbr, *vwm,
+                     fmt(where + ".breakdownVoltage [V] is below its workingVoltage", *vbr, *vwm));
+            else if (*vbr < *vwm)
+                emit(out, ctx, "PRT_ECL_CLAMP_BREAKDOWN", Severity::Suspicious, *vbr, *vwm,
+                     fmt(where + ".breakdownVoltage [V] is in the guard band below its "
+                                 "workingVoltage",
+                         *vbr, *vwm));
+        }
+    }
+    if (!any_clamp) skipped.push_back("PRT_ECL_CLAMP_BREAKDOWN");
+}
+
 }  // namespace
 
 void check_protection(const json& datasheet, const Ctx& ctx, std::vector<Finding>& out,
@@ -554,6 +750,8 @@ void check_protection(const json& datasheet, const Ctx& ctx, std::vector<Finding
         check_tco(*e, ctx, out, skipped);
     else if (*family == "esdSuppressor")
         check_esd(*e, ctx, out, skipped);
+    else if (*family == "electronicCurrentLimiter")
+        check_ecl(*e, ctx, out, skipped);
     else if (*family == "fuseHolder")
         skipped.push_back("PRT_HOLDER_*");  // no ordering between a holder's ratings
     else
