@@ -720,6 +720,25 @@ TEST_CASE("Semiconductors: RealGateRatingsValid", "[semiconductors]") {
     }
 }
 
+// Alf ruling 2026-12-30: the ceiling is 50 V, the highest gate rating a real sheet
+// prints. onsemi SSN1N45B prints "Gate-Source Voltage +-50 V Guaranteed" and
+// FCPF22N60NT V_GSS +-45 V; both were refused at the old 40 V ceiling. One volt
+// past the ceiling is still not a gate rating.
+TEST_CASE("Semiconductors: PrintedGateRatingsUpTo50VValid", "[semiconductors]") {
+    auto part = [](double vgs) {
+        json p = json::parse(R"json({"semiconductor": {"mosfet": {"manufacturerInfo": {
+          "reference": "X", "datasheetInfo": {"part": {"technology": "Si"},
+          "electrical": {"drainSourceVoltage": 450, "onResistance": 4.25}}}}}})json");
+        p["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"]
+         ["gateSourceVoltageMax"] = vgs;
+        return p;
+    };
+    for (double vgs : {45.0, -45.0, 50.0, -50.0})
+        CHECK(!has(V.validate(part(vgs)), "MOS_VGS_MAX_RATING", Severity::Impossible));
+    for (double vgs : {51.0, -51.0})
+        CHECK(has(V.validate(part(vgs)), "MOS_VGS_MAX_RATING", Severity::Impossible));
+}
+
 // ABT #500: a TO-247 record built from a sibling package's thermal table. The
 // stored pair is self-consistent -- (150-25)/3.5 = 35.7 W matches the stored
 // Ptot 36 W -- so MOS_POWER_THERMAL passes it; what is impossible is conducting
@@ -5197,11 +5216,41 @@ TEST_CASE("PRT_GDT_ARC_GLOW: an arc voltage above the glow voltage fires", "[pro
     prt_el(p)["arcVoltage"] = 80;                            // glow 70 V
     CHECK(has(V.validate(p), "PRT_GDT_ARC_GLOW", Severity::Impossible));
 }
-TEST_CASE("PRT_GDT_ARC_GLOW: a glow voltage above the DC sparkover minimum fires",
+// Alf ruling 2026-12-30: the glow voltage is compared with the NOMINAL DC sparkover,
+// not with the minimum. This case used to assert that 120 V (above the 112.5 V
+// minimum, below the 150 V nominal) fires; under the ruling it is a legal part, and
+// the firing case moves to the nominal.
+TEST_CASE("PRT_GDT_ARC_GLOW: a glow voltage between the DC sparkover minimum and nominal "
+          "stays quiet", "[protection]") {
+    json p = good_prot_gdt();
+    prt_el(p)["glowVoltage"] = 120;                          // DC min 112.5 V, nominal 150 V
+    CHECK_FALSE(has_code(V.validate(p), "PRT_GDT_ARC_GLOW"));
+}
+TEST_CASE("PRT_GDT_ARC_GLOW: a glow voltage at or above the DC sparkover nominal fires",
+          "[protection]") {
+    for (double glow : {150.0, 160.0}) {                     // nominal 150 V
+        json p = good_prot_gdt();
+        prt_el(p)["glowVoltage"] = glow;
+        CHECK(has(V.validate(p), "PRT_GDT_ARC_GLOW", Severity::Impossible));
+    }
+}
+TEST_CASE("PRT_GDT_ARC_GLOW: without a nominal the sparkover maximum is the bound",
           "[protection]") {
     json p = good_prot_gdt();
-    prt_el(p)["glowVoltage"] = 120;                          // DC min 112.5 V
+    prt_el(p)["dcSparkoverVoltage"] = json::parse(R"json({"minimum":112.5,"maximum":187.5})json");
+    prt_el(p)["glowVoltage"] = 120;                          // above the minimum: legal
+    CHECK_FALSE(has_code(V.validate(p), "PRT_GDT_ARC_GLOW"));
+    prt_el(p)["glowVoltage"] = 190;                          // above the maximum
     CHECK(has(V.validate(p), "PRT_GDT_ARC_GLOW", Severity::Impossible));
+}
+// TDK B88069X9550B502 (T33-A230XF1): glow "~200 V", DC sparkover 230 V +-20 %.
+TEST_CASE("PRT_GDT_ARC_GLOW: 200 V glow under a 230 V +-20 % sparkover stays quiet",
+          "[protection]") {
+    json p = good_prot_gdt();
+    prt_el(p)["dcSparkoverVoltage"] =
+        json::parse(R"json({"nominal":230,"minimum":184,"maximum":276})json");
+    prt_el(p)["glowVoltage"] = 200;
+    CHECK_FALSE(has_code(V.validate(p), "PRT_GDT_ARC_GLOW"));
 }
 TEST_CASE("PRT_GDT_ARC_GLOW: 10 V arc, 70 V glow, 112.5 V minimum stays quiet",
           "[protection]") {

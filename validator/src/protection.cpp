@@ -287,17 +287,25 @@ void check_sparkover(const json& e, const Ctx& ctx, std::vector<Finding>& out,
     // CHECK PRT_GDT_ARC_GLOW: after sparkover the discharge passes from glow to
     // arc as the current rises, and the arc burns at a lower voltage than the
     // glow (tens of volts against roughly 60-200 V). The glow in turn sits below
-    // the voltage that started the discharge -- compared with the printed DC
-    // sparkover MINIMUM only, the one value that is a bound.
+    // the voltage that started the discharge. That voltage is the NOMINAL DC
+    // sparkover (Alf ruling 2026-12-30): the printed minimum is the low end of a
+    // tolerance band over many tubes, not a bound on one tube's glow voltage --
+    // TDK B88069X9550B502 prints a glow of "~200 V" beside 230 V +-20 % (184 V
+    // minimum) and was refused by the old comparison with the minimum. A record
+    // that prints only the band's ends is judged against the maximum, which no
+    // glow voltage can reach either.
     const auto arc = scalar_at(e, {"arcVoltage"});
     const auto glow = scalar_at(e, {"glowVoltage"});
+    const auto vstart = vnom ? vnom : vmax;
     if (arc && glow && *arc >= *glow)
         emit(out, ctx, "PRT_GDT_ARC_GLOW", Severity::Impossible, *arc, *glow,
              fmt("arcVoltage [V] is not below glowVoltage", *arc, *glow));
-    if (glow && vmin && *glow >= *vmin)
-        emit(out, ctx, "PRT_GDT_ARC_GLOW", Severity::Impossible, *glow, *vmin,
-             fmt("glowVoltage [V] is not below the DC sparkover minimum", *glow, *vmin));
-    if (!glow || (!arc && !vmin)) skipped.push_back("PRT_GDT_ARC_GLOW");
+    if (glow && vstart && *glow >= *vstart)
+        emit(out, ctx, "PRT_GDT_ARC_GLOW", Severity::Impossible, *glow, *vstart,
+             fmt(vnom ? "glowVoltage [V] is not below the DC sparkover nominal"
+                      : "glowVoltage [V] is not below the DC sparkover maximum",
+                 *glow, *vstart));
+    if (!glow || (!arc && !vstart)) skipped.push_back("PRT_GDT_ARC_GLOW");
 
     // CHECK PRT_GDT_PULSE_ORDER: within ONE waveform, a larger surge wears the
     // electrodes faster, so the device cannot survive MORE operations at a

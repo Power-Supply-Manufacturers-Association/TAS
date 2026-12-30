@@ -311,11 +311,15 @@ inline constexpr double MOS_PD_IDC_A = 20.0, MOS_PD_IDC_W = 0.5;
 // of the above -- the same Vishay grid serves "Power dissipation (max.)" one
 // column from "Gate-to-source voltage", so 60 W lands as a 60 V gate rating).
 // V_GS(max) is a gate-OXIDE breakdown rating, and the oxide sets a hard ceiling
-// no process crosses: Si tops out at +-30 V, SiC at +-25, GaN at +-7 (+-20 for
-// cascodes); the highest real rating in this catalogue is 30 V. Anything past
-// this is not a gate rating at all -- at 156 V a ~50-100 nm oxide has punched
-// through, so the number came from another column.
-inline constexpr double MOS_VGS_MAX_ABS_IMP = 40.0;
+// no process crosses: most Si parts top out at +-30 V, SiC at +-25, GaN at +-7
+// (+-20 for cascodes). The highest ratings real sheets print are older planar
+// high-voltage Si parts with a thick gate oxide: onsemi SSN1N45B "Gate-Source
+// Voltage +-50 V Guaranteed" (I_GSS tested at +-50 V) and FCPF22N60NT V_GSS
+// +-45 V. The ceiling sits AT that highest printed rating (Alf ruling
+// 2026-12-30; it was 40 V and refused both parts). Anything past it is not a
+// gate rating at all -- at 156 V a ~50-100 nm oxide has punched through, so
+// the number came from another column.
+inline constexpr double MOS_VGS_MAX_ABS_IMP = 50.0;
 // Specific-Ron floor proxy: Ron*Vds^2 [ohm*V^2] minimum for a single die by
 // technology. Silicon obeys Ron,sp ~ k*BV^2.5; with die area unknown this is an
 // advisory (SUS) lower bound only. Calibrated so a 600 V Si part with Ron < a
