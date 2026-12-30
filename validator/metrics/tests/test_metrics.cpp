@@ -163,6 +163,52 @@ TEST_CASE("'*' wrap exposes the inner kind to $wrap conditions", "[metrics]") {
     CHECK(s.score(cmp, "analog_ics", true, 0.0)->checks.fields == Approx(1.0));
 }
 
+// AAS analogInputOutput (AAS 5b48e90) holds an ADC and DAC(s) in one package; its two
+// halves sit one level down, at electrical.adc and electrical.dac. A spec entry names a
+// half's field by that path under $wrap analogInputOutput, and it is counted and traced
+// as the standalone family's field of the same name is. Blade Runner knows the family,
+// so the record is not scored invalid for being unreadable.
+TEST_CASE("analogInputOutput: a half's field counts and traces as the standalone family's does",
+          "[metrics][analogInputOutput]") {
+    const Scorer s(json::parse(R"({
+      "weights": {"existence": 15, "traced": 25, "fields": 25, "curves": 15, "url": 10, "valid": 10},
+      "catalogues": {"analog_ics": {"file": "analog_ics.ndjson", "wrap": ["analog", "*"], "fields": [
+        {"path": "electrical.resolution", "when": {"$wrap": ["adc", "dac"]}},
+        {"path": "electrical.sampleRate", "when": {"$wrap": ["adc"]}},
+        {"path": "electrical.updateRate", "when": {"$wrap": ["dac"]}},
+        {"path": "electrical.adc.resolution", "when": {"$wrap": ["analogInputOutput"]}},
+        {"path": "electrical.adc.sampleRate", "when": {"$wrap": ["analogInputOutput"]}},
+        {"path": "electrical.dac.resolution", "when": {"$wrap": ["analogInputOutput"]}},
+        {"path": "electrical.dac.updateRate", "when": {"$wrap": ["analogInputOutput"]}}]}}})"));
+    const json adc = json::parse(R"({"resolution": 8, "architecture": "SAR", "sampleRate": 400000})");
+    const json dac = json::parse(R"({"resolution": 8, "architecture": "r2r"})");  // no updateRate
+    auto record = [](const char* kind, const json& electrical, json prov_fields) {
+        json di;
+        di["part"] = {{"partNumber", "AD7569JN"}};
+        di["electrical"] = electrical;
+        di["provenance"] = json::array({provenance("valuesReadFromSource", "manufacturer", std::move(prov_fields))});
+        json rec;
+        rec["analog"][kind]["manufacturerInfo"] = {{"name", "Analog Devices"}, {"reference", "AD7569JN"}};
+        rec["analog"][kind]["manufacturerInfo"]["datasheetInfo"] = std::move(di);
+        return rec;
+    };
+    // The provenance entry lists the ADC half only.
+    const auto io = s.score(record("analogInputOutput", {{"adc", adc}, {"dac", dac}}, {"datasheetInfo.electrical.adc"}),
+                            "analog_ics", true, 0.0);
+    const auto a = s.score(record("adc", adc, {"datasheetInfo.electrical"}), "analog_ics", true, 0.0);
+    const auto d = s.score(record("dac", dac, nullptr), "analog_ics", true, 0.0);
+    REQUIRE(io);
+    REQUIRE(a);
+    REQUIRE(d);
+    CHECK(io->kind == "analogInputOutput");
+    CHECK(io->blade_error.empty());
+    CHECK(io->checks.valid == Approx(1.0));
+    CHECK(a->checks.fields == Approx(1.0));         // 2 of 2
+    CHECK(d->checks.fields == Approx(0.5));         // 1 of 2
+    CHECK(io->checks.fields == Approx(3.0 / 4.0));  // the two halves together: 3 of 4
+    CHECK(io->checks.traced == Approx(2.0 / 3.0));  // the two ADC fields are traced, the DAC one is not
+}
+
 TEST_CASE("unwrap failure and bad spec", "[metrics]") {
     const Scorer s(kSpec);
     CHECK_FALSE(s.score(json{{"capacitor", json::object()}}, "diodes", true, 0.0));

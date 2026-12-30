@@ -952,6 +952,8 @@ const std::vector<std::string>* core_fields(const std::string& c, const json& da
         {"comparator", {"numberOfChannels|supply|propagationDelay|inputOffsetVoltage"}},
         {"adc", {"resolution|sampleRate|updateRate|referenceVoltage|numberOfChannels|supply"}},
         {"dac", {"resolution|sampleRate|updateRate|referenceVoltage|numberOfChannels|supply"}},
+        // analogInputOutput has no manifest of its own: analog_io_completeness() below
+        // reads the adc and dac entries above, one per half.
         // analogSwitch's channel-count field is `numberOfSwitches`, NOT
         // `numberOfChannels` (multiplexer's field, one line down) -- a minimal-but-
         // real TI TMDS/DisplayPort switch (numberOfSwitches + switchConfiguration
@@ -1015,9 +1017,71 @@ bool array_path_present(const json& node, const std::string& path) {
     return false;
 }
 
+// Is one manifest entry answered? `obj` is the electrical block the bare keys and
+// the `[]` walks are read from (nullptr when the record has none); a
+// "section.field" alternative is read from `datasheet`.
+bool core_entry_present(const std::string& f, const json* obj, const json& datasheet) {
+    // A manifest entry may name alternate spellings of the same field, "a|b".
+    for (size_t start = 0; start <= f.size();) {
+        const size_t bar = f.find('|', start);
+        const std::string name =
+            f.substr(start, bar == std::string::npos ? std::string::npos : bar - start);
+        if (!name.empty()) {
+            const size_t dot = name.find('.');
+            if (name.find("[]") != std::string::npos) {
+                // "a[].b[].c" -- an array walk inside electrical.
+                if (obj != nullptr && array_path_present(*obj, name)) return true;
+            } else if (dot == std::string::npos) {
+                if (obj != nullptr && obj->contains(name) && !(*obj)[name].is_null())
+                    return true;
+            } else {
+                // "section.field" — a path from datasheetInfo, not a key inside
+                // electrical.
+                const std::string section = name.substr(0, dot);
+                const std::string leaf = name.substr(dot + 1);
+                if (datasheet.is_object() && datasheet.contains(section) &&
+                    datasheet[section].is_object() && datasheet[section].contains(leaf) &&
+                    !datasheet[section][leaf].is_null())
+                    return true;
+            }
+        }
+        if (bar == std::string::npos) break;
+        start = bar + 1;
+    }
+    return false;
+}
+
+// AAS analogInputOutput holds an adc block and a dac block (electrical.adc,
+// electrical.dac). Each half answers the manifest of its OWN family, so a half is
+// as complete here as the same block is as a standalone adc / dac record, and the
+// record's completeness is the fraction over both manifests. A key the sheet
+// prints once for the part sits beside the halves (AAS: "stored at part level and
+// then not in a half"), so it answers for both converters.
+double analog_io_completeness(const json& datasheet) {
+    const json* elec = at(datasheet, "electrical");
+    if (elec != nullptr && !elec->is_object()) elec = nullptr;
+    int present = 0;
+    std::size_t total = 0;
+    for (const char* half : {"adc", "dac"}) {
+        const std::vector<std::string>* core = core_fields(half, datasheet);
+        if (core == nullptr || core->empty())
+            throw std::logic_error(std::string("no core-field manifest for the ") + half +
+                                   " family");
+        const json* block = elec != nullptr ? at(*elec, half) : nullptr;
+        if (block != nullptr && !block->is_object()) block = nullptr;
+        for (const auto& f : *core) {
+            ++total;
+            if (core_entry_present(f, block, datasheet) || core_entry_present(f, elec, datasheet))
+                ++present;
+        }
+    }
+    return static_cast<double>(present) / static_cast<double>(total);
+}
+
 // Fraction of the family's core fields present in datasheetInfo.electrical (or
 // electrical[0] for the magnetics array). Returns -1 if no manifest exists.
 double compute_completeness(const std::string& component, const json& datasheet) {
+    if (component == "analogInputOutput") return analog_io_completeness(datasheet);
     const std::vector<std::string>* core = core_fields(component, datasheet);
     if (core == nullptr || core->empty()) return -1.0;
     const json* elec = at(datasheet, "electrical");
@@ -1039,37 +1103,8 @@ double compute_completeness(const std::string& component, const json& datasheet)
             any_path = true;
     if (obj == nullptr && !any_path) return 0.0;
     int present = 0;
-    for (const auto& f : *core) {
-        // A manifest entry may name alternate spellings of the same field, "a|b".
-        bool found = false;
-        for (size_t start = 0; start <= f.size() && !found;) {
-            const size_t bar = f.find('|', start);
-            const std::string name =
-                f.substr(start, bar == std::string::npos ? std::string::npos : bar - start);
-            if (!name.empty()) {
-                const size_t dot = name.find('.');
-                if (name.find("[]") != std::string::npos) {
-                    // "a[].b[].c" -- an array walk inside electrical.
-                    if (obj != nullptr && array_path_present(*obj, name)) found = true;
-                } else if (dot == std::string::npos) {
-                    if (obj != nullptr && obj->contains(name) && !(*obj)[name].is_null())
-                        found = true;
-                } else {
-                    // "section.field" — a path from datasheetInfo, not a key inside
-                    // electrical.
-                    const std::string section = name.substr(0, dot);
-                    const std::string leaf = name.substr(dot + 1);
-                    if (datasheet.is_object() && datasheet.contains(section) &&
-                        datasheet[section].is_object() && datasheet[section].contains(leaf) &&
-                        !datasheet[section][leaf].is_null())
-                        found = true;
-                }
-            }
-            if (bar == std::string::npos) break;
-            start = bar + 1;
-        }
-        if (found) ++present;
-    }
+    for (const auto& f : *core)
+        if (core_entry_present(f, obj, datasheet)) ++present;
     return static_cast<double>(present) / static_cast<double>(core->size());
 }
 
@@ -1091,8 +1126,8 @@ Verdict PartValidator::validate(const json& part) const {
         "connectorAccessory", "thermalManagement", "filter", "rf",
         "operationalAmplifier", "comparator", "instrumentationAmplifier", "differenceAmplifier",
         "programmableGainAmplifier", "buffer", "sampleHold", "analogSwitch", "multiplexer",
-        "adc", "dac", "multiplier", "integrator", "summer", "digitalIsolator",
-        "digitalPotentiometer", "currentSensor", "logicGate"};
+        "adc", "dac", "analogInputOutput", "multiplier", "integrator", "summer",
+        "digitalIsolator", "digitalPotentiometer", "currentSensor", "logicGate"};
     int disc_count = 0;
     for (const char* k : DISCRIMINATORS)
         if (part.contains(k)) ++disc_count;
@@ -1250,8 +1285,9 @@ Verdict PartValidator::validate(const json& part) const {
         static const char* AAS[] = {
             "operationalAmplifier", "comparator", "instrumentationAmplifier",
             "differenceAmplifier", "programmableGainAmplifier", "buffer", "sampleHold",
-            "analogSwitch", "multiplexer", "adc", "dac", "multiplier", "integrator", "summer",
-            "digitalIsolator", "digitalPotentiometer", "currentSensor", "logicGate"};
+            "analogSwitch", "multiplexer", "adc", "dac", "analogInputOutput", "multiplier",
+            "integrator", "summer", "digitalIsolator", "digitalPotentiometer", "currentSensor",
+            "logicGate"};
         const json& aas = part.contains("analog") && part["analog"].is_object() ? part["analog"]
                                                                                  : part;
         const char* hit = nullptr;

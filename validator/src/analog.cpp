@@ -6,6 +6,9 @@
 //                -> electrical extends utils.amplifierCommon (+supply)
 //   comparator  -> own offset/bias/supply + propagationDelay (required)
 //   converter   (adc, dac) -> resolution, sample/update rate, referenceVoltage, dynamics
+//   analogInputOutput -> an adc block and a dac block in one package
+//                (electrical.adc / electrical.dac), each judged by the converter
+//                checks, + the blocks the sheet prints once -> check_analog_io()
 //   switch      (analogSwitch, multiplexer) -> utils.switchCore (onResistance, ...)
 //   multiplier  -> own scaleFactor/totalError/bandwidth -> check_multiplier()
 //   behavioral  (integrator, summer only) -> no electrical; nothing to check
@@ -184,6 +187,20 @@ void check_comparator(const json& elec, const Ctx& ctx, std::vector<Finding>& ou
             emit(out, ctx, "CMP_HYST", Severity::Impossible, *h, 0, "hysteresis < 0");
 }
 
+// A converter's reference voltage, on whichever block states it: a standalone adc
+// or dac, a half of an analogInputOutput, or that family's part-level block.
+void check_reference_voltage(const json& elec, const Ctx& ctx, std::vector<Finding>& out) {
+    if (auto vref = scalar_at(elec, {"referenceVoltage"})) {
+        if (*vref <= 0 || *vref > thr::CONV_VREF_IMP)
+            emit(out, ctx, "CONV_VREF", Severity::Impossible, *vref, thr::CONV_VREF_IMP,
+                 fmt("referenceVoltage out of range [V]", *vref));
+        else if (*vref > thr::CONV_VREF_SUS)
+            emit(out, ctx, "CONV_VREF", Severity::Suspicious, *vref, thr::CONV_VREF_SUS,
+                 fmt("referenceVoltage high [V]", *vref));
+    }
+}
+
+// One converter's electrical block (AAS adc.json / dac.json $defs/electrical).
 void check_converter(const json& elec, const Ctx& ctx, std::vector<Finding>& out) {
     check_supply(elec, ctx, out);
     check_channels(elec, ctx, out);
@@ -208,18 +225,76 @@ void check_converter(const json& elec, const Ctx& ctx, std::vector<Finding>& out
                      fmt(std::string(k) + " very high [Sps]", *rate, thr::CONV_RATE_SUS));
         }
     }
-    if (auto vref = scalar_at(elec, {"referenceVoltage"})) {
-        if (*vref <= 0 || *vref > thr::CONV_VREF_IMP)
-            emit(out, ctx, "CONV_VREF", Severity::Impossible, *vref, thr::CONV_VREF_IMP,
-                 fmt("referenceVoltage out of range [V]", *vref));
-        else if (*vref > thr::CONV_VREF_SUS)
-            emit(out, ctx, "CONV_VREF", Severity::Suspicious, *vref, thr::CONV_VREF_SUS,
-                 fmt("referenceVoltage high [V]", *vref));
-    }
+    check_reference_voltage(elec, ctx, out);
     if (auto snr = scalar_at(elec, {"dynamics", "signalToNoiseRatio"}))
         if (*snr < 0 || *snr > thr::ANA_DB_IMP)
             emit(out, ctx, "CONV_SNR", Severity::Impossible, *snr, thr::ANA_DB_IMP,
                  fmt("signalToNoiseRatio outside [0,200] dB", *snr));
+}
+
+// analogInputOutput (AAS analogInputOutput.json, AAS 5b48e90): one package that
+// holds an ADC and one or more DACs (AD7569, AD7669, AD5590, AD7294).
+// electrical.adc is the adc family's electrical block and electrical.dac the dac
+// family's, by reference and unchanged, so each goes through check_converter()
+// exactly as a standalone adc / dac record does: same checks, same codes, same
+// thresholds. Beside them sit the blocks the sheet prints ONCE for the part
+// (referenceSource, referenceVoltage, digitalInterface, supply,
+// digitalSupplyVoltage, powerConsumption); of those a converter has rules for its
+// supply and its reference voltage, and the part-level ones get the same two.
+//
+// Both halves are required by AAS ("a part with only one of the two is an adc or
+// a dac, never this family") and every check here rests on them, so a record
+// without one is malformed and throws, as an electronicCurrentLimiter without its
+// required ratings does; it is not judged on the half it happens to carry.
+//
+// AIO_FACT_TWO_HOMES: AAS gives each of the six part-level keys one home. Stored
+// at part level it serves both converters and is refused in a half; printed per
+// converter (AD5590: ADCV_DD and DACV_DD) it is stored in the halves and not at
+// part level. A record with a key in both places states one fact twice and no
+// reader can tell which of the two the converter runs from.
+void check_analog_io(const json& elec, const Ctx& ctx, std::vector<Finding>& out) {
+    static const char* const HALVES[] = {"adc", "dac"};
+    static const char* const PART_LEVEL_KEYS[] = {"referenceSource", "referenceVoltage",
+                                                  "digitalInterface", "supply",
+                                                  "digitalSupplyVoltage", "powerConsumption"};
+    if (!elec.is_object()) throw MalformedField("electrical is not an object");
+    for (const char* half : HALVES) {
+        const json* block = at(elec, half);
+        if (block == nullptr || block->is_null())
+            throw MalformedField(std::string("electrical.") + half +
+                                 " is required on an analogInputOutput");
+        if (!block->is_object())
+            throw MalformedField(std::string("electrical.") + half + " is not an object");
+    }
+
+    // The blocks printed once for the part.
+    check_supply(elec, ctx, out);
+    check_reference_voltage(elec, ctx, out);
+    for (const char* key : PART_LEVEL_KEYS) {
+        if (!elec.contains(key)) continue;
+        int homes = 1;
+        std::string also;
+        for (const char* half : HALVES)
+            if (elec[half].contains(key)) {
+                ++homes;
+                also += std::string(also.empty() ? "" : " and ") + "electrical." + half;
+            }
+        if (homes > 1)
+            emit(out, ctx, "AIO_FACT_TWO_HOMES", Severity::Impossible, static_cast<double>(homes),
+                 1, std::string(key) + " is stored at part level and again in " + also +
+                        "; a key stored for the whole part is not repeated in a half");
+    }
+
+    // Each half on its own block. The findings keep the converter codes; the
+    // message is prefixed with the half so a reader can tell the two apart.
+    for (const char* half : HALVES) {
+        std::vector<Finding> found;
+        check_converter(elec[half], ctx, found);
+        for (auto& f : found) {
+            f.message = std::string(half) + " half: " + f.message;
+            out.push_back(std::move(f));
+        }
+    }
 }
 
 void check_switch(const json& elec, const Ctx& ctx, std::vector<Finding>& out) {
@@ -280,6 +355,7 @@ void check_analog(const json& datasheet, const Ctx& ctx, std::vector<Finding>& o
     if (is_amplifier(c)) check_amplifier(*elec, ctx, out);
     else if (c == "comparator") check_comparator(*elec, ctx, out);
     else if (c == "adc" || c == "dac") check_converter(*elec, ctx, out);
+    else if (c == "analogInputOutput") check_analog_io(*elec, ctx, out);
     else if (c == "analogSwitch" || c == "multiplexer") check_switch(*elec, ctx, out);
     else if (c == "multiplier") check_multiplier(*elec, ctx, out);
     // digitalIsolator is registered for the generic, provenance and corpus checks

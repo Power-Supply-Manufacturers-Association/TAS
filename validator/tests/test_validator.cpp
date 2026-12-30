@@ -18,6 +18,9 @@
 #include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 using namespace tas;
 using nlohmann::json;
@@ -3569,6 +3572,414 @@ TEST_CASE("AAS: digitalPotentiometer, currentSensor and logicGate count toward "
         json p = {{k.disc, k.make()["analog"][k.disc]}, {"operationalAmplifier", json::object()}};
         CHECK(has(V.validate(p), "GEN_MULTI_DISCRIMINATOR", Severity::Impossible));
     }
+}
+
+// ---- AAS analogInputOutput: an ADC and DAC(s) in one package (AAS 5b48e90) ----
+// AD7569JN: the analogInputOutput object of AAS/examples/ad7569-analog-io.json,
+// unchanged, PEAS-wrapped as the catalogue stores an analog row. Its two halves are
+// the adc and dac families' own electrical blocks, so check_analog() hands each to
+// check_converter(), the function a standalone adc / dac record goes through; the
+// cases below hold the two shapes against each other finding for finding.
+// Before the family was registered validate() threw "no known component
+// discriminator" on every such record.
+// Revert check, both run: with the analogInputOutput branch of check_analog()
+// removed, the six "[analogInputOutput]" cases about the halves, the part-level
+// blocks, the two homes and the missing half go RED; with the family also taken
+// out of the discriminator lists and compute_completeness(), all nine do. The
+// unknown-family case ("[unknown-analog-family]") is GREEN in every state.
+json good_analog_io() {
+    return json::parse(R"json({
+ "analog": {
+  "analogInputOutput": {
+   "manufacturerInfo": {
+    "name": "Analog Devices",
+    "reference": "AD7569JN",
+    "description": "LC2MOS Complete, 8-Bit Analog I/O Systems",
+    "datasheetUrl": "https://www.analog.com/media/en/technical-documentation/data-sheets/AD7569_7669.pdf",
+    "datasheetInfo": {
+     "part": {
+      "partNumber": "AD7569JN",
+      "series": "AD7569",
+      "package": "24-Pin Plastic (N-24)"
+     },
+     "electrical": {
+      "adc": {
+       "resolution": 8,
+       "architecture": "SAR",
+       "sampleRate": 400000,
+       "integralNonlinearity": 1,
+       "differentialNonlinearity": 1,
+       "dynamics": {
+        "signalToNoiseRatio": 44,
+        "measurementFrequency": 100000
+       }
+      },
+      "dac": {
+       "resolution": 8,
+       "numberOfChannels": 1,
+       "architecture": "r2r",
+       "outputType": "voltageBuffered",
+       "integralNonlinearity": 1,
+       "differentialNonlinearity": 1,
+       "guaranteedMonotonic": true,
+       "dynamics": {
+        "signalToNoiseRatio": 44,
+        "measurementFrequency": 20000
+       }
+      },
+      "referenceSource": "internal",
+      "referenceVoltage": {
+       "nominal": 1.25
+      },
+      "digitalInterface": [
+       "parallel"
+      ],
+      "supply": {
+       "minimumSupplyVoltage": 4.75,
+       "dualSupply": true
+      }
+     },
+     "thermal": {
+      "operatingTemperature": {
+       "minimum": 0,
+       "maximum": 70
+      },
+      "storageTemperature": {
+       "minimum": -65,
+       "maximum": 150
+      },
+      "maximumPowerDissipation": 0.45
+     },
+     "provenance": [
+      {
+       "source": "manufacturerDatasheet",
+       "sourceName": "Analog Devices datasheet AD7569/AD7669 Rev. B",
+       "sourceUrl": "https://www.analog.com/media/en/technical-documentation/data-sheets/AD7569_7669.pdf",
+       "retrievedDate": "2025-03-20",
+       "fields": [
+        "datasheetInfo.part",
+        "datasheetInfo.electrical.adc.resolution",
+        "datasheetInfo.electrical.adc.sampleRate",
+        "datasheetInfo.electrical.adc.integralNonlinearity",
+        "datasheetInfo.electrical.adc.differentialNonlinearity",
+        "datasheetInfo.electrical.adc.dynamics",
+        "datasheetInfo.electrical.dac.resolution",
+        "datasheetInfo.electrical.dac.numberOfChannels",
+        "datasheetInfo.electrical.dac.outputType",
+        "datasheetInfo.electrical.dac.integralNonlinearity",
+        "datasheetInfo.electrical.dac.differentialNonlinearity",
+        "datasheetInfo.electrical.dac.guaranteedMonotonic",
+        "datasheetInfo.electrical.dac.dynamics",
+        "datasheetInfo.electrical.referenceSource",
+        "datasheetInfo.electrical.referenceVoltage",
+        "datasheetInfo.electrical.digitalInterface",
+        "datasheetInfo.electrical.supply",
+        "datasheetInfo.thermal",
+        "manufacturerInfo.description"
+       ],
+       "verification": "valuesReadFromSource",
+       "verificationDate": "2026-12-30",
+       "verificationMethod": "J version column. Relative accuracy and differential nonlinearity +/-1 LSB max, both converters; SNR 44 dB min (ADC: 100 kHz input, DAC: 20 kHz output, 400 kHz sampling); V_DD 4.75 V min for specified performance with V_SS = 0 V; 450 mW any package to +75 C. Read from the Internet Archive capture of 2025-03-20 of the maker's PDF (archived copy): https://web.archive.org/web/20250320181715id_/https://www.analog.com/media/en/technical-documentation/data-sheets/AD7569_7669.pdf"
+      },
+      {
+       "source": "manufacturerDatasheet",
+       "sourceName": "Analog Devices datasheet AD7569/AD7669 Rev. B, pages 1 and 9",
+       "sourceUrl": "https://www.analog.com/media/en/technical-documentation/data-sheets/AD7569_7669.pdf",
+       "retrievedDate": "2025-03-20",
+       "fields": [
+        "datasheetInfo.electrical.adc.architecture",
+        "datasheetInfo.electrical.dac.architecture"
+       ],
+       "verification": "valuesReadFromSource",
+       "verificationDate": "2026-12-30",
+       "verificationMethod": "Page 1 prints \"a high speed successive approximation ADC with 2 us conversion time\"; page 9 prints \"an 8-bit, voltage-mode, D/A converter that uses eight equally weighted current sources switched into an R-2R ladder network\". Read from the Internet Archive capture of 2025-03-20 of the maker's PDF (archived copy): https://web.archive.org/web/20250320181715id_/https://www.analog.com/media/en/technical-documentation/data-sheets/AD7569_7669.pdf"
+      }
+     ]
+    }
+   }
+  }
+ }
+})json");
+}
+
+namespace {
+json& aio_electrical(json& rec) {
+    return rec["analog"]["analogInputOutput"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
+}
+
+// A standalone adc / dac record with the AD7569's identity, thermal block and
+// provenance and `elec` as its electrical block: only the family differs.
+json standalone_converter(const std::string& family, const json& elec) {
+    json body = good_analog_io()["analog"]["analogInputOutput"];
+    body["manufacturerInfo"]["datasheetInfo"]["electrical"] = elec;
+    json inner = json::object();
+    inner[family] = body;
+    json rec = json::object();
+    rec["analog"] = inner;
+    return rec;
+}
+
+// What a consumer reads of the physics findings: (code, severity, value, threshold),
+// sorted. The record-level GEN_* findings are left out; messages are for people.
+using Fired = std::tuple<std::string, Severity, double, double>;
+std::vector<Fired> fired(const Verdict& v) {
+    std::vector<Fired> out;
+    for (const auto& f : v.findings)
+        if (f.code.rfind("GEN_", 0) != 0) out.emplace_back(f.code, f.severity, f.value, f.threshold);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+std::size_t aio_count_code(const Verdict& v, const std::string& code) {
+    return static_cast<std::size_t>(std::count_if(
+        v.findings.begin(), v.findings.end(), [&](const Finding& f) { return f.code == code; }));
+}
+
+// The keys AAS analogInputOutput.json stores once for the whole part, each with a
+// value a sheet could print.
+const std::vector<std::pair<std::string, json>>& aio_part_level_keys() {
+    static const std::vector<std::pair<std::string, json>> K = {
+        {"referenceSource", "internal"},
+        {"referenceVoltage", json::parse(R"({"nominal": 1.25})")},
+        {"digitalInterface", json::parse(R"(["parallel"])")},
+        {"supply", json::parse(R"({"minimumSupplyVoltage": 4.75})")},
+        {"digitalSupplyVoltage", 5.0},
+        {"powerConsumption", 0.06},
+    };
+    return K;
+}
+
+// One violation of an EXISTING converter check, written into one half.
+struct HalfViolation {
+    const char* name;
+    const char* half;   // "adc" | "dac": the half, and the standalone family it is held against
+    const char* patch;  // merged into that half's electrical block
+    const char* code;
+    Severity severity;
+};
+const HalfViolation HALF_VIOLATIONS[] = {
+    // the ADC half
+    {"adc: 64-bit resolution", "adc", R"({"resolution": 64})", "CONV_RES", Severity::Impossible},
+    {"adc: 36-bit resolution", "adc", R"({"resolution": 36})", "CONV_RES", Severity::Suspicious},
+    {"adc: negative sample rate", "adc", R"({"sampleRate": -400000.0})", "CONV_RATE",
+     Severity::Impossible},
+    {"adc: 500 GSPS", "adc", R"({"sampleRate": 5.0e11})", "CONV_RATE", Severity::Suspicious},
+    {"adc: SNR of 250 dB", "adc", R"({"dynamics": {"signalToNoiseRatio": 250.0}})", "CONV_SNR",
+     Severity::Impossible},
+    {"adc: zero channels", "adc", R"({"numberOfChannels": 0})", "ANA_CHANNELS",
+     Severity::Impossible},
+    {"adc: its own 50 V reference", "adc", R"({"referenceVoltage": {"nominal": 50.0}})",
+     "CONV_VREF", Severity::Impossible},
+    {"adc: its own rail, minimum above maximum", "adc",
+     R"({"supply": {"minimumSupplyVoltage": 5.25, "maximumSupplyVoltage": 4.75}})", "ANA_SUPPLY",
+     Severity::Impossible},
+    // the DAC half
+    {"dac: 0-bit resolution", "dac", R"({"resolution": 0})", "CONV_RES", Severity::Impossible},
+    {"dac: zero update rate", "dac", R"({"updateRate": 0.0})", "CONV_RATE", Severity::Impossible},
+    {"dac: 2 THz update rate", "dac", R"({"updateRate": 2.0e12})", "CONV_RATE",
+     Severity::Impossible},
+    {"dac: negative SNR", "dac", R"({"dynamics": {"signalToNoiseRatio": -3.0}})", "CONV_SNR",
+     Severity::Impossible},
+    {"dac: 100 channels", "dac", R"({"numberOfChannels": 100})", "ANA_CHANNELS",
+     Severity::Suspicious},
+    {"dac: its own 15 V reference", "dac", R"({"referenceVoltage": {"nominal": 15.0}})",
+     "CONV_VREF", Severity::Suspicious},
+    {"dac: its own 2 kV rail", "dac", R"({"supply": {"maximumSupplyVoltage": 2000.0}})",
+     "ANA_SUPPLY", Severity::Impossible},
+};
+
+// The combined record with `v` written into its half. A key the example stores at
+// part level moves into the half (the per-converter layout of an AD5590), so the
+// record states it once.
+json aio_with(const HalfViolation& v) {
+    json rec = good_analog_io();
+    json& el = aio_electrical(rec);
+    const json patch = json::parse(v.patch);
+    for (auto it = patch.begin(); it != patch.end(); ++it) el.erase(it.key());
+    el[v.half].merge_patch(patch);
+    return rec;
+}
+}  // namespace
+
+TEST_CASE("AAS: analogInputOutput is a known family and the AD7569 example carries no finding",
+          "[analog][analogInputOutput]") {
+    json p = good_analog_io();
+    CHECK_NOTHROW(V.validate(p));  // must NOT throw "no known component discriminator"
+    Verdict v = V.validate(p);
+    CHECK(v.valid);
+    CHECK(std::none_of(v.findings.begin(), v.findings.end(),
+                       [](const Finding& f) { return f.severity == Severity::Impossible; }));
+    CHECK(v.findings.empty());
+    CHECK(v.completeness == 1.0);
+    // Dispatched to check_analog under its own name, not as an unknown subtype.
+    CHECK(std::find(v.skipped.begin(), v.skipped.end(), "ANA_UNKNOWN_SUBTYPE") == v.skipped.end());
+    // Bare (un-wrapped) AAS document shape is accepted too.
+    json bare = {{"analogInputOutput", p["analog"]["analogInputOutput"]}};
+    CHECK(V.validate(bare).findings.empty());
+    CHECK(V.validate(bare).completeness == 1.0);
+}
+
+TEST_CASE("AAS: analogInputOutput halves fire the codes of the standalone adc and dac families",
+          "[analog][analogInputOutput]") {
+    // The clean halves are clean as standalone records too.
+    json clean = good_analog_io();
+    CHECK(fired(V.validate(standalone_converter("adc", aio_electrical(clean)["adc"]))).empty());
+    CHECK(fired(V.validate(standalone_converter("dac", aio_electrical(clean)["dac"]))).empty());
+
+    for (const auto& hv : HALF_VIOLATIONS) {
+        INFO(hv.name);
+        json combined = aio_with(hv);
+        const Verdict vc = V.validate(combined);
+        const Verdict va =
+            V.validate(standalone_converter(hv.half, aio_electrical(combined)[hv.half]));
+        // the standalone family fires the code ...
+        CHECK(has(va, hv.code, hv.severity));
+        // ... and so does the half, with the same severity, value and threshold,
+        // once (not once per half), and nothing else.
+        CHECK(has(vc, hv.code, hv.severity));
+        CHECK(aio_count_code(vc, hv.code) == 1);
+        CHECK(fired(vc) == fired(va));
+        CHECK(vc.valid == va.valid);
+    }
+}
+
+TEST_CASE("AAS: analogInputOutput judges each half on its own block",
+          "[analog][analogInputOutput]") {
+    // The same violation in both halves fires once per half ...
+    json both = good_analog_io();
+    aio_electrical(both)["adc"]["resolution"] = 64;
+    aio_electrical(both)["dac"]["resolution"] = 64;
+    CHECK(aio_count_code(V.validate(both), "CONV_RES") == 2);
+    // ... a rate each half names differently is read from its own half ...
+    json rates = good_analog_io();
+    aio_electrical(rates)["adc"]["sampleRate"] = 5.0e11;   // suspicious
+    aio_electrical(rates)["dac"]["updateRate"] = 2.0e12;   // impossible
+    const Verdict vr = V.validate(rates);
+    CHECK(aio_count_code(vr, "CONV_RATE") == 2);
+    CHECK(has(vr, "CONV_RATE", Severity::Suspicious));
+    CHECK(has(vr, "CONV_RATE", Severity::Impossible));
+    // ... and a clean half stays quiet beside a bad one.
+    json one = good_analog_io();
+    aio_electrical(one)["dac"]["numberOfChannels"] = 0;
+    CHECK(aio_count_code(V.validate(one), "ANA_CHANNELS") == 1);
+}
+
+TEST_CASE("AAS: analogInputOutput part-level supply and reference get the converter rules",
+          "[analog][analogInputOutput]") {
+    // A rail or reference the sheet prints once for the part is judged once, by the
+    // rule a standalone converter's own supply / reference gets.
+    const json bad_supply =
+        json::parse(R"({"minimumSupplyVoltage": 5.25, "maximumSupplyVoltage": 4.75})");
+    const json bad_ref = json::parse(R"({"nominal": 50.0})");
+
+    json p = good_analog_io();
+    aio_electrical(p)["supply"] = bad_supply;
+    Verdict v = V.validate(p);
+    CHECK(has(v, "ANA_SUPPLY", Severity::Impossible));
+    CHECK(aio_count_code(v, "ANA_SUPPLY") == 1);
+    json adc = aio_electrical(p)["adc"];
+    adc["supply"] = bad_supply;
+    CHECK(fired(v) == fired(V.validate(standalone_converter("adc", adc))));
+
+    json q = good_analog_io();
+    aio_electrical(q)["referenceVoltage"] = bad_ref;
+    v = V.validate(q);
+    CHECK(has(v, "CONV_VREF", Severity::Impossible));
+    CHECK(aio_count_code(v, "CONV_VREF") == 1);
+    json dac = aio_electrical(q)["dac"];
+    dac["referenceVoltage"] = bad_ref;
+    CHECK(fired(v) == fired(V.validate(standalone_converter("dac", dac))));
+}
+
+TEST_CASE("AAS: analogInputOutput states a fact once: at part level or in the halves",
+          "[analog][analogInputOutput]") {
+    for (const auto& kv : aio_part_level_keys()) {
+        for (const char* half : {"adc", "dac"}) {
+            INFO(kv.first << " at part level and in " << half);
+            json p = good_analog_io();
+            json& el = aio_electrical(p);
+            el[kv.first] = kv.second;
+            el[half][kv.first] = kv.second;
+            const Verdict v = V.validate(p);
+            CHECK(has(v, "AIO_FACT_TWO_HOMES", Severity::Impossible));
+            CHECK(aio_count_code(v, "AIO_FACT_TWO_HOMES") == 1);
+            CHECK(!v.valid);
+        }
+        // Part level only, or in each half only (per-converter layout): one home.
+        INFO(kv.first);
+        json part_only = good_analog_io();
+        aio_electrical(part_only)[kv.first] = kv.second;
+        CHECK(!has_code(V.validate(part_only), "AIO_FACT_TWO_HOMES"));
+        json halves_only = good_analog_io();
+        aio_electrical(halves_only).erase(kv.first);
+        aio_electrical(halves_only)["adc"][kv.first] = kv.second;
+        aio_electrical(halves_only)["dac"][kv.first] = kv.second;
+        CHECK(!has_code(V.validate(halves_only), "AIO_FACT_TWO_HOMES"));
+        CHECK(V.validate(halves_only).valid);
+    }
+}
+
+TEST_CASE("AAS: analogInputOutput without one of its halves is malformed",
+          "[analog][analogInputOutput]") {
+    for (const char* half : {"adc", "dac"}) {
+        INFO(half);
+        json missing = good_analog_io();
+        aio_electrical(missing).erase(half);
+        CHECK_THROWS_AS(V.validate(missing), MalformedField);
+        json null_half = good_analog_io();
+        aio_electrical(null_half)[half] = nullptr;
+        CHECK_THROWS_AS(V.validate(null_half), MalformedField);
+        json scalar_half = good_analog_io();
+        aio_electrical(scalar_half)[half] = 8;
+        CHECK_THROWS_AS(V.validate(scalar_half), MalformedField);
+    }
+}
+
+TEST_CASE("AAS: analogInputOutput completeness counts each half on its family's core fields",
+          "[analog][analogInputOutput]") {
+    // A DAC half that states none of the dac family's core fields is half the record.
+    json p = good_analog_io();
+    json& el = aio_electrical(p);
+    el.erase("supply");
+    el.erase("referenceVoltage");
+    el["dac"] = json::parse(R"({"architecture": "r2r", "outputType": "voltageBuffered"})");
+    Verdict v = V.validate(p);
+    CHECK(v.completeness == 0.5);
+    CHECK(has(v, "GEN_SPARSE", Severity::Suspicious));
+    // The same block as a standalone dac carries none of them.
+    CHECK(V.validate(standalone_converter("dac", el["dac"])).completeness == 0.0);
+    // A rail printed once for the part is the rail of both converters.
+    el["supply"] = json::parse(R"({"minimumSupplyVoltage": 4.75})");
+    v = V.validate(p);
+    CHECK(v.completeness == 1.0);
+    CHECK(!has_code(v, "GEN_SPARSE"));
+}
+
+TEST_CASE("AAS: analogInputOutput counts toward GEN_MULTI_DISCRIMINATOR",
+          "[analog][analogInputOutput]") {
+    // Bare AAS shape: the discriminator count looks at top-level keys.
+    json p = {{"analogInputOutput", good_analog_io()["analog"]["analogInputOutput"]},
+              {"operationalAmplifier", json::object()}};
+    CHECK(has(V.validate(p), "GEN_MULTI_DISCRIMINATOR", Severity::Impossible));
+}
+
+TEST_CASE("AAS: an unknown analog family is still refused", "[analog][unknown-analog-family]") {
+    // The same body under a name AAS does not define: wrapped and bare.
+    const json body = good_analog_io()["analog"]["analogInputOutput"];
+    json wrapped = json::object();
+    wrapped["analog"]["analogOutputInput"] = body;
+    CHECK_THROWS_AS(V.validate(wrapped), std::invalid_argument);
+    json bare = json::object();
+    bare["analogOutputInput"] = body;
+    CHECK_THROWS_AS(V.validate(bare), std::invalid_argument);
+}
+
+// The family must reach the cohort screens too, in both shapes. They read the
+// scalars of the part-level electrical block (see find_component in corpus.cpp).
+TEST_CASE("Corpus: AnalogInputOutputIsScreened", "[corpus][dispatcher][analogInputOutput]") {
+    CHECK(found_outlier_on_bad(
+        cohort_at({"analog", "analogInputOutput"}, "powerConsumption", 1.0e12)));
+    CHECK(found_outlier_on_bad(cohort_at({"analogInputOutput"}, "powerConsumption", 1.0e12)));
 }
 
 TEST_CASE("AAS: analog switch with mA off-leakage is impossible", "[analog]") {
