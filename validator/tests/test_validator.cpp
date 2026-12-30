@@ -1868,6 +1868,212 @@ TEST_CASE("Controllers: the IMPOSSIBLE tier is a category-independent unit-error
               "CTL_SUPPLY_RANGE", Severity::Impossible));
 }
 
+// --- negative linear regulators (CTAS 9c1127e; Alf 2026-12-29) -------------------
+// CTAS stores the voltages of a negative linear regulator signed to the part's
+// ground. Blade Runner called a negative supplyVoltageAbsoluteMax and a negative
+// referenceVoltage IMPOSSIBLE for every controller, so both CTAS worked examples
+// were withheld. The sign is now accepted for a record that states
+// electrical.linearRegulator and whose rail voltages are all at or below zero --
+// decided from those typed fields only; every other controller keeps its verdict.
+// Fixtures are the two CTAS worked examples, read from the sibling CTAS checkout
+// (the PSMA layout every TAS schema test already requires). A missing file FAILS
+// the test -- it never skips.
+namespace {
+
+json ctas_example(const std::string& file) {
+    const std::string path = std::string(TAS_VALIDATOR_ROOT_DIR) + "/../../CTAS/examples/" + file;
+    std::ifstream in(path);
+    INFO("CTAS example fixture: " << path);
+    REQUIRE(in.good());
+    json doc = json::parse(in);
+    REQUIRE(doc.contains("controller"));
+    return doc;
+}
+json l7908cv() { return ctas_example("l7908cv-negative-fixed-regulator.json"); }
+json adp7182() { return ctas_example("adp7182-negative-adjustable-ldo.json"); }
+json& ctl_elec(json& p) {
+    return p["controller"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
+}
+bool any_impossible(const Verdict& v) {
+    return std::any_of(v.findings.begin(), v.findings.end(),
+                       [](const Finding& f) { return f.severity == Severity::Impossible; });
+}
+// A controller with the given electrical block and category (no linearRegulator
+// block unless the caller's JSON carries one).
+json ctl_with(const char* category, const char* electrical_json) {
+    json p = json::parse(R"json({"controller":{"manufacturerInfo":{"reference":"X",
+      "datasheetInfo":{"function":{"category":""},"electrical":{}}}}})json");
+    p["controller"]["manufacturerInfo"]["datasheetInfo"]["function"]["category"] = category;
+    ctl_elec(p) = json::parse(electrical_json);
+    return p;
+}
+
+}  // namespace
+
+TEST_CASE("Controllers: the L7908CV example (-8 V out, -35 V absolute maximum) has no IMPOSSIBLE finding",
+          "[controllers][negative_regulator]") {
+    json p = l7908cv();
+    // the premise: the fixture really states negative values
+    REQUIRE(ctl_elec(p)["supplyVoltageAbsoluteMax"].get<double>() == -35.0);
+    REQUIRE(ctl_elec(p)["linearRegulator"]["outputVoltage"].get<double>() == -8.0);
+    Verdict v = V.validate(p);
+    CHECK(v.valid);
+    CHECK(!any_impossible(v));
+    CHECK(!has_code(v, "CTL_POSITIVITY"));
+    CHECK(!has_code(v, "CTL_SUPPLY_RANGE"));  // 35 V is inside the 250 V linear-regulator row
+}
+
+TEST_CASE("Controllers: the ADP7182 example (-28..-2.7 V in, -1.22 V reference) has no IMPOSSIBLE finding",
+          "[controllers][negative_regulator]") {
+    json p = adp7182();
+    REQUIRE(ctl_elec(p)["supplyVoltage"]["minimum"].get<double>() == -28.0);
+    REQUIRE(ctl_elec(p)["supplyVoltage"]["maximum"].get<double>() == -2.7);
+    REQUIRE(ctl_elec(p)["supplyVoltageAbsoluteMax"].get<double>() == -30.0);
+    REQUIRE(ctl_elec(p)["referenceVoltage"]["nominal"].get<double>() == -1.22);
+    REQUIRE(ctl_elec(p)["linearRegulator"]["adjustableRange"]["minimum"].get<double>() == -27.0);
+    Verdict v = V.validate(p);
+    CHECK(v.valid);
+    CHECK(!any_impossible(v));
+    CHECK(!has_code(v, "CTL_POSITIVITY"));
+    CHECK(!has_code(v, "CTL_REF_RANGE"));      // |-1.22 V| is inside the typical 0.4..12 V
+    CHECK(!has_code(v, "CTL_SUPPLY_ORDER"));   // -28 <= -2.7: numeric order
+    CHECK(!has_code(v, "CTL_SUPPLY_ABSMAX"));  // -30 V lies beyond the -28 V operating minimum
+    CHECK(!has_code(v, "CTL_SUPPLY_RANGE"));
+}
+
+TEST_CASE("Controllers: negative supply or reference on a part that is not a linear regulator stays IMPOSSIBLE",
+          "[controllers][negative_regulator]") {
+    // The ADP7182's own numbers on a buck controller: no linearRegulator block.
+    const char* neg = R"json({"supplyVoltage":{"minimum":-28,"maximum":-2.7},
+      "supplyVoltageAbsoluteMax":-30,"referenceVoltage":{"nominal":-1.22}})json";
+    Verdict buck = V.validate(ctl_with("pwmController", neg));
+    CHECK(!buck.valid);
+    CHECK(has(buck, "CTL_POSITIVITY", Severity::Impossible));
+    CHECK(has(buck, "CTL_REF_RANGE", Severity::Impossible));
+    // The category word alone decides nothing: the typed block must be there.
+    Verdict category_only = V.validate(ctl_with("linearRegulator", neg));
+    CHECK(has(category_only, "CTL_POSITIVITY", Severity::Impossible));
+    CHECK(has(category_only, "CTL_REF_RANGE", Severity::Impossible));
+    // An inverting switching converter with a negative fixedOutput is not one either.
+    Verdict inverting = V.validate(ctl_with("pwmController", R"json({
+      "fixedOutput":{"voltage":{"nominal":-5},"sensePin":"FB"},
+      "supplyVoltageAbsoluteMax":-30,"referenceVoltage":{"nominal":-1.22}})json"));
+    CHECK(has(inverting, "CTL_POSITIVITY", Severity::Impossible));
+    CHECK(has(inverting, "CTL_REF_RANGE", Severity::Impossible));
+    // A chargePump block is not a linearRegulator block.
+    Verdict pump = V.validate(ctl_with("chargePump", R"json({
+      "chargePump":{"outputVoltage":-5},"supplyVoltageAbsoluteMax":-6})json"));
+    CHECK(has(pump, "CTL_POSITIVITY", Severity::Impossible));
+}
+
+TEST_CASE("Controllers: a positive linear regulator with a negative reference or supply is still flagged",
+          "[controllers][negative_regulator]") {
+    // Positive rails, negative reference: a lost-sign reference, not a negative part.
+    Verdict pos = V.validate(ctl_with("linearRegulator", R"json({
+      "supplyVoltage":{"minimum":2.5,"maximum":20},"supplyVoltageAbsoluteMax":22,
+      "referenceVoltage":{"nominal":-1.22},
+      "linearRegulator":{"outputType":"fixed","outputVoltage":5}})json"));
+    CHECK(has(pos, "CTL_REF_RANGE", Severity::Impossible));
+    CHECK(!has_code(pos, "CTL_POSITIVITY"));
+    // No rail voltage stated at all: the negative reference is not evidence by itself.
+    Verdict bare = V.validate(ctl_with("linearRegulator", R"json({
+      "referenceVoltage":{"nominal":-1.22},
+      "linearRegulator":{"outputType":"adjustable","maxOutputCurrent":0.2}})json"));
+    CHECK(has(bare, "CTL_REF_RANGE", Severity::Impossible));
+    // Rails on both sides of ground (+5 V out, -20 V absolute maximum): not a negative
+    // regulator, so the negative value is flagged exactly as before.
+    Verdict mixed = V.validate(ctl_with("linearRegulator", R"json({
+      "supplyVoltageAbsoluteMax":-20,
+      "linearRegulator":{"outputType":"fixed","outputVoltage":5}})json"));
+    CHECK(has(mixed, "CTL_POSITIVITY", Severity::Impossible));
+    // fixedOutput counts as a rail: +5 V there beside a -35 V absolute maximum is mixed.
+    Verdict mixed_fixed = V.validate(ctl_with("linearRegulator", R"json({
+      "fixedOutput":{"voltage":{"nominal":5},"sensePin":"OUT"},
+      "supplyVoltageAbsoluteMax":-35,
+      "linearRegulator":{"outputType":"fixed"}})json"));
+    CHECK(has(mixed_fixed, "CTL_POSITIVITY", Severity::Impossible));
+    // An adjustable range that crosses zero (-33..33 V) is mixed as well.
+    Verdict crossing = V.validate(ctl_with("linearRegulator", R"json({
+      "supplyVoltageAbsoluteMax":-36,
+      "linearRegulator":{"outputType":"adjustable",
+                         "adjustableRange":{"minimum":-33,"maximum":33}}})json"));
+    CHECK(has(crossing, "CTL_POSITIVITY", Severity::Impossible));
+}
+
+TEST_CASE("Controllers: a negative regulator stated through fixedOutput alone (the waiting L7908CV shape)",
+          "[controllers][negative_regulator]") {
+    // -8 V in fixedOutput.voltage, no linearRegulator.outputVoltage, no supply fields.
+    const char* shape = R"json({
+      "fixedOutput":{"voltage":{"minimum":-8.3,"nominal":-8.0,"maximum":-7.7},"sensePin":"OUT"},
+      "linearRegulator":{"outputType":"fixed","maxOutputCurrent":1.5,
+                         "dropoutVoltage":{"nominal":1.1}}})json";
+    json p = ctl_with("linearRegulator", shape);
+    CHECK(!any_impossible(V.validate(p)));
+    // fixedOutput is the only negative rail here: it must be enough to accept a
+    // negative reference beside it.
+    ctl_elec(p)["referenceVoltage"] = json{{"nominal", -1.25}};
+    Verdict v = V.validate(p);
+    CHECK(!has_code(v, "CTL_REF_RANGE"));
+    CHECK(!any_impossible(v));
+}
+
+TEST_CASE("Controllers: the magnitude bounds hold for a negative regulator's values",
+          "[controllers][negative_regulator]") {
+    auto with_absmax = [](double v) {
+        json p = adp7182();
+        ctl_elec(p)["supplyVoltageAbsoluteMax"] = v;
+        return p;
+    };
+    auto with_vref = [](double v) {
+        json p = adp7182();
+        ctl_elec(p)["referenceVoltage"] = json{{"nominal", v}};
+        return p;
+    };
+    // absolute maximum: the 2 kV unit-error backstop and the 250 V linear-regulator row
+    CHECK(has(V.validate(with_absmax(-2100.0)), "CTL_SUPPLY_RANGE", Severity::Impossible));
+    CHECK(!V.validate(with_absmax(-30000.0)).valid);  // -30 V written in mV
+    CHECK(has(V.validate(with_absmax(-260.0)), "CTL_SUPPLY_RANGE", Severity::Suspicious));
+    CHECK(!has_code(V.validate(with_absmax(-240.0)), "CTL_SUPPLY_RANGE"));
+    CHECK(has(V.validate(with_absmax(0.0)), "CTL_POSITIVITY", Severity::Impossible));
+    // reference: |Vref| above 20 V impossible, outside 0.4..12 V suspicious, 0 impossible
+    CHECK(has(V.validate(with_vref(-25.0)), "CTL_REF_RANGE", Severity::Impossible));
+    CHECK(has(V.validate(with_vref(-1220.0)), "CTL_REF_RANGE", Severity::Impossible));  // mV as V
+    CHECK(has(V.validate(with_vref(-15.0)), "CTL_REF_RANGE", Severity::Suspicious));
+    CHECK(has(V.validate(with_vref(-0.2)), "CTL_REF_RANGE", Severity::Suspicious));
+    CHECK(!has_code(V.validate(with_vref(-1.22)), "CTL_REF_RANGE"));
+    CHECK(has(V.validate(with_vref(0.0)), "CTL_REF_RANGE", Severity::Impossible));
+    // a positive reference on a negative regulator is judged as a positive one always was
+    CHECK(!has_code(V.validate(with_vref(1.22)), "CTL_REF_RANGE"));
+    CHECK(has(V.validate(with_vref(25.0)), "CTL_REF_RANGE", Severity::Impossible));
+}
+
+TEST_CASE("Controllers: a negative rail's absolute maximum lies at or beyond its operating minimum",
+          "[controllers][negative_regulator]") {
+    auto with_absmax = [](double v) {
+        json p = adp7182();  // operating range -28 .. -2.7 V
+        ctl_elec(p)["supplyVoltageAbsoluteMax"] = v;
+        return p;
+    };
+    CHECK(has(V.validate(with_absmax(-20.0)), "CTL_SUPPLY_ABSMAX", Severity::Impossible));
+    CHECK(!has_code(V.validate(with_absmax(-28.0)), "CTL_SUPPLY_ABSMAX"));
+    CHECK(!has_code(V.validate(with_absmax(-30.0)), "CTL_SUPPLY_ABSMAX"));
+    // the positive-rail check is untouched: 20 V absolute maximum under a 28 V operating maximum
+    Verdict pos = V.validate(ctl_with("linearRegulator", R"json({
+      "supplyVoltage":{"minimum":2.7,"maximum":28},"supplyVoltageAbsoluteMax":20,
+      "linearRegulator":{"outputType":"fixed","outputVoltage":5}})json"));
+    CHECK(has(pos, "CTL_SUPPLY_ABSMAX", Severity::Impossible));
+}
+
+TEST_CASE("Controllers: a signed supply range keeps numeric order (minimum is the most negative)",
+          "[controllers][negative_regulator]") {
+    // "-2.7 V to -28 V" copied in the order printed (by magnitude) is minimum > maximum.
+    json p = adp7182();
+    ctl_elec(p)["supplyVoltage"] = json{{"minimum", -2.7}, {"maximum", -28.0}};
+    Verdict v = V.validate(p);
+    CHECK(has(v, "CTL_SUPPLY_ORDER", Severity::Impossible));
+    CHECK(!v.valid);
+}
+
 TEST_CASE("Controllers: GoodControllerValid", "[controllers]") {
     json p = json::parse(R"json({"controller":{"manufacturerInfo":{"reference":"UCC28730",
       "datasheetInfo":{"function":{"category":"pwmController"},

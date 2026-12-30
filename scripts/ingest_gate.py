@@ -220,11 +220,16 @@ class Field:
     (a 3000 F supercapacitor exists; a 1e6 F one does not), and it is the only
     magnitude test that runs by default: see the note on `median_outliers`."""
 
-    __slots__ = ("key", "unit", "segs", "positive", "bound", "batch", "dwt")
+    __slots__ = ("key", "unit", "segs", "positive", "bound", "batch", "dwt", "signed_when")
 
-    def __init__(self, key, segs, unit=None, positive=True, bound=None, batch=True, dwt=False):
+    def __init__(self, key, segs, unit=None, positive=True, bound=None, batch=True, dwt=False,
+                 signed_when=None):
         self.key, self.segs, self.unit = key, segs, unit
         self.positive, self.bound = positive, bound
+        # signed_when: a predicate on the record body. Where it holds, rule 5 accepts a
+        # negative value of this positive field; the magnitude bound is unchanged. For a
+        # quantity that is negative only on a class of parts the record itself types.
+        self.signed_when = signed_when
         # dwt=True: the field is a PEAS dimensionWithTolerance that held a bare number
         # until a one-shot migration wrapped it (diode V_F, Alf ruling 231). The batch
         # rules see it resolved (batch_value), so the migration does not blind them.
@@ -233,6 +238,41 @@ class Field:
         # (3, 4, median). Used for the values of a points list, whose entries sit at
         # different conditions from row to row and are not one comparable quantity.
         self.batch = batch
+
+
+def _stated_numbers(v):
+    """Every number a voltage field states: a bare number, or each end of a
+    {minimum|nominal|maximum} object."""
+    if isinstance(v, bool):
+        return []
+    if isinstance(v, (int, float)):
+        return [v]
+    if isinstance(v, dict):
+        return [v[k] for k in ("minimum", "nominal", "maximum")
+                if isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool)]
+    return []
+
+
+def negative_linear_regulator(body):
+    """True for a NEGATIVE LINEAR REGULATOR (CTAS 9c1127e; Alf 2026-12-29), decided from
+    the record's typed fields only: it states electrical.linearRegulator, at least one
+    of its ground-referred rail voltages is below zero and none is above zero. The rails
+    are the ones CTAS's same-side-of-ground rule names (supplyVoltage,
+    supplyVoltageAbsoluteMax, linearRegulator.outputVoltage,
+    linearRegulator.adjustableRange) and fixedOutput.voltage. referenceVoltage is not
+    evidence, and neither is function.category or any text. Blade Runner decides the
+    same way (validator/src/controllers.cpp, is_negative_linear_regulator)."""
+    el = ((body.get("manufacturerInfo") or {}).get("datasheetInfo") or {}).get("electrical")
+    if not isinstance(el, dict) or not isinstance(el.get("linearRegulator"), dict):
+        return False
+    lr = el["linearRegulator"]
+    fixed = el.get("fixedOutput")
+    rails = []
+    for v in (el.get("supplyVoltage"), el.get("supplyVoltageAbsoluteMax"),
+              lr.get("outputVoltage"), lr.get("adjustableRange"),
+              fixed.get("voltage") if isinstance(fixed, dict) else None):
+        rails += _stated_numbers(v)
+    return any(x < 0 for x in rails) and not any(x > 0 for x in rails)
 
 
 class Catalogue:
@@ -383,10 +423,13 @@ _CATALOGUES = [
         Field("powerDissipation", _di("electrical", "powerDissipation"), bound=1e7),
     ]),
     Catalogue("controllers.ndjson", ["controller"], "CTAS", "controller.json", [
+        # A negative linear regulator stores its input range and reference signed to
+        # its ground (ADP7182: -28..-2.7 V in, -1.22 V reference). Every other
+        # controller keeps the sign test.
         Field("referenceVoltage", _di("electrical", "referenceVoltage", "nominal"),
-              bound=1e4),
+              bound=1e4, signed_when=negative_linear_regulator),
         Field("supplyVoltageMax", _di("electrical", "supplyVoltage", "maximum"),
-              bound=1e4),
+              bound=1e4, signed_when=negative_linear_regulator),
         Field("switchingFrequencyMax",
               _di("electrical", "switchingFrequency", "maximum"), bound=1e10),
     ]),
@@ -395,7 +438,9 @@ _CATALOGUES = [
               bound=1e12),
         Field("slewRate", _di("electrical", "slewRate"), bound=1e12),
         Field("inputOffsetVoltage", _di("electrical", "inputOffsetVoltage"), bound=1e2),
-        Field("inputBiasCurrent", _di("electrical", "inputBiasCurrent"), bound=1e2),
+        # Signed as the datasheet prints it: the sign is the direction of the current at
+        # the input pin (ADA4938 prints -13 uA). Alf 2026-12-29: "As printed, change the gate".
+        Field("inputBiasCurrent", _di("electrical", "inputBiasCurrent"), positive=False, bound=1e2),
     ]),
     Catalogue("timing_devices.ndjson", ["timeBase", "*"], "TDAS", "*", [
         # no description parser exists for hertz (RE_BY_UNIT covers F/H/OHM only),
@@ -2012,7 +2057,8 @@ def check_units(body, fields):
                                        "the wrong SI unit lands here: mOhm written as "
                                        "Ohm, uH as H, uF as F"
                                        % (label, v, f.bound)))
-                if f.positive and v < 0:
+                if (f.positive and v < 0
+                        and not (f.signed_when is not None and f.signed_when(body))):
                     out.append(Refusal(5, ident,
                                        "%s = %r is negative; there is no negative "
                                        "capacitance, resistance or inductance -- this is "
@@ -3419,6 +3465,84 @@ def _selftest():
                  for i in range(6)]
     results.append(_run("4c  diode ladder: V_F {nominal} and I_F affine in the index",
                         "REFUSED", dio, vf_ladder))
+
+    # analog ICs: input bias current is signed as printed (2026-12-29); offset voltage is not
+    def _amp(pn, **electrical):
+        return {"analog": {"differenceAmplifier": {"manufacturerInfo": {
+            "name": "Test", "reference": pn,
+            "datasheetUrl": "https://example.com/datasheet/%s.pdf" % pn,
+            "datasheetInfo": {"part": {"partNumber": pn}, "electrical": electrical}}}}}
+    ana = lambda: IngestGate("analog_ics.ndjson", validate=False)     # noqa: E731
+    results.append(_run("5u  amplifier input bias current -13 uA as printed", "ACCEPTED", ana,
+                        [_amp("TESTAMP1", inputBiasCurrent=-13e-6)]))
+    results.append(_run("5v  amplifier input bias current -500 A (bound still holds)", "REFUSED", ana,
+                        [_amp("TESTAMP2", inputBiasCurrent=-500.0)]))
+    results.append(_run("5w  amplifier gain bandwidth negative (still refused)", "REFUSED", ana,
+                        [_amp("TESTAMP3", gainBandwidthProduct=-1.0e6)]))
+
+    # controllers: a negative linear regulator's input range and reference are signed
+    # as printed (CTAS 9c1127e, Alf 2026-12-29). Only a record that states
+    # electrical.linearRegulator with every rail voltage at or below zero; the magnitude
+    # bound holds, and every other controller is refused a negative value as before.
+    def _ctl(pn, category, **electrical):
+        return {"controller": {"manufacturerInfo": {
+            "name": "Test", "reference": pn,
+            "datasheetUrl": "https://example.com/datasheet/%s.pdf" % pn,
+            "datasheetInfo": {"part": {"partNumber": pn},
+                              "function": {"category": category},
+                              "electrical": electrical}}}}
+    ctl = lambda: IngestGate("controllers.ndjson", validate=False)    # noqa: E731
+    adp = dict(supplyVoltage={"minimum": -28, "maximum": -2.7},
+               supplyVoltageAbsoluteMax=-30,
+               referenceVoltage={"minimum": -1.232, "nominal": -1.22, "maximum": -1.208},
+               linearRegulator={"outputType": "adjustable",
+                                "adjustableRange": {"minimum": -27, "maximum": -1.22}})
+    results.append(_run("5x  negative regulator -8 V fixed, -35 V absolute maximum (L7908CV)",
+                        "ACCEPTED", ctl,
+                        [_ctl("TESTREG1", "linearRegulator", supplyVoltageAbsoluteMax=-35,
+                              linearRegulator={"outputType": "fixed", "outputVoltage": -8})]))
+    results.append(_run("5y  negative regulator -28..-2.7 V in, -1.22 V reference (ADP7182)",
+                        "ACCEPTED", ctl, [_ctl("TESTREG2", "linearRegulator", **adp)]))
+    results.append(_run("5z  buck controller with a negative supply (still refused)", "REFUSED",
+                        ctl, [_ctl("TESTBUCK1", "pwmController",
+                                   supplyVoltage={"minimum": -28, "maximum": -2.7})]))
+    results.append(_run("5aa buck controller with a negative reference (still refused)",
+                        "REFUSED", ctl,
+                        [_ctl("TESTBUCK2", "pwmController",
+                              referenceVoltage={"nominal": -1.22})]))
+    results.append(_run("5ab negative regulator, supply -2.7e6 (uV written as V; bound holds)",
+                        "REFUSED", ctl,
+                        [_ctl("TESTREG3", "linearRegulator",
+                              **dict(adp, supplyVoltage={"minimum": -2.8e7, "maximum": -2.7e6}))]))
+    results.append(_run("5ac negative regulator, reference -1.22e6 (uV written as V)", "REFUSED",
+                        ctl, [_ctl("TESTREG4", "linearRegulator",
+                                   **dict(adp, referenceVoltage={"nominal": -1.22e6}))]))
+    results.append(_run("5ad positive regulator (+5 V out) with a negative reference", "REFUSED",
+                        ctl, [_ctl("TESTREG5", "linearRegulator",
+                                   supplyVoltage={"minimum": 2.5, "maximum": 20},
+                                   referenceVoltage={"nominal": -1.22},
+                                   linearRegulator={"outputType": "fixed",
+                                                    "outputVoltage": 5})]))
+    results.append(_run("5ae regulator with rails on both sides (+5 V out, -2.7 V in)", "REFUSED",
+                        ctl, [_ctl("TESTREG6", "linearRegulator",
+                                   supplyVoltage={"minimum": -28, "maximum": -2.7},
+                                   linearRegulator={"outputType": "fixed",
+                                                    "outputVoltage": 5})]))
+    results.append(_run("5af category linearRegulator, no linearRegulator block, negative supply",
+                        "REFUSED", ctl,
+                        [_ctl("TESTREG7", "linearRegulator",
+                              supplyVoltage={"minimum": -28, "maximum": -2.7})]))
+    results.append(_run("5ag negative regulator stated through fixedOutput, negative reference",
+                        "ACCEPTED", ctl,
+                        [_ctl("TESTREG8", "linearRegulator",
+                              fixedOutput={"voltage": {"minimum": -8.3, "nominal": -8.0,
+                                                       "maximum": -7.7}, "sensePin": "OUT"},
+                              referenceVoltage={"nominal": -1.25},
+                              linearRegulator={"outputType": "fixed"})]))
+    results.append(_run("5ah regulator with only a negative reference (no rail stated)", "REFUSED",
+                        ctl, [_ctl("TESTREG9", "linearRegulator",
+                                   referenceVoltage={"nominal": -1.22},
+                                   linearRegulator={"outputType": "adjustable"})]))
 
     # rf connectors: familyRf impedance, band and VSWR are bounded (2026-10-17)
     def _rfband(pn, **fd):

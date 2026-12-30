@@ -18,6 +18,48 @@
 
 namespace tas {
 
+namespace {
+
+// A NEGATIVE LINEAR REGULATOR (CTAS 9c1127e: L7908CV, ADP7182), decided from the
+// record's own typed fields and nothing else. It states electrical.linearRegulator,
+// at least one of its ground-referred rail voltages is below zero, and none is above
+// zero. The rail voltages are the ones CTAS's same-side-of-ground rule names
+// (supplyVoltage, supplyVoltageAbsoluteMax, linearRegulator.outputVoltage,
+// linearRegulator.adjustableRange) and fixedOutput.voltage; every stated bound of a
+// {minimum|nominal|maximum} field counts. referenceVoltage is NOT evidence: a
+// negative reference never makes a part a negative regulator. A record with rails on
+// both sides of ground is not one either, so it keeps the positive-rail checks and
+// its negative value is flagged as before.
+bool is_negative_linear_regulator(const json& elec) {
+    const json* lr = at(elec, "linearRegulator");
+    if (lr == nullptr || !lr->is_object()) return false;
+    bool below = false;
+    bool above = false;
+    const auto note_number = [&](const json& n) {
+        if (!n.is_number()) return;  // a JSON boolean is not a number here
+        const double v = n.get<double>();
+        if (v < 0) below = true;
+        if (v > 0) above = true;
+    };
+    const auto note = [&](const json* field) {
+        if (field == nullptr) return;
+        if (field->is_object()) {
+            for (const char* k : {"minimum", "nominal", "maximum"})
+                if (field->contains(k)) note_number((*field)[k]);
+        } else {
+            note_number(*field);
+        }
+    };
+    note(at(elec, "supplyVoltage"));
+    note(at(elec, "supplyVoltageAbsoluteMax"));
+    note(at(*lr, "outputVoltage"));
+    note(at(*lr, "adjustableRange"));
+    note(at(elec, "fixedOutput", "voltage"));
+    return below && !above;
+}
+
+}  // namespace
+
 void check_controllers(const json& datasheet, const Ctx& ctx, std::vector<Finding>& out,
                        std::vector<std::string>& skipped) {
     // Both magnitude bounds below are keyed on the CTAS function.category
@@ -56,15 +98,25 @@ void check_controllers(const json& datasheet, const Ctx& ctx, std::vector<Findin
         auto svmin = scalar_at(*elec, {"supplyVoltage", "minimum"});
         auto svmax = scalar_at(*elec, {"supplyVoltage", "maximum"});
         auto svabs = scalar_at(*elec, {"supplyVoltageAbsoluteMax"});
+        // Voltages of a negative linear regulator are stored signed to its ground
+        // (CTAS 9c1127e), bounds in numeric order: the ordering check is unchanged,
+        // the sign checks below compare magnitudes for such a part only.
+        const bool negreg = is_negative_linear_regulator(*elec);
         if (svmin && svmax && *svmin > *svmax)
             emit(out, ctx, "CTL_SUPPLY_ORDER", Severity::Impossible, *svmin, *svmax,
                  fmt("supplyVoltage minimum > maximum", *svmin, *svmax));
-        if (svabs && *svabs <= 0)
+        if (svabs && (negreg ? *svabs == 0 : *svabs <= 0))
             emit(out, ctx, "CTL_POSITIVITY", Severity::Impossible, *svabs, 0,
                  "supplyVoltageAbsoluteMax <= 0");
         if (svabs && svmax && *svabs > 0 && *svabs < *svmax)
             emit(out, ctx, "CTL_SUPPLY_ABSMAX", Severity::Impossible, *svabs, *svmax,
                  fmt("supplyVoltageAbsoluteMax below the operating-maximum VCC", *svabs, *svmax));
+        // The same coherence on a negative rail: the operating extreme is the MINIMUM
+        // (the most negative input), and the absolute maximum lies at or beyond it.
+        if (negreg && svabs && svmin && *svabs < 0 && *svabs > *svmin)
+            emit(out, ctx, "CTL_SUPPLY_ABSMAX", Severity::Impossible, *svabs, *svmin,
+                 fmt("supplyVoltageAbsoluteMax inside the operating range of a negative rail "
+                     "(smaller in magnitude than the operating minimum)", *svabs, *svmin));
 
         // --- switching-frequency ordering ---
         auto fmin = scalar_at(*elec, {"switchingFrequencyMin"});
@@ -146,13 +198,15 @@ void check_controllers(const json& datasheet, const Ctx& ctx, std::vector<Findin
         // --- magnitude bounds (wide; catch unit-error / fabricated values) ---
         const std::string for_cat =
             std::string(" for category ") + (category.empty() ? "<unset>" : category);
-        if (svabs && *svabs > 0) {
-            if (*svabs > thr::CTL_VABSMAX_IMP)
+        if (svabs && (*svabs > 0 || negreg)) {
+            // Only the MAGNITUDE is bounded on a negative regulator (-35 V is 35 V).
+            const double svabs_mag = negreg ? std::fabs(*svabs) : *svabs;
+            if (svabs_mag > thr::CTL_VABSMAX_IMP)
                 emit(out, ctx, "CTL_SUPPLY_RANGE", Severity::Impossible, *svabs,
                      thr::CTL_VABSMAX_IMP,
                      fmt("supplyVoltageAbsoluteMax beyond any IC breakdown class -- unit error [V]",
                          *svabs, thr::CTL_VABSMAX_IMP));
-            else if (*svabs > lim.vabsmax_sus)
+            else if (svabs_mag > lim.vabsmax_sus)
                 emit(out, ctx, "CTL_SUPPLY_RANGE", Severity::Suspicious, *svabs, lim.vabsmax_sus,
                      fmt("supplyVoltageAbsoluteMax high" + for_cat + " [V]", *svabs,
                          lim.vabsmax_sus));
@@ -167,10 +221,13 @@ void check_controllers(const json& datasheet, const Ctx& ctx, std::vector<Findin
                      fmt("switchingFrequencyMax high" + for_cat + " [Hz]", *fmax, lim.freq_sus));
         }
         if (auto vref = scalar_at(*elec, {"referenceVoltage"})) {
-            if (*vref <= 0 || *vref > thr::CTL_VREF_IMP)
+            // A negative regulator's reference sits below its ground (ADP7182 -1.22 V):
+            // its magnitude is bounded like any other reference, and 0 stays impossible.
+            const double vref_mag = negreg ? std::fabs(*vref) : *vref;
+            if (vref_mag <= 0 || vref_mag > thr::CTL_VREF_IMP)
                 emit(out, ctx, "CTL_REF_RANGE", Severity::Impossible, *vref, thr::CTL_VREF_IMP,
                      fmt("referenceVoltage out of range [V]", *vref));
-            else if (*vref < thr::CTL_VREF_SUS_LO || *vref > thr::CTL_VREF_SUS_HI)
+            else if (vref_mag < thr::CTL_VREF_SUS_LO || vref_mag > thr::CTL_VREF_SUS_HI)
                 emit(out, ctx, "CTL_REF_RANGE", Severity::Suspicious, *vref, 0,
                      fmt("referenceVoltage outside typical 0.4..12 V", *vref));
         }
