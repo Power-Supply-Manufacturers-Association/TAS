@@ -1227,6 +1227,31 @@ inline constexpr double PRT_ECL_IQ_TRIGGER_SUS = 0.1;
 // rating), and half a unit on 28 is 1.8 %. An allowance for rounding, not a margin.
 inline constexpr double PRT_ECL_AC_PEAK_ROUNDING = 1.02;
 
+// polymerProtectedZener (EMAS polyzen-family 62a0841). Every number comes from page 3 of
+// the thirteen Littelfuse PolyZen product specifications (seven LS, three YC, three YM
+// parts; all revised July 26, 2016). All of these bounds are SUSPICIOUS screens, not
+// physics; the orderings the family's IMPOSSIBLE checks use need no constant.
+// Zener voltage V_Z: printed from 5.35 V (ZEN056V...YC/YM minimum) to 16.6 V
+// (ZEN164V130A24LS maximum). One decade of margin on each side; 5.6 V stored as 5600
+// (mV) or as 0.0056 (kV) lands outside.
+inline constexpr double PRT_PZ_VZ_SUS_LO = 0.5;
+inline constexpr double PRT_PZ_VZ_SUS_HI = 170.0;
+// Hold current I_HOLD at 20 C: printed from 0.75 A (ZEN132V075A48LS) to 2.6 A
+// (ZEN056V260A16YC). One decade of margin on each side.
+inline constexpr double PRT_PZ_HOLD_SUS_LO = 0.075;
+inline constexpr double PRT_PZ_HOLD_SUS_HI = 26.0;
+// Series resistance R Typ (VIN to VOUT, before any trip): printed from 0.04 Ohm
+// (ZEN056V230A16LS) to 0.28 Ohm (ZEN132V075A48LS). One decade of margin on each side;
+// 40 mOhm stored as 40 lands far above.
+inline constexpr double PRT_PZ_RES_SUS_LO = 0.004;
+inline constexpr double PRT_PZ_RES_SUS_HI = 2.8;
+// R1Max over R Typ. The printed ratios run from 1.33 (ZEN065V130A24LS: 0.16 / 0.12) to
+// 1.9 (ZEN056V175A12YM: 0.095 / 0.05); one decade of margin above the largest.
+inline constexpr double PRT_PZ_R1_RTYP_SUS = 20.0;
+// Leakage current maximum over hold current. The largest printed ratio is 0.0077
+// (10 mA over 1.3 A, ZEN056V130A16YM); 5x margin, as PRT_ECL_IQ_TRIGGER_SUS.
+inline constexpr double PRT_PZ_LEAK_HOLD_SUS = 0.04;
+
 // ---- Thyristors (SAS thyristor.json, thyristor.cpp) -------------------------
 // THY_SURGE_VS_CONTINUOUS compares a non-repetitive surge rating I_TSM (a PEAK
 // current) with the continuous on-state ratings only for surges no longer than

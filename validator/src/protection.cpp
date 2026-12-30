@@ -8,11 +8,13 @@
 // gasDischargeTube and sparkGap (both carry the sparkover block),
 // surgeProtectiveDevice, thermalCutoff, esdSuppressor (polymer / thin-film ESD
 // suppressors, EMAS 2026-12-28), electronicCurrentLimiter (solid-state series
-// limiters, EMAS 487068b), and fuseHolder (no physics check yet: a holder's
-// ratings are independent of one another).
+// limiters, EMAS 487068b), polymerProtectedZener (a Zener clamp with a series
+// PPTC layer, EMAS polyzen-family 62a0841), and fuseHolder (no physics check
+// yet: a holder's ratings are independent of one another).
 //
 // Apart from the electronicCurrentLimiter bands, whose thresholds come from its
-// eleven datasheets, only IMPOSSIBLE checks are implemented: each is an ordering a real part cannot
+// eleven datasheets, and the polymerProtectedZener screens, whose thresholds come
+// from its thirteen product specifications, only IMPOSSIBLE checks are implemented: each is an ordering a real part cannot
 // violate, so it needs no calibration against live rows. The catalogue had no
 // protection.ndjson when this file was written (2026-10-18); the SUSPICIOUS
 // screens of the proposal (cold-resistance power, speed vs I2t, GDT insulation
@@ -727,6 +729,308 @@ void check_ecl(const json& e, const Ctx& ctx, std::vector<Finding>& out,
     if (!any_clamp) skipped.push_back("PRT_ECL_CLAMP_BREAKDOWN");
 }
 
+// ---------------------------------------------------------------- polymer-protected Zener
+// 0 K in Celsius: a constant of physics, not a tuned threshold.
+constexpr double kAbsoluteZeroC = -273.15;
+
+// One polarity ("positive" / "negative") of maximumInputVoltage or faultCurrent: nullptr
+// when the rating or the side is absent, MalformedField when either is not an object.
+const json* pz_side(const json& e, const char* rating, const char* side) {
+    const json* r = at(e, rating);
+    if (r == nullptr || r->is_null()) return nullptr;
+    if (!r->is_object())
+        throw MalformedField(std::string("electrical.") + rating + " is not an object");
+    const json* s = at(*r, side);
+    if (s == nullptr || s->is_null()) return nullptr;
+    if (!s->is_object())
+        throw MalformedField(std::string("electrical.") + rating + "." + side +
+                             " is not an object");
+    return s;
+}
+
+// polymerProtectedZener (EMAS polyzen-family 62a0841; Littelfuse PolyZen): a Zener clamp
+// from VOUT to GND with a polymer PTC layer in series between VIN and VOUT, one package.
+// The definitions quoted below are the notes on page 3 of the maker's product
+// specifications (series LS notes 4 to 10, series YC/YM notes 4 to 11).
+void check_pz(const json& datasheet, const json& e, const Ctx& ctx, std::vector<Finding>& out,
+              std::vector<std::string>& skipped) {
+    // Both ratings are required by EMAS and every ordering below rests on one of them,
+    // so a record without one is malformed, not merely sparse.
+    const auto vz = printed_ends(at(e, "breakdownVoltage"), "electrical.breakdownVoltage");
+    if (vz.empty())
+        throw MalformedField("electrical.breakdownVoltage is required on a polymerProtectedZener");
+    const auto hold = scalar_at(e, {"holdCurrent"});
+    if (!hold)
+        throw MalformedField("electrical.holdCurrent is required on a polymerProtectedZener");
+    // The lowest and the highest Zener voltage the record prints (a single printed end is both).
+    const double vz_lo = *scalar_at_toward(e, {"breakdownVoltage"}, BandEnd::Minimum);
+    const double vz_hi = *scalar_at_toward(e, {"breakdownVoltage"}, BandEnd::Maximum);
+
+    // A peakPulseCurrent is an EMAS pulseRating, which requires both its current and the
+    // waveform it is stated at: a surge current without its waveform is not a rating.
+    const json* pulse = at(e, "peakPulseCurrent");
+    std::optional<double> ipp;
+    if (pulse != nullptr && !pulse->is_null()) {
+        if (!pulse->is_object()) throw MalformedField("electrical.peakPulseCurrent is not an object");
+        ipp = scalar_at(*pulse, {"current"});
+        if (!ipp) throw MalformedField("electrical.peakPulseCurrent.current is required");
+        if (!string_at(*pulse, "waveform", "electrical.peakPulseCurrent.waveform"))
+            throw MalformedField("electrical.peakPulseCurrent.waveform is required");
+    }
+
+    // No ordering is asserted on the negative input rating: reversed, the diode conducts
+    // forward, so that rating has nothing to do with the Zener voltage.
+    const json* vin_pos = pz_side(e, "maximumInputVoltage", "positive");
+    const json* flt_pos = pz_side(e, "faultCurrent", "positive");
+    const json* flt_neg = pz_side(e, "faultCurrent", "negative");
+
+    // CHECK PRT_PZ_POSITIVITY. Every figure of the block is a magnitude: a clamp at zero
+    // volts, a part that holds no current or a rating of nothing is not a part, and the
+    // two per-polarity ratings carry their sign in the key (a "-40" A / "-12" V cell is
+    // current 40, testVoltage 12 under negative). Only the lower end of a resistance or
+    // leakage band may be zero.
+    const auto positive = [&](const std::string& label, std::optional<double> v) {
+        if (v && *v <= 0.0)
+            emit(out, ctx, "PRT_PZ_POSITIVITY", Severity::Impossible, *v, 0.0,
+                 fmt(label + " is not positive", *v, 0.0));
+    };
+    for (const auto& [end, v] : vz) positive("breakdownVoltage." + end + " [V]", v);
+    positive("holdCurrent [A]", hold);
+    for (const char* k : {"zenerTestCurrent", "leakageCurrentVoltage", "maximumResistanceAfterTrip",
+                          "interruptVoltage", "interruptVoltageTestCurrent", "esdVoltageContact",
+                          "esdVoltageAir", "maximumTrippedPowerDissipation",
+                          "maximumTrippedPowerDissipationVoltage"})
+        positive(k, scalar_at(e, {k}));
+    for (const char* side : {"positive", "negative"}) {
+        if (const json* s = pz_side(e, "maximumInputVoltage", side))
+            for (const char* k : {"voltage", "testCurrent"})
+                positive(std::string("maximumInputVoltage.") + side + "." + k, scalar_at(*s, {k}));
+        if (const json* s = pz_side(e, "faultCurrent", side))
+            for (const char* k : {"current", "testVoltage"})
+                positive(std::string("faultCurrent.") + side + "." + k, scalar_at(*s, {k}));
+    }
+    positive("peakPulseCurrent.current [A]", ipp);
+    for (const char* k : {"seriesResistance", "leakageCurrent"})
+        for (const auto& [end, v] : printed_ends(at(e, k), std::string("electrical.") + k))
+            if (v < 0.0 || (v == 0.0 && end != "minimum"))
+                emit(out, ctx, "PRT_PZ_POSITIVITY", Severity::Impossible, v, 0.0,
+                     fmt(std::string(k) + "." + end + " is not positive", v, 0.0));
+
+    // CHECK PRT_PZ_BAND_ORDER: minimum <= typical <= maximum is what the words mean.
+    for (const char* k : {"breakdownVoltage", "leakageCurrent", "seriesResistance"})
+        for (const auto& b : band_order_violations(at(e, k), std::string("electrical.") + k))
+            emit(out, ctx, "PRT_PZ_BAND_ORDER", Severity::Impossible, b.lower_value, b.upper_value,
+                 fmt(std::string(k) + "." + b.lower + " exceeds its " + b.upper, b.lower_value,
+                     b.upper_value));
+
+    // CHECK PRT_PZ_ZENER_RANGE: a Zener voltage a decade outside every printed one is a
+    // unit slip (mV, kV) or a wrong column.
+    for (const auto& [end, v] : vz)
+        if (v > 0.0 && (v < thr::PRT_PZ_VZ_SUS_LO || v > thr::PRT_PZ_VZ_SUS_HI))
+            emit(out, ctx, "PRT_PZ_ZENER_RANGE", Severity::Suspicious, v,
+                 v < thr::PRT_PZ_VZ_SUS_LO ? thr::PRT_PZ_VZ_SUS_LO : thr::PRT_PZ_VZ_SUS_HI,
+                 fmt("breakdownVoltage." + end + " [V] is outside the band of real parts", v));
+
+    // CHECK PRT_PZ_HOLD_RANGE: likewise for the hold current (1.3 A stored as 1300).
+    if (*hold > 0.0 && (*hold < thr::PRT_PZ_HOLD_SUS_LO || *hold > thr::PRT_PZ_HOLD_SUS_HI))
+        emit(out, ctx, "PRT_PZ_HOLD_RANGE", Severity::Suspicious, *hold,
+             *hold < thr::PRT_PZ_HOLD_SUS_LO ? thr::PRT_PZ_HOLD_SUS_LO : thr::PRT_PZ_HOLD_SUS_HI,
+             fmt("holdCurrent [A] is outside the band of real parts", *hold));
+
+    // CHECK PRT_PZ_IZT_VS_HOLD. "Izt is the current at which Vz is measured (VZ = VOUT)": it
+    // enters VIN and passes the PTC layer on its way to the diode. The hold current is the
+    // "maximum steady state IPTC ... that will not generate a trip event", so a test current
+    // at or above it is one the layer is not rated to pass. SUSPICIOUS, not IMPOSSIBLE: the
+    // specifications do not say that the measurement is a steady one.
+    const auto izt = scalar_at(e, {"zenerTestCurrent"});
+    if (!izt)
+        skipped.push_back("PRT_PZ_IZT_VS_HOLD");
+    else if (*izt >= *hold)
+        emit(out, ctx, "PRT_PZ_IZT_VS_HOLD", Severity::Suspicious, *izt, *hold,
+             fmt("zenerTestCurrent [A] is not below holdCurrent", *izt, *hold));
+
+    // CHECK PRT_PZ_LEAKAGE_VS_HOLD. The leakage current is printed at a test voltage just
+    // below the Zener voltage: it is what the unloaded part draws through its own PTC layer
+    // in normal operation. A part whose leakage reaches its hold current could not stay
+    // untripped with no load at all (IMPOSSIBLE on a printed floor or typical); a printed
+    // limit that is a sizeable fraction of the hold current is worth a re-read (SUSPICIOUS:
+    // a loose limit contradicts nothing).
+    const auto leak_lo = bound_end(e, "leakageCurrent", /*lower=*/true);
+    const auto leak_hi = bound_end(e, "leakageCurrent", /*lower=*/false);
+    if (!leak_lo && !leak_hi)
+        skipped.push_back("PRT_PZ_LEAKAGE_VS_HOLD");
+    else if (leak_lo && *leak_lo >= *hold)
+        emit(out, ctx, "PRT_PZ_LEAKAGE_VS_HOLD", Severity::Impossible, *leak_lo, *hold,
+             fmt("leakageCurrent [A] floor is not below holdCurrent", *leak_lo, *hold));
+    else if (leak_hi && *leak_hi > *hold * thr::PRT_PZ_LEAK_HOLD_SUS)
+        emit(out, ctx, "PRT_PZ_LEAKAGE_VS_HOLD", Severity::Suspicious, *leak_hi,
+             *hold * thr::PRT_PZ_LEAK_HOLD_SUS,
+             fmt("leakageCurrent [A] ceiling is a large fraction of holdCurrent", *leak_hi,
+                 *hold * thr::PRT_PZ_LEAK_HOLD_SUS));
+
+    // CHECK PRT_PZ_LEAKAGE_VOLTAGE. Leakage is an off-state figure; above the Zener voltage
+    // the diode conducts its Zener current instead. Every specification prints the test
+    // voltage just below the minimum Zener voltage. A test condition, as
+    // PRT_ESD_LEAKAGE_VOLTAGE, and the column carries no definition: SUSPICIOUS.
+    const auto leak_v = scalar_at(e, {"leakageCurrentVoltage"});
+    if (!leak_v)
+        skipped.push_back("PRT_PZ_LEAKAGE_VOLTAGE");
+    else if (*leak_v > vz_hi)
+        emit(out, ctx, "PRT_PZ_LEAKAGE_VOLTAGE", Severity::Suspicious, *leak_v, vz_hi,
+             fmt("leakageCurrentVoltage [V] is above the Zener voltage", *leak_v, vz_hi));
+
+    // CHECK PRT_PZ_RES_ORDER. R Typ is the "resistance between VIN and VOUT pins during
+    // normal operation"; R1Max "the maximum resistance between VIN and VOUT pins at room
+    // temperature, one hour after 1st trip or after reflow soldering". A PPTC layer does not
+    // come back below its untripped resistance (same physics as PRT_PPTC_RES_ORDER), so the
+    // maximum after a trip cannot lie below the printed minimum or typical before it
+    // (IMPOSSIBLE); far above it is a unit slip on one of the two (SUSPICIOUS).
+    const auto r_lo = bound_end(e, "seriesResistance", /*lower=*/true);
+    const auto r1 = scalar_at(e, {"maximumResistanceAfterTrip"});
+    if (!r_lo || !r1)
+        skipped.push_back("PRT_PZ_RES_ORDER");
+    else if (*r1 < *r_lo)
+        emit(out, ctx, "PRT_PZ_RES_ORDER", Severity::Impossible, *r1, *r_lo,
+             fmt("maximumResistanceAfterTrip [Ohm] is below seriesResistance", *r1, *r_lo));
+    else if (*r_lo > 0.0 && *r1 > *r_lo * thr::PRT_PZ_R1_RTYP_SUS)
+        emit(out, ctx, "PRT_PZ_RES_ORDER", Severity::Suspicious, *r1,
+             *r_lo * thr::PRT_PZ_R1_RTYP_SUS,
+             fmt("maximumResistanceAfterTrip [Ohm] is far above seriesResistance", *r1,
+                 *r_lo * thr::PRT_PZ_R1_RTYP_SUS));
+
+    // CHECK PRT_PZ_RESISTANCE_RANGE: a series resistance a decade outside every printed one
+    // (40 mOhm stored as 40, or as 0.00004).
+    const auto rs = printed_ends(at(e, "seriesResistance"), "electrical.seriesResistance");
+    if (rs.empty()) skipped.push_back("PRT_PZ_RESISTANCE_RANGE");
+    for (const auto& [end, v] : rs)
+        if (v > 0.0 && (v < thr::PRT_PZ_RES_SUS_LO || v > thr::PRT_PZ_RES_SUS_HI))
+            emit(out, ctx, "PRT_PZ_RESISTANCE_RANGE", Severity::Suspicious, v,
+                 v < thr::PRT_PZ_RES_SUS_LO ? thr::PRT_PZ_RES_SUS_LO : thr::PRT_PZ_RES_SUS_HI,
+                 fmt("seriesResistance." + end + " [Ohm] is outside the band of real parts", v));
+
+    // CHECK PRT_PZ_INTERRUPT_VS_ZENER. V_INT Max is the voltage across the PTC layer
+    // (VIN - VOUT) the part survives while tripping, "conducted using a shorted load
+    // (VOUT = 0 V)". In normal operation the input sits just below the Zener voltage, and a
+    // shorted load then puts all of it across the layer; a part rated for less could not
+    // interrupt a short at its own working voltage. A design the maker could still build,
+    // so SUSPICIOUS (the closest printed pair is 14 V over 13.2 .. 13.8 V, ZEN132V130A16YM).
+    const auto vint = scalar_at(e, {"interruptVoltage"});
+    if (!vint)
+        skipped.push_back("PRT_PZ_INTERRUPT_VS_ZENER");
+    else if (*vint > 0.0 && *vint < vz_lo)
+        emit(out, ctx, "PRT_PZ_INTERRUPT_VS_ZENER", Severity::Suspicious, *vint, vz_lo,
+             fmt("interruptVoltage [V] is below the Zener voltage", *vint, vz_lo));
+
+    // CHECK PRT_PZ_INTERRUPT_CURRENT_VS_HOLD. V_INT Max is stated over trip cycles "at the
+    // specified voltage (VIN-VOUT) and current (IPTC)", with the diode shorted out, so the
+    // layer must trip on that current alone. The hold current is by definition the largest
+    // current that does NOT trip it: a test current at or below it trips nothing (same
+    // physics as PRT_PPTC_FAULT_VS_HOLD, whose maximumFaultCurrent this field mirrors).
+    const auto vint_i = scalar_at(e, {"interruptVoltageTestCurrent"});
+    if (!vint_i)
+        skipped.push_back("PRT_PZ_INTERRUPT_CURRENT_VS_HOLD");
+    else if (*vint_i > 0.0 && *vint_i <= *hold)
+        emit(out, ctx, "PRT_PZ_INTERRUPT_CURRENT_VS_HOLD", Severity::Impossible, *vint_i, *hold,
+             fmt("interruptVoltageTestCurrent [A] is not above holdCurrent", *vint_i, *hold));
+
+    // CHECK PRT_PZ_INPUT_VS_ZENER. V_IN Max is "the maximum voltage rating of the whole
+    // device" (VIN to GND). The Zener voltage is measured at VOUT with the test current
+    // entering VIN, so the input then stands at the Zener voltage plus the drop of the
+    // layer: a positive input rating at or below the lowest printed Zener voltage would
+    // forbid the part's own clamping.
+    const auto vin_p = vin_pos != nullptr ? scalar_at(*vin_pos, {"voltage"}) : std::nullopt;
+    if (!vin_p)
+        skipped.push_back("PRT_PZ_INPUT_VS_ZENER");
+    else if (*vin_p > 0.0 && *vin_p <= vz_lo)
+        emit(out, ctx, "PRT_PZ_INPUT_VS_ZENER", Severity::Impossible, *vin_p, vz_lo,
+             fmt("maximumInputVoltage.positive.voltage [V] is not above the Zener voltage", *vin_p,
+                 vz_lo));
+
+    // CHECK PRT_PZ_FAULT_VOLTAGE_VS_ZENER. The positive fault current flows through the diode
+    // in its Zener direction, and its test voltage "is defined as the voltage between VIN to
+    // GND and includes the PolyZen Diode drop". Below the Zener voltage only the leakage
+    // flows, so amperes of fault current at a test voltage at or below the lowest printed
+    // Zener voltage cannot be.
+    const auto flt_pv = flt_pos != nullptr ? scalar_at(*flt_pos, {"testVoltage"}) : std::nullopt;
+    if (!flt_pv)
+        skipped.push_back("PRT_PZ_FAULT_VOLTAGE_VS_ZENER");
+    else if (*flt_pv > 0.0 && *flt_pv <= vz_lo)
+        emit(out, ctx, "PRT_PZ_FAULT_VOLTAGE_VS_ZENER", Severity::Impossible, *flt_pv, vz_lo,
+             fmt("faultCurrent.positive.testVoltage [V] is not above the Zener voltage", *flt_pv,
+                 vz_lo));
+
+    // CHECK PRT_PZ_FAULT_SIDES. "Specification is dependent on the direction of current flow
+    // through the diode": reversed, the diode conducts forward and drops about a volt; in
+    // the positive direction it drops its Zener voltage, several times more, so for the
+    // same heat it carries less. A negative rating below the positive one reads as the two
+    // sides swapped. Every specification prints -40 A beside +1 .. +6 A. SUSPICIOUS.
+    const auto flt_p = flt_pos != nullptr ? scalar_at(*flt_pos, {"current"}) : std::nullopt;
+    const auto flt_n = flt_neg != nullptr ? scalar_at(*flt_neg, {"current"}) : std::nullopt;
+    if (!flt_p || !flt_n)
+        skipped.push_back("PRT_PZ_FAULT_SIDES");
+    else if (*flt_n > 0.0 && *flt_n < *flt_p)
+        emit(out, ctx, "PRT_PZ_FAULT_SIDES", Severity::Suspicious, *flt_n, *flt_p,
+             fmt("faultCurrent.negative.current [A] is below faultCurrent.positive.current",
+                 *flt_n, *flt_p));
+
+    // CHECK PRT_PZ_TRIPPED_CURRENT_VS_HOLD. The tripped power is "the power dissipated by
+    // the device when in the tripped state" at its test voltage, so power over voltage is
+    // (a lower bound on) the current the tripped part still draws. A trip is "a condition
+    // where the PTC transitions to a high resistance state, thereby significantly limiting
+    // IPTC": that current cannot reach the hold current the untripped part carries. The
+    // specifications do not say between which terminals the test voltage is applied, so
+    // SUSPICIOUS. (The largest printed ratio is 0.048: 1 W at 12 V over 1.75 A.) This is not
+    // a comparison with holdCurrent^2 x seriesResistance, which belongs to the other state.
+    const auto ptrip = scalar_at(e, {"maximumTrippedPowerDissipation"});
+    const auto ptrip_v = scalar_at(e, {"maximumTrippedPowerDissipationVoltage"});
+    if (!ptrip || !ptrip_v)
+        skipped.push_back("PRT_PZ_TRIPPED_CURRENT_VS_HOLD");
+    else if (*ptrip > 0.0 && *ptrip_v > 0.0 && *ptrip / *ptrip_v >= *hold)
+        emit(out, ctx, "PRT_PZ_TRIPPED_CURRENT_VS_HOLD", Severity::Suspicious, *ptrip / *ptrip_v,
+             *hold,
+             fmt("maximumTrippedPowerDissipation over its test voltage [A] is not below "
+                 "holdCurrent",
+                 *ptrip / *ptrip_v, *hold));
+
+    // CHECK PRT_PZ_ESD_BELOW_LEVEL_1. The ESD ratings are printed as "ESD withstand
+    // (IEC 61000-4-2)", whose lowest test level is 2 kV for both discharges (the table
+    // above). A rating below it is kilovolts stored as volts (30 kV as 30). SUSPICIOUS.
+    const auto esd_c = scalar_at(e, {"esdVoltageContact"});
+    const auto esd_a = scalar_at(e, {"esdVoltageAir"});
+    if (!esd_c && !esd_a) skipped.push_back("PRT_PZ_ESD_BELOW_LEVEL_1");
+    if (esd_c && *esd_c > 0.0 && *esd_c < kEsdLevelContactV[0])
+        emit(out, ctx, "PRT_PZ_ESD_BELOW_LEVEL_1", Severity::Suspicious, *esd_c,
+             kEsdLevelContactV[0],
+             fmt("esdVoltageContact [V] is below IEC 61000-4-2 level 1", *esd_c,
+                 kEsdLevelContactV[0]));
+    if (esd_a && *esd_a > 0.0 && *esd_a < kEsdLevelAirV[0])
+        emit(out, ctx, "PRT_PZ_ESD_BELOW_LEVEL_1", Severity::Suspicious, *esd_a, kEsdLevelAirV[0],
+             fmt("esdVoltageAir [V] is below IEC 61000-4-2 level 1", *esd_a, kEsdLevelAirV[0]));
+
+    // CHECK PRT_PZ_RATING_TEMPERATURE. The hold current is stated at an ambient temperature
+    // in Celsius ("IHOLD @ 20 C"). Below absolute zero is no temperature (IMPOSSIBLE);
+    // outside the part's own operating range it is one the part is never used at, which
+    // reads as kelvin or a wrong cell (SUSPICIOUS; needs thermal.operatingTemperature).
+    const auto t_hold = scalar_at(e, {"ratingTemperature"});
+    const json* t_op = at(datasheet, "thermal", "operatingTemperature");
+    const auto t_min = band_end(t_op, "minimum", "thermal.operatingTemperature");
+    const auto t_max = band_end(t_op, "maximum", "thermal.operatingTemperature");
+    if (!t_hold) {
+        skipped.push_back("PRT_PZ_RATING_TEMPERATURE");
+    } else if (*t_hold < kAbsoluteZeroC) {
+        emit(out, ctx, "PRT_PZ_RATING_TEMPERATURE", Severity::Impossible, *t_hold, kAbsoluteZeroC,
+             fmt("ratingTemperature [degC] is below absolute zero", *t_hold, kAbsoluteZeroC));
+    } else if (t_min && *t_hold < *t_min) {
+        emit(out, ctx, "PRT_PZ_RATING_TEMPERATURE", Severity::Suspicious, *t_hold, *t_min,
+             fmt("ratingTemperature [degC] is below the operating temperature range", *t_hold,
+                 *t_min));
+    } else if (t_max && *t_hold > *t_max) {
+        emit(out, ctx, "PRT_PZ_RATING_TEMPERATURE", Severity::Suspicious, *t_hold, *t_max,
+             fmt("ratingTemperature [degC] is above the operating temperature range", *t_hold,
+                 *t_max));
+    }
+}
+
 }  // namespace
 
 void check_protection(const json& datasheet, const Ctx& ctx, std::vector<Finding>& out,
@@ -760,6 +1064,8 @@ void check_protection(const json& datasheet, const Ctx& ctx, std::vector<Finding
         check_esd(*e, ctx, out, skipped);
     else if (*family == "electronicCurrentLimiter")
         check_ecl(*e, ctx, out, skipped);
+    else if (*family == "polymerProtectedZener")
+        check_pz(datasheet, *e, ctx, out, skipped);
     else if (*family == "fuseHolder")
         skipped.push_back("PRT_HOLDER_*");  // no ordering between a holder's ratings
     else

@@ -220,12 +220,20 @@ class Field:
     (a 3000 F supercapacitor exists; a 1e6 F one does not), and it is the only
     magnitude test that runs by default: see the note on `median_outliers`."""
 
-    __slots__ = ("key", "unit", "segs", "positive", "bound", "batch", "dwt", "signed_when")
+    __slots__ = ("key", "unit", "segs", "positive", "bound", "batch", "dwt", "signed_when",
+                 "when")
 
     def __init__(self, key, segs, unit=None, positive=True, bound=None, batch=True, dwt=False,
-                 signed_when=None):
+                 signed_when=None, when=None):
         self.key, self.segs, self.unit = key, segs, unit
         self.positive, self.bound = positive, bound
+        # when: a predicate on the record body. Where it is given and does not hold, the
+        # field does not apply to the record at all: rule 5 skips it and the batch rules
+        # see no value. For a path two families of one catalogue share while printing
+        # quantities a decade or more apart (protection: electrical.seriesResistance is
+        # 0.7 .. 55 ohm on an electronicCurrentLimiter, 0.04 .. 0.28 ohm on a
+        # polymerProtectedZener), so each family is judged by its own bound.
+        self.when = when
         # signed_when: a predicate on the record body. Where it holds, rule 5 accepts a
         # negative value of this positive field; the magnitude bound is unchanged. For a
         # quantity that is negative only on a class of parts the record itself types.
@@ -238,6 +246,28 @@ class Field:
         # (3, 4, median). Used for the values of a points list, whose entries sit at
         # different conditions from row to row and are not one comparable quantity.
         self.batch = batch
+
+
+def _protection_family_of(body):
+    """manufacturerInfo.datasheetInfo.part.family of an unwrapped protection body, or
+    None when the record does not state one."""
+    node = body
+    for seg in _di("part", "family"):
+        if not isinstance(node, dict):
+            return None
+        node = node.get(seg)
+    return node if isinstance(node, str) else None
+
+
+def _protection_family(*names):
+    """A Field.when predicate: the record states one of the EMAS families `names`."""
+    return lambda body: _protection_family_of(body) in names
+
+
+def _protection_family_not(*names):
+    """A Field.when predicate: the record does not state any of the families `names`
+    (a record without a family counts as none of them)."""
+    return lambda body: _protection_family_of(body) not in names
 
 
 def _stated_numbers(v):
@@ -503,7 +533,10 @@ _CATALOGUES = [
         Field("breakingCapacity", _di("electrical", "breakingCapacities", "*", "current"),
               bound=1e6),
         Field("coldResistance", _di("electrical", "coldResistance"), "OHM", bound=1e4),
-        Field("holdCurrent", _di("electrical", "holdCurrent"), bound=1e3),
+        # resettableFuse and every family but polymerProtectedZener, whose hold current
+        # has its own, tighter bound below (pzHoldCurrent)
+        Field("holdCurrent", _di("electrical", "holdCurrent"), bound=1e3,
+              when=_protection_family_not("polymerProtectedZener")),
         Field("tripCurrent", _di("electrical", "tripCurrent"), bound=1e3),
         Field("pptcMaximumVoltage", _di("electrical", "maximumVoltage"), bound=1e4),
         Field("pptcMinimumResistance", _di("electrical", "minimumResistance"), "OHM",
@@ -540,8 +573,11 @@ _CATALOGUES = [
               bound=1e5, batch=False),                           # 1 h = 3600 s
         Field("eclNumberOfChannels", _di("electrical", "numberOfChannels"),
               bound=100, batch=False),                           # 1 .. 2
+        # not a polymerProtectedZener, whose seriesResistance (0.04 .. 0.28 ohm) is judged
+        # by pzSeriesResistance below; every other record is bounded here as before
         Field("eclSeriesResistance", _di("electrical", "seriesResistance"),
-              bound=500.0),                                      # 0.7 .. 55 ohm
+              bound=500.0,                                       # 0.7 .. 55 ohm
+              when=_protection_family_not("polymerProtectedZener")),
         Field("eclResistanceMismatch", _di("electrical", "resistanceMismatch"),
               bound=15.0),                                       # 0.02 .. 2 ohm
         Field("eclResponseTime", _di("electrical", "responseTime"),
@@ -597,6 +633,75 @@ _CATALOGUES = [
         Field("eclClampCapacitanceBiasVoltage",
               _di("electrical", "integratedClamp", "capacitanceBiasVoltage"),
               positive=False, bound=1e3, batch=False),           # 0 V
+    ] + [
+        # polymerProtectedZener (EMAS polyzen-family 62a0841). Unit traps read off page 3
+        # of the thirteen Littelfuse PolyZen product specifications (seven LS, three YC,
+        # three YM parts): each bound lies above the largest value printed for the quantity
+        # and below 1000x the smallest one (the range in each comment), so a mV, mA, mOhm,
+        # kV or mW slip is refused. Every field applies to this family only (`when`), so
+        # no other protection row is judged by these bounds; test conditions stay out of
+        # the batch rules. The per-polarity ratings carry their sign in the key and are
+        # stored as magnitudes. ratingTemperature is in Celsius: 20 C stored as kelvin
+        # (293.15) is refused.
+        Field(key, _di("electrical", *segs), positive=positive, bound=bound, batch=batch,
+              when=_protection_family("polymerProtectedZener"))
+        for key, segs, bound, batch, positive in (
+            # 5.35 .. 16.6 V
+            ("pzBreakdownVoltage", ("breakdownVoltage",), 200.0, True, True),
+            # 0.01 .. 0.1 A
+            ("pzZenerTestCurrent", ("zenerTestCurrent",), 5.0, False, True),
+            # 5 .. 10 mA
+            ("pzLeakageCurrent", ("leakageCurrent",), 0.5, True, True),
+            # 5.25 .. 16 V
+            ("pzLeakageCurrentVoltage", ("leakageCurrentVoltage",), 200.0, False, True),
+            # 0.75 .. 2.6 A
+            ("pzHoldCurrent", ("holdCurrent",), 30.0, True, True),
+            # 20 C; refuses kelvin
+            ("pzRatingTemperature", ("ratingTemperature",), 200.0, False, False),
+            # 0.04 .. 0.28 ohm
+            ("pzSeriesResistance", ("seriesResistance",), 5.0, True, True),
+            # 0.055 .. 0.45 ohm
+            ("pzMaximumResistanceAfterTrip", ("maximumResistanceAfterTrip",), 5.0, True, True),
+            # 12 .. 48 V
+            ("pzInterruptVoltage", ("interruptVoltage",), 500.0, True, True),
+            # 3 .. 5 A
+            ("pzInterruptVoltageTestCurrent",
+             ("interruptVoltageTestCurrent",), 100.0, False, True),
+            # 16 .. 30 V
+            ("pzInputVoltagePositiveVoltage",
+             ("maximumInputVoltage", "positive", "voltage"), 500.0, True, True),
+            # 12 .. 24 V
+            ("pzInputVoltageNegativeVoltage",
+             ("maximumInputVoltage", "negative", "voltage"), 500.0, True, True),
+            # 1 .. 3 A
+            ("pzInputVoltagePositiveTestCurrent",
+             ("maximumInputVoltage", "positive", "testCurrent"), 100.0, False, True),
+            # 3 A
+            ("pzInputVoltageNegativeTestCurrent",
+             ("maximumInputVoltage", "negative", "testCurrent"), 100.0, False, True),
+            # 1 .. 6 A
+            ("pzFaultCurrentPositiveCurrent",
+             ("faultCurrent", "positive", "current"), 500.0, True, True),
+            # 40 A
+            ("pzFaultCurrentNegativeCurrent",
+             ("faultCurrent", "negative", "current"), 500.0, True, True),
+            # 12 .. 48 V
+            ("pzFaultCurrentPositiveTestVoltage",
+             ("faultCurrent", "positive", "testVoltage"), 500.0, False, True),
+            # 12 .. 16 V
+            ("pzFaultCurrentNegativeTestVoltage",
+             ("faultCurrent", "negative", "testVoltage"), 500.0, False, True),
+            # 80 .. 160 A
+            ("pzPeakPulseCurrent", ("peakPulseCurrent", "current"), 5000.0, True, True),
+            # 30 kV
+            ("pzEsdVoltageAir", ("esdVoltageAir",), 1e5, True, True),
+            # 0.8 .. 1.0 W
+            ("pzMaximumTrippedPowerDissipation",
+             ("maximumTrippedPowerDissipation",), 20.0, True, True),
+            # 12 .. 48 V
+            ("pzMaximumTrippedPowerDissipationVoltage",
+             ("maximumTrippedPowerDissipationVoltage",), 500.0, False, True),
+        )
     ]),
     Catalogue("thermal_management.ndjson", ["thermalManagement"], "TMAS",
               "thermalManagement.json", [
@@ -2121,6 +2226,8 @@ def check_units(body, fields):
     out = []
     ident = identity_of(body) or "<no identity>"
     for f in fields:
+        if f.when is not None and not f.when(body):
+            continue
         for walked in walk(body, f.segs):
             for label, v in _rule5_values(walked, f.key):
                 if f.bound is not None and abs(v) > f.bound:
@@ -2479,7 +2586,8 @@ class IngestGate:
             return refusals
         self.rows.append((identity_of(body), manufacturer_of(body), series_of(body),
                           description_of(body), body))
-        self.values.append({f.key: batch_value(first(body, f.segs), f)
+        self.values.append({f.key: (batch_value(first(body, f.segs), f)
+                                    if f.when is None or f.when(body) else None)
                             for f in self.cat.fields if f.batch})
         kinds = [(u, classify_citation(u, identity_of(body), e, manufacturer_of(body)))
                  for u, e in _citations(body)]
@@ -3890,6 +3998,140 @@ def _selftest():
     results.append(covered)
     for key, path, tag, printed in ecl_slips:
         results.append(_ecl_refused_by(key, path, tag, printed))
+
+    # protection: polymerProtectedZener (EMAS polyzen-family 62a0841). The record is the
+    # identity and the electrical block of Littelfuse ZEN056V130A16YM as its product
+    # specification prints them (SCD28651 rev C, page 3), inline: rule 5 reads no schema,
+    # and the family reached EMAS after the examples above. Rule 5 is called directly, as
+    # in 12b: every pz field in turn is set to 1000x the smallest value the thirteen
+    # specifications print for it and must be refused by its own bound and by no other.
+    pz_cat = CATALOGUES["protection.ndjson"]
+
+    def _pz():
+        return {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN056V130A16YM",
+                "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v130a16ym"
+                                "-product-specification"
+                                "?assetguid=12d42728-b509-4578-812c-fcf566aa871c",
+                "datasheetInfo": {
+                    "part": {"partNumber": "ZEN056V130A16YM", "series": "YC/YM",
+                             "family": "polymerProtectedZener", "application": "dcPower"},
+                    "electrical": {
+                        "breakdownVoltage": {"minimum": 5.35, "maximum": 5.85},
+                        "zenerTestCurrent": 0.01,
+                        "leakageCurrent": {"maximum": 0.01}, "leakageCurrentVoltage": 5.25,
+                        "holdCurrent": 1.3, "ratingTemperature": 20,
+                        "seriesResistance": {"nominal": 0.11},
+                        "maximumResistanceAfterTrip": 0.16,
+                        "interruptVoltage": 14, "interruptVoltageTestCurrent": 3,
+                        "maximumInputVoltage": {
+                            "positive": {"voltage": 20, "testCurrent": 3},
+                            "negative": {"voltage": 14, "testCurrent": 3}},
+                        "faultCurrent": {
+                            "positive": {"current": 3, "testVoltage": 16},
+                            "negative": {"current": 40, "testVoltage": 12}},
+                        "peakPulseCurrent": {"current": 150, "waveform": "8/20"},
+                        "esdVoltageContact": 30000, "esdVoltageAir": 30000,
+                        "maximumTrippedPowerDissipation": 1.0,
+                        "maximumTrippedPowerDissipationVoltage": 20}}}}
+
+    def _pz_set(path, value):
+        body = _pz()
+        node = body["manufacturerInfo"]["datasheetInfo"]["electrical"]
+        for seg in path[:-1]:
+            node = node[seg]
+        node[path[-1]] = value
+        return body
+
+    def _refusing(body):
+        return [f.key for f in pz_cat.fields if check_units(body, [f])]
+
+    def _pz_check(label, ok, detail=""):
+        print("%-4s %s%s" % ("PASS" if ok else "FAIL", label, detail))
+        return ok
+    results.append(_pz_check("13a polymerProtectedZener: the printed record has no rule-5 refusal",
+                             check_units(_pz(), pz_cat.fields) == []))
+    vin, flt = "maximumInputVoltage", "faultCurrent"
+    pz_slips = [
+        ("pzBreakdownVoltage", ("breakdownVoltage", "minimum"), 5.35),
+        ("pzZenerTestCurrent", ("zenerTestCurrent",), 0.01),
+        ("pzLeakageCurrent", ("leakageCurrent", "maximum"), 0.005),
+        ("pzLeakageCurrentVoltage", ("leakageCurrentVoltage",), 5.25),
+        ("pzHoldCurrent", ("holdCurrent",), 0.75),
+        ("pzRatingTemperature", ("ratingTemperature",), 20),
+        ("pzSeriesResistance", ("seriesResistance", "nominal"), 0.04),
+        ("pzMaximumResistanceAfterTrip", ("maximumResistanceAfterTrip",), 0.055),
+        ("pzInterruptVoltage", ("interruptVoltage",), 12),
+        ("pzInterruptVoltageTestCurrent", ("interruptVoltageTestCurrent",), 3),
+        ("pzInputVoltagePositiveVoltage", (vin, "positive", "voltage"), 16),
+        ("pzInputVoltageNegativeVoltage", (vin, "negative", "voltage"), 12),
+        ("pzInputVoltagePositiveTestCurrent", (vin, "positive", "testCurrent"), 1),
+        ("pzInputVoltageNegativeTestCurrent", (vin, "negative", "testCurrent"), 3),
+        ("pzFaultCurrentPositiveCurrent", (flt, "positive", "current"), 1),
+        ("pzFaultCurrentNegativeCurrent", (flt, "negative", "current"), 40),
+        ("pzFaultCurrentPositiveTestVoltage", (flt, "positive", "testVoltage"), 12),
+        ("pzFaultCurrentNegativeTestVoltage", (flt, "negative", "testVoltage"), 12),
+        ("pzPeakPulseCurrent", ("peakPulseCurrent", "current"), 80),
+        ("pzEsdVoltageAir", ("esdVoltageAir",), 30000),
+        ("pzMaximumTrippedPowerDissipation", ("maximumTrippedPowerDissipation",), 0.8),
+        ("pzMaximumTrippedPowerDissipationVoltage",
+         ("maximumTrippedPowerDissipationVoltage",), 12),
+    ]
+    # every polymerProtectedZener field has its slip case: a new field without one fails
+    pz_keys = {f.key for f in pz_cat.fields if f.key.startswith("pz")}
+    results.append(_pz_check("13b every polymerProtectedZener field has a slip case",
+                             {k for k, *_ in pz_slips} == pz_keys))
+    for key, path, printed in pz_slips:
+        by = _refusing(_pz_set(path, printed * 1000))
+        results.append(_pz_check("13c slip refused: %-40s %g x1000" % (key, printed),
+                                 by == [key], " (refused by %s)" % by))
+    # 20 C stored as kelvin, and the shared esdVoltageContact bound still holds on the family
+    by = _refusing(_pz_set(("ratingTemperature",), 293.15))
+    results.append(_pz_check("13d ratingTemperature in kelvin (293.15) refused",
+                             by == ["pzRatingTemperature"], " (refused by %s)" % by))
+    by = _refusing(_pz_set(("esdVoltageContact",), 30000 * 1000))
+    results.append(_pz_check("13d esdVoltageContact 30 kV x1000 refused by the shared bound",
+                             by == ["esdVoltageContact"], " (refused by %s)" % by))
+    # The scoping of electrical.seriesResistance. An electronicCurrentLimiter keeps its
+    # 500 ohm bound (280 ohm accepted, 700 ohm refused by eclSeriesResistance alone); the
+    # same 280 ohm on a polymerProtectedZener is refused, by pzSeriesResistance alone; a
+    # record that states no family is still bounded at 500 ohm, as before the scoping.
+    def _ecl_rs(value):
+        body = _ecl("ca050_300")["protection"]
+        body["manufacturerInfo"]["datasheetInfo"]["electrical"]["seriesResistance"] = {
+            "nominal": value}
+        return body
+    by = _refusing(_ecl_rs(280))
+    results.append(_pz_check("13e electronicCurrentLimiter seriesResistance 280 ohm accepted",
+                             by == [], " (refused by %s)" % by))
+    by = _refusing(_ecl_rs(700))
+    results.append(_pz_check("13e electronicCurrentLimiter seriesResistance 700 ohm refused",
+                             by == ["eclSeriesResistance"], " (refused by %s)" % by))
+    by = _refusing(_pz_set(("seriesResistance", "nominal"), 280))
+    results.append(_pz_check("13e polymerProtectedZener seriesResistance 280 ohm refused",
+                             by == ["pzSeriesResistance"], " (refused by %s)" % by))
+    nofam = _pz_set(("seriesResistance", "nominal"), 700)
+    del nofam["manufacturerInfo"]["datasheetInfo"]["part"]["family"]
+    nofam["manufacturerInfo"]["datasheetInfo"]["electrical"]["holdCurrent"] = 2000
+    by = _refusing(nofam)
+    results.append(_pz_check("13e no family: seriesResistance 700 ohm and holdCurrent 2000 A "
+                             "refused by the shared bounds",
+                             by == ["holdCurrent", "eclSeriesResistance"],
+                             " (refused by %s)" % by))
+    # The batch rules see a scoped field only on the family it applies to: one gate
+    # (schema validation off: the sibling EMAS checkout may predate the family) is offered
+    # the PolyZen record and an electronicCurrentLimiter example, and both are admitted.
+    pz_gate = IngestGate("protection.ndjson", validate=False)
+    offered = pz_gate.offer({"protection": _pz()}) + pz_gate.offer(_ecl("ca050_300"))
+    pzb, eclb = (pz_gate.values + [{}, {}])[:2]
+    results.append(_pz_check(
+        "13f batch values: holdCurrent is pzHoldCurrent on the family and nowhere else",
+        offered == [] and len(pz_gate.values) == 2
+        and pzb.get("holdCurrent", 0) is None and pzb.get("pzHoldCurrent") == 1.3
+        and pzb.get("eclSeriesResistance", 0) is None
+        and pzb.get("pzSeriesResistance") == {"nominal": 0.11}
+        and eclb.get("eclSeriesResistance") is not None
+        and [k for k, v in eclb.items() if k.startswith("pz") and v is not None] == [],
+        " (refusals %s)" % [str(r) for r in offered]))
 
     print("\n%d/%d counter-checks behaved as specified" % (sum(results), len(results)))
     return 0 if all(results) else 1

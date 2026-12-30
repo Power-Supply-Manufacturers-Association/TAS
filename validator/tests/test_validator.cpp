@@ -10428,3 +10428,472 @@ TEST_CASE("P-channel I_D points: signed value passed through, compared by magnit
     mos_el(p)["continuousDrainCurrent"] = json::parse(R"([{"value":-5,"temperature":25}])");
     CHECK(has(V.validate(p), "MOS_AMB_ABOVE_CASE", Severity::Impossible));
 }
+
+// --- EMAS protection: polymerProtectedZener (EMAS polyzen-family 62a0841) ---------------
+// A Zener clamp with a series polymer PTC layer in one package (Littelfuse PolyZen). The
+// fixtures are the thirteen catalogue records built from the maker's product specifications
+// (seven LS, three YC and three YM parts; the ratings are page 3 of each), inline and whole:
+// Blade Runner reads no schema, and the sibling EMAS checkout may predate the family. Every
+// passing value below is a printed one, named with its part; every failing one changes
+// exactly the field its rule reads. This block is self-contained (names start with pz_).
+namespace {
+const char* const kPzRecords[] = {
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN056V130A16YM", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v130a16ym-product-specification?assetguid=12d42728-b509-4578-812c-fcf566aa871c", "datasheetInfo": {"part": {"partNumber": "ZEN056V130A16YM", "series": "YC/YM", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 5.35, "maximum": 5.85}, "zenerTestCurrent": 0.01, "leakageCurrent": {"maximum": 0.01}, "leakageCurrentVoltage": 5.25, "holdCurrent": 1.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.11}, "maximumResistanceAfterTrip": 0.16, "interruptVoltage": 14, "interruptVoltageTestCurrent": 3, "maximumInputVoltage": {"positive": {"voltage": 20, "testCurrent": 3}, "negative": {"voltage": 14, "testCurrent": 3}}, "faultCurrent": {"positive": {"current": 3, "testVoltage": 16}, "negative": {"current": 40, "testVoltage": 12}}, "peakPulseCurrent": {"current": 150, "waveform": "8/20"}, "esdVoltageContact": 30000, "esdVoltageAir": 30000, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 20}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.003, "nominal": 0.0032, "maximum": 0.0034}, "width": {"minimum": 0.0023, "nominal": 0.0025, "maximum": 0.0027}, "height": {"minimum": 0.0011, "nominal": 0.0012, "maximum": 0.0013}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN056V130A16YM Product Specification, SCD28651 rev C, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v130a16ym-product-specification?assetguid=12d42728-b509-4578-812c-fcf566aa871c", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN056V130A16YM (Series: YC/YM)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/yc-ym/zen056v130a16ym", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN056V130A24YC", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v130a24yc-product-specification?assetguid=1cd6770e-b485-4c1d-9976-e25fc515b03c", "datasheetInfo": {"part": {"partNumber": "ZEN056V130A24YC", "series": "YC/YM", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 5.35, "maximum": 5.85}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.01}, "leakageCurrentVoltage": 5.25, "holdCurrent": 1.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.11}, "maximumResistanceAfterTrip": 0.17, "interruptVoltage": 24, "interruptVoltageTestCurrent": 3, "maximumInputVoltage": {"positive": {"voltage": 30, "testCurrent": 3}, "negative": {"voltage": 24, "testCurrent": 3}}, "faultCurrent": {"positive": {"current": 4, "testVoltage": 24}, "negative": {"current": 40, "testVoltage": 16}}, "peakPulseCurrent": {"current": 160, "waveform": "8/20"}, "esdVoltageContact": 30000, "esdVoltageAir": 30000, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 24}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.0048, "nominal": 0.005, "maximum": 0.0052}, "width": {"minimum": 0.0038, "nominal": 0.004, "maximum": 0.0042}, "height": {"minimum": 0.0012, "nominal": 0.0013, "maximum": 0.0014}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN056V130A24YC Product Specification, SCD28889 rev A, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v130a24yc-product-specification?assetguid=1cd6770e-b485-4c1d-9976-e25fc515b03c", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN056V130A24YC (Series: YC/YM)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/yc-ym/zen056v130a24yc", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN056V175A12YM", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v175a12ym-product-specification?assetguid=41715262-145c-4350-bfdb-a70d0aab6b46", "datasheetInfo": {"part": {"partNumber": "ZEN056V175A12YM", "series": "YC/YM", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 5.35, "maximum": 5.85}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.01}, "leakageCurrentVoltage": 5.25, "holdCurrent": 1.75, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.05}, "maximumResistanceAfterTrip": 0.095, "interruptVoltage": 12, "interruptVoltageTestCurrent": 4, "maximumInputVoltage": {"positive": {"voltage": 16, "testCurrent": 3}, "negative": {"voltage": 12, "testCurrent": 3}}, "faultCurrent": {"positive": {"current": 3, "testVoltage": 12}, "negative": {"current": 40, "testVoltage": 12}}, "peakPulseCurrent": {"current": 150, "waveform": "8/20"}, "esdVoltageContact": 30000, "esdVoltageAir": 30000, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 12}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.003, "nominal": 0.0032, "maximum": 0.0034}, "width": {"minimum": 0.0023, "nominal": 0.0025, "maximum": 0.0027}, "height": {"minimum": 0.0011, "nominal": 0.0012, "maximum": 0.0013}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN056V175A12YM Product Specification, SCD28847 rev A, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v175a12ym-product-specification?assetguid=41715262-145c-4350-bfdb-a70d0aab6b46", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN056V175A12YM (Series: YC/YM)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/yc-ym/zen056v175a12ym", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN056V230A16LS", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v230a16ls-product-specification?assetguid=1eda81b0-80cb-49a0-9554-6748e1563d16", "datasheetInfo": {"part": {"partNumber": "ZEN056V230A16LS", "series": "LS", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 5.45, "nominal": 5.6, "maximum": 5.75}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.01}, "leakageCurrentVoltage": 5.25, "holdCurrent": 2.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.04}, "maximumResistanceAfterTrip": 0.06, "interruptVoltage": 16, "interruptVoltageTestCurrent": 5, "faultCurrent": {"positive": {"current": 5, "testVoltage": 16}, "negative": {"current": 40, "testVoltage": 12}}, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 16}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "width": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "height": {"minimum": 0.0014, "nominal": 0.0017, "maximum": 0.002}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN056V230A16LS Product Specification, SCD27327 rev F, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v230a16ls-product-specification?assetguid=1eda81b0-80cb-49a0-9554-6748e1563d16", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN056V230A16LS (Series: LS)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/ls/zen056v230a16ls", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN056V230A16YC", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v230a16yc-product-specification?assetguid=ccae6052-973b-4929-9aa2-5f35e23e9a33", "datasheetInfo": {"part": {"partNumber": "ZEN056V230A16YC", "series": "YC/YM", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 5.35, "maximum": 5.85}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.01}, "leakageCurrentVoltage": 5.25, "holdCurrent": 2.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.04}, "maximumResistanceAfterTrip": 0.07, "interruptVoltage": 16, "interruptVoltageTestCurrent": 5, "maximumInputVoltage": {"positive": {"voltage": 20, "testCurrent": 3}, "negative": {"voltage": 16, "testCurrent": 3}}, "faultCurrent": {"positive": {"current": 3, "testVoltage": 16}, "negative": {"current": 40, "testVoltage": 12}}, "peakPulseCurrent": {"current": 150, "waveform": "8/20"}, "esdVoltageContact": 30000, "esdVoltageAir": 30000, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 20}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.0048, "nominal": 0.005, "maximum": 0.0052}, "width": {"minimum": 0.0038, "nominal": 0.004, "maximum": 0.0042}, "height": {"minimum": 0.0012, "nominal": 0.0013, "maximum": 0.0014}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN056V230A16YC Product Specification, SCD28843 rev A, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v230a16yc-product-specification?assetguid=ccae6052-973b-4929-9aa2-5f35e23e9a33", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN056V230A16YC (Series: YC/YM)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/yc-ym/zen056v230a16yc", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN056V260A16YC", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v260a16yc-product-specification?assetguid=9f97bb40-3801-4575-b3e1-91cd383c211f", "datasheetInfo": {"part": {"partNumber": "ZEN056V260A16YC", "series": "YC/YM", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 5.35, "maximum": 5.85}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.01}, "leakageCurrentVoltage": 5.25, "holdCurrent": 2.6, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.04}, "maximumResistanceAfterTrip": 0.055, "interruptVoltage": 16, "interruptVoltageTestCurrent": 5, "maximumInputVoltage": {"positive": {"voltage": 20, "testCurrent": 3}, "negative": {"voltage": 16, "testCurrent": 3}}, "faultCurrent": {"positive": {"current": 3, "testVoltage": 16}, "negative": {"current": 40, "testVoltage": 12}}, "peakPulseCurrent": {"current": 150, "waveform": "8/20"}, "esdVoltageContact": 30000, "esdVoltageAir": 30000, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 20}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.0048, "nominal": 0.005, "maximum": 0.0052}, "width": {"minimum": 0.0038, "nominal": 0.004, "maximum": 0.0042}, "height": {"minimum": 0.0012, "nominal": 0.0013, "maximum": 0.0014}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN056V260A16YC Product Specification, SCD28844 rev A, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen056v260a16yc-product-specification?assetguid=9f97bb40-3801-4575-b3e1-91cd383c211f", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN056V260A16YC (Series: YC/YM)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/yc-ym/zen056v260a16yc", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN065V130A24LS", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen065v130a24ls-product-specification?assetguid=734b4946-c180-45ed-ab01-e1b4024e57fa", "datasheetInfo": {"part": {"partNumber": "ZEN065V130A24LS", "series": "LS", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 6.35, "nominal": 6.5, "maximum": 6.65}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.01}, "leakageCurrentVoltage": 6.3, "holdCurrent": 1.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.12}, "maximumResistanceAfterTrip": 0.16, "interruptVoltage": 24, "interruptVoltageTestCurrent": 3, "faultCurrent": {"positive": {"current": 6, "testVoltage": 24}, "negative": {"current": 40, "testVoltage": 16}}, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 24}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "width": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "height": {"minimum": 0.0014, "nominal": 0.0017, "maximum": 0.002}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN065V130A24LS Product Specification, SCD27363 rev F, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen065v130a24ls-product-specification?assetguid=734b4946-c180-45ed-ab01-e1b4024e57fa", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN065V130A24LS (Series: LS)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/ls/zen065v130a24ls", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN065V230A16LS", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen065v230a16ls-product-specification?assetguid=69237bbd-d2fb-464c-8c8d-2c819e4b8956", "datasheetInfo": {"part": {"partNumber": "ZEN065V230A16LS", "series": "LS", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 6.35, "nominal": 6.5, "maximum": 6.65}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.01}, "leakageCurrentVoltage": 6.3, "holdCurrent": 2.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.04}, "maximumResistanceAfterTrip": 0.06, "interruptVoltage": 16, "interruptVoltageTestCurrent": 5, "faultCurrent": {"positive": {"current": 3.5, "testVoltage": 16}, "negative": {"current": 40, "testVoltage": 12}}, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 16}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "width": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "height": {"minimum": 0.0014, "nominal": 0.0017, "maximum": 0.002}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN065V230A16LS Product Specification, SCD27315 rev E, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen065v230a16ls-product-specification?assetguid=69237bbd-d2fb-464c-8c8d-2c819e4b8956", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN065V230A16LS (Series: LS)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/ls/zen065v230a16ls", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN098V130A24LS", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen098v130a24ls-product-specification?assetguid=2306cd55-b127-422b-81a9-88b74fc3aaba", "datasheetInfo": {"part": {"partNumber": "ZEN098V130A24LS", "series": "LS", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 9.6, "nominal": 9.8, "maximum": 10.0}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.005}, "leakageCurrentVoltage": 9.5, "holdCurrent": 1.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.12}, "maximumResistanceAfterTrip": 0.16, "interruptVoltage": 24, "interruptVoltageTestCurrent": 3, "faultCurrent": {"positive": {"current": 3.5, "testVoltage": 24}, "negative": {"current": 40, "testVoltage": 16}}, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 24}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "width": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "height": {"minimum": 0.0014, "nominal": 0.0017, "maximum": 0.002}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN098V130A24LS Product Specification, SCD27645 rev D, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen098v130a24ls-product-specification?assetguid=2306cd55-b127-422b-81a9-88b74fc3aaba", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN098V130A24LS (Series: LS)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/ls/zen098v130a24ls", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN132V075A48LS", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen132v075a48ls-product-specification?assetguid=f60645e0-d7e3-42fa-ac17-522c926c6c56", "datasheetInfo": {"part": {"partNumber": "ZEN132V075A48LS", "series": "LS", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 13.2, "nominal": 13.4, "maximum": 13.65}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.005}, "leakageCurrentVoltage": 13.15, "holdCurrent": 0.75, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.28}, "maximumResistanceAfterTrip": 0.45, "interruptVoltage": 48, "interruptVoltageTestCurrent": 3, "faultCurrent": {"positive": {"current": 2, "testVoltage": 48}, "negative": {"current": 40, "testVoltage": 16}}, "maximumTrippedPowerDissipation": 0.8, "maximumTrippedPowerDissipationVoltage": 48}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "width": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "height": {"minimum": 0.0014, "nominal": 0.0017, "maximum": 0.002}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN132V075A48LS Product Specification, SCD27364 rev D, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen132v075a48ls-product-specification?assetguid=f60645e0-d7e3-42fa-ac17-522c926c6c56", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN132V075A48LS (Series: LS)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/ls/zen132v075a48ls", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN132V130A16YM", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen132v130a16ym-product-specification?assetguid=01f16430-620c-4896-a964-c9d2ca363cc9", "datasheetInfo": {"part": {"partNumber": "ZEN132V130A16YM", "series": "YC/YM", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 13.2, "maximum": 13.8}, "zenerTestCurrent": 0.01, "leakageCurrent": {"maximum": 0.005}, "leakageCurrentVoltage": 13.15, "holdCurrent": 1.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.11}, "maximumResistanceAfterTrip": 0.16, "interruptVoltage": 14, "interruptVoltageTestCurrent": 3, "maximumInputVoltage": {"positive": {"voltage": 28, "testCurrent": 1}, "negative": {"voltage": 14, "testCurrent": 3}}, "faultCurrent": {"positive": {"current": 1, "testVoltage": 20}, "negative": {"current": 40, "testVoltage": 12}}, "peakPulseCurrent": {"current": 80, "waveform": "8/20"}, "esdVoltageContact": 30000, "esdVoltageAir": 30000, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 20}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.003, "nominal": 0.0032, "maximum": 0.0034}, "width": {"minimum": 0.0023, "nominal": 0.0025, "maximum": 0.0027}, "height": {"minimum": 0.0011, "nominal": 0.0012, "maximum": 0.0013}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN132V130A16YM Product Specification, SCD28652 rev B, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen132v130a16ym-product-specification?assetguid=01f16430-620c-4896-a964-c9d2ca363cc9", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN132V130A16YM (Series: YC/YM)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/yc-ym/zen132v130a16ym", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN132V230A16LS", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen132v230a16ls-product-specification?assetguid=82a310fc-eacd-4e67-9a78-626a0851cbe8", "datasheetInfo": {"part": {"partNumber": "ZEN132V230A16LS", "series": "LS", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 13.2, "nominal": 13.4, "maximum": 13.6}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.005}, "leakageCurrentVoltage": 13.15, "holdCurrent": 2.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.04}, "maximumResistanceAfterTrip": 0.06, "interruptVoltage": 16, "interruptVoltageTestCurrent": 5, "faultCurrent": {"positive": {"current": 2, "testVoltage": 20}, "negative": {"current": 40, "testVoltage": 12}}, "maximumTrippedPowerDissipation": 0.8, "maximumTrippedPowerDissipationVoltage": 20}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "width": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "height": {"minimum": 0.0014, "nominal": 0.0017, "maximum": 0.002}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN132V230A16LS Product Specification, SCD27362 rev D, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen132v230a16ls-product-specification?assetguid=82a310fc-eacd-4e67-9a78-626a0851cbe8", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN132V230A16LS (Series: LS)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/ls/zen132v230a16ls", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz",
+    R"pz({"protection": {"manufacturerInfo": {"name": "Littelfuse", "reference": "ZEN164V130A24LS", "status": "obsolete", "datasheetUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen164v130a24ls-product-specification?assetguid=5aa37ae8-684f-4ee1-af9b-89597275eee5", "datasheetInfo": {"part": {"partNumber": "ZEN164V130A24LS", "series": "LS", "family": "polymerProtectedZener", "application": "dcPower"}, "electrical": {"breakdownVoltage": {"minimum": 16.1, "nominal": 16.4, "maximum": 16.6}, "zenerTestCurrent": 0.1, "leakageCurrent": {"maximum": 0.005}, "leakageCurrentVoltage": 16, "holdCurrent": 1.3, "ratingTemperature": 20, "seriesResistance": {"nominal": 0.12}, "maximumResistanceAfterTrip": 0.16, "interruptVoltage": 24, "interruptVoltageTestCurrent": 3, "faultCurrent": {"positive": {"current": 1.25, "testVoltage": 24}, "negative": {"current": 40, "testVoltage": 16}}, "maximumTrippedPowerDissipation": 1.0, "maximumTrippedPowerDissipationVoltage": 24}, "thermal": {"operatingTemperature": {"minimum": -40, "maximum": 85}, "storageTemperature": {"minimum": -40, "maximum": 85}}, "mechanical": {"length": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "width": {"minimum": 0.00385, "nominal": 0.004, "maximum": 0.00415}, "height": {"minimum": 0.0014, "nominal": 0.0017, "maximum": 0.002}, "pinout": [{"pin": "1", "name": "VIN", "function": "vin"}, {"pin": "2", "name": "GND", "function": "ground"}, {"pin": "3", "name": "VOUT", "function": "vout"}]}, "provenance": [{"source": "manufacturerDatasheet", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse PolyZen ZEN164V130A24LS Product Specification, SCD27330 rev D, July 26, 2016", "sourceUrl": "https://www.littelfuse.com/assetdocs/polyzen-zen164v130a24ls-product-specification?assetguid=5aa37ae8-684f-4ee1-af9b-89597275eee5", "retrievedDate": "2026-12-30"}, {"source": "manufacturerParametric", "verification": "valuesReadFromSource", "verificationDate": "2026-12-30", "sourceName": "Littelfuse product page ZEN164V130A24LS (Series: LS)", "sourceUrl": "https://www.littelfuse.com/products/fuses-overcurrent-protection/polyswitch-resettable-pptc-devices/ls/zen164v130a24ls", "retrievedDate": "2026-12-30", "fields": ["manufacturerInfo.status", "part.series"]}]}}}})pz"
+};
+// The record of one part, by its manufacturerInfo.reference. An unknown reference FAILS.
+json pz_record(const std::string& reference) {
+    for (const char* text : kPzRecords) {
+        json doc = json::parse(text);
+        if (doc["protection"]["manufacturerInfo"]["reference"] == reference) return doc;
+    }
+    FAIL("no polymerProtectedZener fixture for " << reference);
+    return json();
+}
+// YC/YM series: prints every field of the block. Hold 1.3 A, V_Z 5.35 .. 5.85 V.
+json pz_ym() { return pz_record("ZEN056V130A16YM"); }
+// LS series: prints a typical V_Z, and no V_IN Max, pulse or ESD rating.
+json pz_ls() { return pz_record("ZEN056V230A16LS"); }
+// The tightest real part: V_INT 14 V over V_Z 13.2 .. 13.8 V, +1 A fault under a 1.3 A hold.
+json pz_ym132() { return pz_record("ZEN132V130A16YM"); }
+json& pz_el(json& p) { return p["protection"]["manufacturerInfo"]["datasheetInfo"]["electrical"]; }
+// A record with one electrical field replaced.
+json pz_with(json p, const char* key, const char* value) {
+    pz_el(p)[key] = json::parse(value);
+    return p;
+}
+// A record with one value of one polarity of maximumInputVoltage / faultCurrent replaced.
+json pz_side_with(json p, const char* rating, const char* side, const char* key, double value) {
+    pz_el(p)[rating][side][key] = value;
+    return p;
+}
+json pz_without(json p, const char* key) {
+    pz_el(p).erase(key);
+    return p;
+}
+bool pz_skipped(const Verdict& v, const std::string& code) {
+    return std::find(v.skipped.begin(), v.skipped.end(), code) != v.skipped.end();
+}
+// Fires at exactly this grade, and at no other.
+bool pz_only(const Verdict& v, const std::string& code, Severity sev) {
+    const Severity other = sev == Severity::Impossible ? Severity::Suspicious : Severity::Impossible;
+    return has(v, code, sev) && !has(v, code, other);
+}
+}  // namespace
+
+TEST_CASE("polymerProtectedZener: the thirteen product-specification records have no finding",
+          "[protection][polymerProtectedZener]") {
+    std::size_t n = 0;
+    for (const char* text : kPzRecords) {
+        const json p = json::parse(text);
+        const json& mi = p["protection"]["manufacturerInfo"];
+        INFO(mi["reference"].get<std::string>());
+        REQUIRE(mi["datasheetInfo"]["part"]["family"] == "polymerProtectedZener");
+        const Verdict v = V.validate(p);
+        CHECK(v.valid);
+        for (const auto& f : v.findings) {
+            UNSCOPED_INFO(f.code << ": " << f.message);
+            CHECK(f.severity != Severity::Impossible);
+        }
+        CHECK(v.findings.empty());
+        ++n;
+    }
+    CHECK(n == 13);
+    // The input-rating check really ran on the YM part, and says so on the LS part, whose
+    // specification prints no V_IN Max.
+    CHECK_FALSE(pz_skipped(V.validate(pz_ym()), "PRT_PZ_INPUT_VS_ZENER"));
+    CHECK(pz_skipped(V.validate(pz_ls()), "PRT_PZ_INPUT_VS_ZENER"));
+    CHECK_FALSE(pz_skipped(V.validate(pz_ym()), "PRT_PZ_ESD_BELOW_LEVEL_1"));
+    CHECK(pz_skipped(V.validate(pz_ls()), "PRT_PZ_ESD_BELOW_LEVEL_1"));
+}
+TEST_CASE("polymerProtectedZener: the family is known, a misspelling of it still throws",
+          "[protection][polymerProtectedZener]") {
+    json p = pz_ym();
+    REQUIRE_NOTHROW(V.validate(p));
+    p["protection"]["manufacturerInfo"]["datasheetInfo"]["part"]["family"] = "polymerProtectedDiode";
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}
+TEST_CASE("polymerProtectedZener: a record without a required rating is malformed",
+          "[protection][polymerProtectedZener]") {
+    REQUIRE_NOTHROW(V.validate(pz_ym()));
+    for (const char* k : {"breakdownVoltage", "holdCurrent"}) {
+        INFO(k);
+        CHECK_THROWS_AS(V.validate(pz_without(pz_ym(), k)), MalformedField);
+    }
+    // a Zener voltage object that prints no end is no Zener voltage
+    CHECK_THROWS_AS(V.validate(pz_with(pz_ym(), "breakdownVoltage", "{}")), MalformedField);
+}
+TEST_CASE("polymerProtectedZener: a pulse rating needs its current and its waveform",
+          "[protection][polymerProtectedZener]") {
+    // printed: 150 A at 8/20 (YM); the LS part prints no pulse rating at all, which is fine
+    REQUIRE_NOTHROW(V.validate(pz_ym()));
+    REQUIRE_NOTHROW(V.validate(pz_ls()));
+    CHECK_NOTHROW(V.validate(pz_without(pz_ym(), "peakPulseCurrent")));
+    CHECK_THROWS_AS(V.validate(pz_with(pz_ym(), "peakPulseCurrent", "150")), MalformedField);
+    CHECK_THROWS_AS(V.validate(pz_with(pz_ym(), "peakPulseCurrent", R"({"waveform":"8/20"})")),
+                    MalformedField);
+    CHECK_THROWS_AS(V.validate(pz_with(pz_ym(), "peakPulseCurrent", R"({"current":150})")),
+                    MalformedField);
+}
+TEST_CASE("polymerProtectedZener: a per-polarity rating that is not an object is malformed",
+          "[protection][polymerProtectedZener]") {
+    REQUIRE_NOTHROW(V.validate(pz_ym()));
+    for (const char* rating : {"maximumInputVoltage", "faultCurrent"}) {
+        INFO(rating);
+        CHECK_THROWS_AS(V.validate(pz_with(pz_ym(), rating, "20")), MalformedField);
+        for (const char* side : {"positive", "negative"}) {
+            json p = pz_ym();
+            pz_el(p)[rating][side] = 20;
+            CHECK_THROWS_AS(V.validate(p), MalformedField);
+            // one printed side alone is a record, not a malformed one
+            json q = pz_ym();
+            pz_el(q)[rating].erase(side);
+            CHECK_NOTHROW(V.validate(q));
+        }
+    }
+}
+TEST_CASE("PRT_PZ_POSITIVITY: zero ratings and negative magnitudes fire",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_POSITIVITY";
+    CHECK_FALSE(has_code(V.validate(pz_ym()), c));
+    for (const char* k : {"holdCurrent", "zenerTestCurrent", "leakageCurrentVoltage",
+                          "maximumResistanceAfterTrip", "interruptVoltage",
+                          "interruptVoltageTestCurrent", "esdVoltageContact", "esdVoltageAir",
+                          "maximumTrippedPowerDissipation",
+                          "maximumTrippedPowerDissipationVoltage"}) {
+        INFO(k);
+        CHECK(has(V.validate(pz_with(pz_ym(), k, "0")), c, Severity::Impossible));
+        CHECK(has(V.validate(pz_with(pz_ym(), k, "-1")), c, Severity::Impossible));
+    }
+    // the per-polarity ratings carry their sign in the key: "-40 A" is current 40 under negative
+    for (const char* side : {"positive", "negative"}) {
+        for (const char* k : {"voltage", "testCurrent"}) {
+            INFO("maximumInputVoltage." << side << "." << k);
+            CHECK(has(V.validate(pz_side_with(pz_ym(), "maximumInputVoltage", side, k, 0.0)), c,
+                      Severity::Impossible));
+            CHECK(has(V.validate(pz_side_with(pz_ym(), "maximumInputVoltage", side, k, -14.0)), c,
+                      Severity::Impossible));
+        }
+        for (const char* k : {"current", "testVoltage"}) {
+            INFO("faultCurrent." << side << "." << k);
+            CHECK(has(V.validate(pz_side_with(pz_ym(), "faultCurrent", side, k, 0.0)), c,
+                      Severity::Impossible));
+            CHECK(has(V.validate(pz_side_with(pz_ym(), "faultCurrent", side, k, -40.0)), c,
+                      Severity::Impossible));
+        }
+    }
+    CHECK(has(V.validate(pz_with(pz_ym(), "peakPulseCurrent", R"({"current":0,"waveform":"8/20"})")),
+              c, Severity::Impossible));
+    CHECK(has(V.validate(pz_with(pz_ym(), "breakdownVoltage", R"({"minimum":0,"maximum":5.85})")),
+              c, Severity::Impossible));
+    // only the lower end of a resistance or leakage band may be zero
+    for (const char* k : {"seriesResistance", "leakageCurrent"}) {
+        INFO(k);
+        CHECK_FALSE(has_code(V.validate(pz_with(pz_ym(), k, R"({"minimum":0,"maximum":0.01})")), c));
+        CHECK(has(V.validate(pz_with(pz_ym(), k, R"({"nominal":0})")), c, Severity::Impossible));
+        CHECK(has(V.validate(pz_with(pz_ym(), k, R"({"maximum":0})")), c, Severity::Impossible));
+        CHECK(has(V.validate(pz_with(pz_ym(), k, R"({"minimum":-0.01,"maximum":0.01})")), c,
+                  Severity::Impossible));
+    }
+}
+TEST_CASE("PRT_PZ_BAND_ORDER: an inverted band fires on every banded field",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_BAND_ORDER";
+    // printed: 5.45 / 5.6 / 5.75 V (ZEN056V230A16LS), the only kind of band with three ends
+    CHECK_FALSE(has_code(V.validate(pz_ls()), c));
+    CHECK_FALSE(has_code(
+        V.validate(pz_with(pz_ls(), "breakdownVoltage", R"({"minimum":5.6,"nominal":5.6,"maximum":5.6})")), c));
+    CHECK(has(V.validate(pz_with(pz_ls(), "breakdownVoltage", R"({"minimum":5.75,"nominal":5.6,"maximum":5.45})")),
+              c, Severity::Impossible));
+    CHECK(has(V.validate(pz_with(pz_ls(), "breakdownVoltage", R"({"minimum":5.45,"nominal":5.8,"maximum":5.75})")),
+              c, Severity::Impossible));
+    CHECK(has(V.validate(pz_with(pz_ym(), "breakdownVoltage", R"({"minimum":5.85,"maximum":5.35})")),
+              c, Severity::Impossible));
+    CHECK(has(V.validate(pz_with(pz_ym(), "leakageCurrent", R"({"minimum":0.01,"maximum":0.005})")),
+              c, Severity::Impossible));
+    CHECK(has(V.validate(pz_with(pz_ym(), "seriesResistance", R"({"minimum":0.12,"nominal":0.11})")),
+              c, Severity::Impossible));
+}
+TEST_CASE("PRT_PZ_ZENER_RANGE: a Zener voltage a decade outside the printed ones is suspicious",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_ZENER_RANGE";
+    // printed extremes: 5.35 V (ZEN056V130A16YM minimum), 16.6 V (ZEN164V130A24LS maximum)
+    CHECK_FALSE(has_code(V.validate(pz_ym()), c));
+    CHECK_FALSE(has_code(V.validate(pz_record("ZEN164V130A24LS")), c));
+    // 5.35 .. 5.85 V stored in millivolts, and in kilovolts
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "breakdownVoltage", R"({"minimum":5350,"maximum":5850})")),
+                  c, Severity::Suspicious));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "breakdownVoltage", R"({"minimum":0.00535,"maximum":0.00585})")),
+                  c, Severity::Suspicious));
+    // one end outside is enough; the band limits themselves are inside
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "breakdownVoltage", R"({"minimum":5.35,"maximum":171})")),
+                  c, Severity::Suspicious));
+    json edge = pz_ym();
+    pz_el(edge)["breakdownVoltage"] = {{"minimum", thr::PRT_PZ_VZ_SUS_LO}, {"maximum", thr::PRT_PZ_VZ_SUS_HI}};
+    CHECK_FALSE(has_code(V.validate(edge), c));
+}
+TEST_CASE("PRT_PZ_HOLD_RANGE: a hold current a decade outside the printed ones is suspicious",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_HOLD_RANGE";
+    // printed extremes: 0.75 A (ZEN132V075A48LS), 2.6 A (ZEN056V260A16YC)
+    CHECK_FALSE(has_code(V.validate(pz_record("ZEN132V075A48LS")), c));
+    CHECK_FALSE(has_code(V.validate(pz_record("ZEN056V260A16YC")), c));
+    // 1.3 A stored in milliamperes, and in kiloamperes
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "holdCurrent", "1300")), c, Severity::Suspicious));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "holdCurrent", "0.0013")), c, Severity::Suspicious));
+    json edge = pz_ym();
+    pz_el(edge)["holdCurrent"] = thr::PRT_PZ_HOLD_SUS_HI;
+    CHECK_FALSE(has_code(V.validate(edge), c));
+}
+TEST_CASE("PRT_PZ_IZT_VS_HOLD: a Zener test current at or above the hold current is suspicious",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_IZT_VS_HOLD";
+    // the largest printed ratio: 0.1 A under a 0.75 A hold (ZEN132V075A48LS)
+    const json tight = pz_record("ZEN132V075A48LS");
+    CHECK_FALSE(has_code(V.validate(tight), c));
+    CHECK_FALSE(has_code(V.validate(pz_with(tight, "zenerTestCurrent", "0.74")), c));
+    CHECK(pz_only(V.validate(pz_with(tight, "zenerTestCurrent", "0.75")), c, Severity::Suspicious));
+    // 10 mA stored as 10
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "zenerTestCurrent", "10")), c, Severity::Suspicious));
+    const Verdict none = V.validate(pz_without(pz_ym(), "zenerTestCurrent"));
+    CHECK(pz_skipped(none, c));
+    CHECK_FALSE(has_code(none, c));
+}
+TEST_CASE("PRT_PZ_LEAKAGE_VS_HOLD: leakage against the hold current, both grades",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_LEAKAGE_VS_HOLD";
+    // the largest printed ratio: 10 mA maximum under a 1.3 A hold (ZEN056V130A16YM)
+    CHECK_FALSE(has_code(V.validate(pz_ym()), c));
+    CHECK_FALSE(pz_skipped(V.validate(pz_ym()), c));
+    // a ceiling that is a sizeable fraction of the hold current: 0.04 x 1.3 A = 52 mA
+    CHECK_FALSE(has_code(V.validate(pz_with(pz_ym(), "leakageCurrent", R"({"maximum":0.05})")), c));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "leakageCurrent", R"({"maximum":0.06})")), c,
+                  Severity::Suspicious));
+    // 10 mA stored as 10: a maximum alone is a loose limit, never a floor, so not IMPOSSIBLE
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "leakageCurrent", R"({"maximum":10})")), c,
+                  Severity::Suspicious));
+    // a printed floor or typical at or above the hold current
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "leakageCurrent", R"({"minimum":1.3,"maximum":2})")), c,
+                  Severity::Impossible));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "leakageCurrent", R"({"nominal":1.5})")), c,
+                  Severity::Impossible));
+    const Verdict none = V.validate(pz_without(pz_ym(), "leakageCurrent"));
+    CHECK(pz_skipped(none, c));
+    CHECK_FALSE(has_code(none, c));
+}
+TEST_CASE("PRT_PZ_LEAKAGE_VOLTAGE: a leakage test voltage above the Zener voltage is suspicious",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_LEAKAGE_VOLTAGE";
+    // printed: 5.25 V under 5.35 .. 5.85 V
+    CHECK_FALSE(has_code(V.validate(pz_ym()), c));
+    CHECK_FALSE(has_code(V.validate(pz_with(pz_ym(), "leakageCurrentVoltage", "5.85")), c));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "leakageCurrentVoltage", "5.9")), c, Severity::Suspicious));
+    const Verdict none = V.validate(pz_without(pz_ym(), "leakageCurrentVoltage"));
+    CHECK(pz_skipped(none, c));
+    CHECK_FALSE(has_code(none, c));
+}
+TEST_CASE("PRT_PZ_RES_ORDER: the resistance after a trip against the one before, both grades",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_RES_ORDER";
+    // printed ratios: 1.33 (0.16 over 0.12, ZEN065V130A24LS) to 1.9 (0.095 over 0.05,
+    // ZEN056V175A12YM)
+    CHECK_FALSE(has_code(V.validate(pz_record("ZEN065V130A24LS")), c));
+    CHECK_FALSE(has_code(V.validate(pz_record("ZEN056V175A12YM")), c));
+    // pz_ym: R Typ 0.11 Ohm, R1Max 0.16 Ohm
+    CHECK_FALSE(has_code(V.validate(pz_with(pz_ym(), "maximumResistanceAfterTrip", "0.11")), c));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "maximumResistanceAfterTrip", "0.10")), c,
+                  Severity::Impossible));
+    // 0.16 Ohm stored as 160 (mOhm), and R Typ 110 mOhm stored as 0.00011
+    CHECK_FALSE(has_code(V.validate(pz_with(pz_ym(), "maximumResistanceAfterTrip", "2.0")), c));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "maximumResistanceAfterTrip", "160")), c,
+                  Severity::Suspicious));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "seriesResistance", R"({"nominal":0.00011})")), c,
+                  Severity::Suspicious));
+    // a maximum alone is no floor to compare with: skipped, as when either figure is absent
+    for (const json& p : {pz_with(pz_ym(), "seriesResistance", R"({"maximum":0.5})"),
+                          pz_without(pz_ym(), "seriesResistance"),
+                          pz_without(pz_ym(), "maximumResistanceAfterTrip")}) {
+        const Verdict v = V.validate(p);
+        CHECK(pz_skipped(v, c));
+        CHECK_FALSE(has_code(v, c));
+    }
+}
+TEST_CASE("PRT_PZ_RESISTANCE_RANGE: a series resistance a decade outside the printed ones",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_RESISTANCE_RANGE";
+    // printed extremes: 0.04 Ohm (ZEN056V230A16LS), 0.28 Ohm (ZEN132V075A48LS)
+    CHECK_FALSE(has_code(V.validate(pz_ls()), c));
+    CHECK_FALSE(has_code(V.validate(pz_record("ZEN132V075A48LS")), c));
+    // 40 mOhm stored as 40, and as 0.00004
+    CHECK(pz_only(V.validate(pz_with(pz_ls(), "seriesResistance", R"({"nominal":40})")), c,
+                  Severity::Suspicious));
+    CHECK(pz_only(V.validate(pz_with(pz_ls(), "seriesResistance", R"({"nominal":0.00004})")), c,
+                  Severity::Suspicious));
+    json edge = pz_ls();
+    pz_el(edge)["seriesResistance"] = {{"minimum", thr::PRT_PZ_RES_SUS_LO}, {"maximum", thr::PRT_PZ_RES_SUS_HI}};
+    CHECK_FALSE(has_code(V.validate(edge), c));
+    const Verdict none = V.validate(pz_without(pz_ls(), "seriesResistance"));
+    CHECK(pz_skipped(none, c));
+    CHECK_FALSE(has_code(none, c));
+}
+TEST_CASE("PRT_PZ_INTERRUPT_VS_ZENER: an interrupt voltage below the Zener voltage is suspicious",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_INTERRUPT_VS_ZENER";
+    // the closest printed pair: 14 V over 13.2 .. 13.8 V (ZEN132V130A16YM)
+    CHECK_FALSE(has_code(V.validate(pz_ym132()), c));
+    CHECK_FALSE(has_code(V.validate(pz_with(pz_ym132(), "interruptVoltage", "13.2")), c));
+    CHECK(pz_only(V.validate(pz_with(pz_ym132(), "interruptVoltage", "13.1")), c, Severity::Suspicious));
+    // 14 V stored as 0.014 (kV)
+    CHECK(pz_only(V.validate(pz_with(pz_ym132(), "interruptVoltage", "0.014")), c, Severity::Suspicious));
+    const Verdict none = V.validate(pz_without(pz_ym132(), "interruptVoltage"));
+    CHECK(pz_skipped(none, c));
+    CHECK_FALSE(has_code(none, c));
+}
+TEST_CASE("PRT_PZ_INTERRUPT_CURRENT_VS_HOLD: the interrupt test current must exceed the hold current",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_INTERRUPT_CURRENT_VS_HOLD";
+    // the smallest printed ratio: 5 A over a 2.6 A hold (ZEN056V260A16YC)
+    const json tight = pz_record("ZEN056V260A16YC");
+    CHECK_FALSE(has_code(V.validate(tight), c));
+    CHECK_FALSE(has_code(V.validate(pz_with(tight, "interruptVoltageTestCurrent", "2.7")), c));
+    CHECK(pz_only(V.validate(pz_with(tight, "interruptVoltageTestCurrent", "2.6")), c, Severity::Impossible));
+    CHECK(pz_only(V.validate(pz_with(tight, "interruptVoltageTestCurrent", "1.0")), c, Severity::Impossible));
+    const Verdict none = V.validate(pz_without(tight, "interruptVoltageTestCurrent"));
+    CHECK(pz_skipped(none, c));
+    CHECK_FALSE(has_code(none, c));
+}
+TEST_CASE("PRT_PZ_INPUT_VS_ZENER: a positive input rating at or below the Zener voltage",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_INPUT_VS_ZENER";
+    const char* r = "maximumInputVoltage";
+    // printed: +28 V over 13.2 .. 13.8 V (ZEN132V130A16YM); +16 V over 5.35 V (ZEN056V175A12YM)
+    CHECK_FALSE(has_code(V.validate(pz_ym132()), c));
+    CHECK_FALSE(has_code(V.validate(pz_record("ZEN056V175A12YM")), c));
+    CHECK_FALSE(has_code(V.validate(pz_side_with(pz_ym132(), r, "positive", "voltage", 13.3)), c));
+    CHECK(pz_only(V.validate(pz_side_with(pz_ym132(), r, "positive", "voltage", 13.2)), c,
+                  Severity::Impossible));
+    CHECK(pz_only(V.validate(pz_side_with(pz_ym132(), r, "positive", "voltage", 2.8)), c,
+                  Severity::Impossible));
+    // reversed, the diode conducts forward: the negative rating is not compared with V_Z
+    CHECK_FALSE(has_code(V.validate(pz_side_with(pz_ym132(), r, "negative", "voltage", 5.0)), c));
+    // no positive side printed: skipped (the LS parts print no V_IN Max at all)
+    json neg_only = pz_ym132();
+    pz_el(neg_only)[r].erase("positive");
+    for (const json& p : {neg_only, pz_ls()}) {
+        const Verdict v = V.validate(p);
+        CHECK(pz_skipped(v, c));
+        CHECK_FALSE(has_code(v, c));
+    }
+}
+TEST_CASE("PRT_PZ_FAULT_VOLTAGE_VS_ZENER: a positive fault test voltage at or below the Zener voltage",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_FAULT_VOLTAGE_VS_ZENER";
+    const char* r = "faultCurrent";
+    // printed: +20 V over 13.2 .. 13.8 V with -12 V on the forward side (ZEN132V130A16YM);
+    // +20 V over 13.2 V (ZEN132V230A16LS)
+    CHECK_FALSE(has_code(V.validate(pz_ym132()), c));
+    CHECK_FALSE(has_code(V.validate(pz_record("ZEN132V230A16LS")), c));
+    CHECK_FALSE(has_code(V.validate(pz_side_with(pz_ym132(), r, "positive", "testVoltage", 13.3)), c));
+    CHECK(pz_only(V.validate(pz_side_with(pz_ym132(), r, "positive", "testVoltage", 13.2)), c,
+                  Severity::Impossible));
+    CHECK(pz_only(V.validate(pz_side_with(pz_ym132(), r, "positive", "testVoltage", 12.0)), c,
+                  Severity::Impossible));
+    json neg_only = pz_ym132();
+    pz_el(neg_only)[r].erase("positive");
+    for (const json& p : {neg_only, pz_without(pz_ym132(), r)}) {
+        const Verdict v = V.validate(p);
+        CHECK(pz_skipped(v, c));
+        CHECK_FALSE(has_code(v, c));
+    }
+}
+TEST_CASE("PRT_PZ_FAULT_SIDES: a negative fault current below the positive one is suspicious",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_FAULT_SIDES";
+    const char* r = "faultCurrent";
+    // the closest printed pair: +6 A beside -40 A (ZEN065V130A24LS)
+    const json tight = pz_record("ZEN065V130A24LS");
+    CHECK_FALSE(has_code(V.validate(tight), c));
+    CHECK_FALSE(has_code(V.validate(pz_side_with(tight, r, "negative", "current", 6.0)), c));
+    CHECK(pz_only(V.validate(pz_side_with(tight, r, "negative", "current", 5.0)), c, Severity::Suspicious));
+    // the two cells swapped
+    json swapped = pz_side_with(tight, r, "negative", "current", 6.0);
+    pz_el(swapped)[r]["positive"]["current"] = 40;
+    CHECK(pz_only(V.validate(swapped), c, Severity::Suspicious));
+    json pos_only = tight;
+    pz_el(pos_only)[r].erase("negative");
+    const Verdict none = V.validate(pos_only);
+    CHECK(pz_skipped(none, c));
+    CHECK_FALSE(has_code(none, c));
+}
+TEST_CASE("PRT_PZ_TRIPPED_CURRENT_VS_HOLD: tripped power over its voltage against the hold current",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_TRIPPED_CURRENT_VS_HOLD";
+    // the largest printed ratio: 1 W at 12 V (83 mA) under a 1.75 A hold (ZEN056V175A12YM)
+    const json tight = pz_record("ZEN056V175A12YM");
+    CHECK_FALSE(has_code(V.validate(tight), c));
+    CHECK_FALSE(has_code(V.validate(pz_with(tight, "maximumTrippedPowerDissipation", "20")), c));
+    // 21 W at 12 V is 1.75 A, the hold current itself
+    CHECK(pz_only(V.validate(pz_with(tight, "maximumTrippedPowerDissipation", "21")), c,
+                  Severity::Suspicious));
+    // 1 W stored as 1000 (mW), and 12 V stored as 0.012 (kV)
+    CHECK(pz_only(V.validate(pz_with(tight, "maximumTrippedPowerDissipation", "1000")), c,
+                  Severity::Suspicious));
+    CHECK(pz_only(V.validate(pz_with(tight, "maximumTrippedPowerDissipationVoltage", "0.012")), c,
+                  Severity::Suspicious));
+    for (const char* k : {"maximumTrippedPowerDissipation", "maximumTrippedPowerDissipationVoltage"}) {
+        const Verdict v = V.validate(pz_without(tight, k));
+        INFO(k);
+        CHECK(pz_skipped(v, c));
+        CHECK_FALSE(has_code(v, c));
+    }
+}
+TEST_CASE("PRT_PZ_ESD_BELOW_LEVEL_1: an ESD rating below IEC 61000-4-2 level 1 is suspicious",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_ESD_BELOW_LEVEL_1";
+    // printed: 30 kV contact and air (every YC/YM part)
+    CHECK_FALSE(has_code(V.validate(pz_ym()), c));
+    for (const char* k : {"esdVoltageContact", "esdVoltageAir"}) {
+        INFO(k);
+        CHECK_FALSE(has_code(V.validate(pz_with(pz_ym(), k, "2000")), c));
+        // 30 kV stored as 30
+        CHECK(pz_only(V.validate(pz_with(pz_ym(), k, "30")), c, Severity::Suspicious));
+        CHECK(pz_only(V.validate(pz_with(pz_ym(), k, "1999")), c, Severity::Suspicious));
+    }
+    // one of the two is enough to run the check; neither printed is skipped (LS)
+    CHECK_FALSE(pz_skipped(V.validate(pz_without(pz_ym(), "esdVoltageAir")), c));
+    const Verdict none = V.validate(pz_ls());
+    CHECK(pz_skipped(none, c));
+    CHECK_FALSE(has_code(none, c));
+}
+TEST_CASE("PRT_PZ_RATING_TEMPERATURE: the temperature of the hold rating, both grades",
+          "[protection][polymerProtectedZener]") {
+    const char* c = "PRT_PZ_RATING_TEMPERATURE";
+    // printed: I_HOLD at 20 C, operating range -40 .. 85 C
+    CHECK_FALSE(has_code(V.validate(pz_ym()), c));
+    CHECK_FALSE(has_code(V.validate(pz_with(pz_ym(), "ratingTemperature", "85")), c));
+    CHECK_FALSE(has_code(V.validate(pz_with(pz_ym(), "ratingTemperature", "-40")), c));
+    // 20 C stored as 293.15 (kelvin)
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "ratingTemperature", "293.15")), c, Severity::Suspicious));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "ratingTemperature", "-41")), c, Severity::Suspicious));
+    CHECK(pz_only(V.validate(pz_with(pz_ym(), "ratingTemperature", "-300")), c, Severity::Impossible));
+    // without the part's operating range only absolute zero is left to compare with
+    json bare = pz_with(pz_ym(), "ratingTemperature", "293.15");
+    bare["protection"]["manufacturerInfo"]["datasheetInfo"].erase("thermal");
+    CHECK_FALSE(has_code(V.validate(bare), c));
+    pz_el(bare)["ratingTemperature"] = -300;
+    CHECK(pz_only(V.validate(bare), c, Severity::Impossible));
+    const Verdict none = V.validate(pz_without(pz_ym(), "ratingTemperature"));
+    CHECK(pz_skipped(none, c));
+    CHECK_FALSE(has_code(none, c));
+}
