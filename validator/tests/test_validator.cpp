@@ -17,6 +17,7 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -3735,6 +3736,40 @@ std::size_t aio_count_code(const Verdict& v, const std::string& code) {
         v.findings.begin(), v.findings.end(), [&](const Finding& f) { return f.code == code; }));
 }
 
+// The half of every finding with `code`, sorted (None < Adc < Dac). The half is
+// read from Finding::half, the typed field; no case here reads it from the message.
+std::vector<Half> aio_halves(const Verdict& v, const std::string& code) {
+    std::vector<Half> out;
+    for (const auto& f : v.findings)
+        if (f.code == code) out.push_back(f.half);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+// The same, narrowed to one severity.
+std::vector<Half> aio_halves(const Verdict& v, const std::string& code, Severity sev) {
+    std::vector<Half> out;
+    for (const auto& f : v.findings)
+        if (f.code == code && f.severity == sev) out.push_back(f.half);
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+// How many findings of the verdict carry `half`.
+std::size_t aio_count_half(const Verdict& v, Half half) {
+    return static_cast<std::size_t>(std::count_if(
+        v.findings.begin(), v.findings.end(), [&](const Finding& f) { return f.half == half; }));
+}
+
+// The Half of a fixture's half key ("adc" | "dac", the key under electrical).
+Half aio_half_of_key(const std::string& key) {
+    if (key == "adc") return Half::Adc;
+    if (key == "dac") return Half::Dac;
+    throw std::logic_error("fixture names a half that is neither adc nor dac: " + key);
+}
+
+using Halves = std::vector<Half>;
+
 // The keys AAS analogInputOutput.json stores once for the whole part, each with a
 // value a sheet could print.
 const std::vector<std::pair<std::string, json>>& aio_part_level_keys() {
@@ -3840,6 +3875,15 @@ TEST_CASE("AAS: analogInputOutput halves fire the codes of the standalone adc an
         CHECK(aio_count_code(vc, hv.code) == 1);
         CHECK(fired(vc) == fired(va));
         CHECK(vc.valid == va.valid);
+        // The half's finding carries its half, and it is the only finding of the
+        // record that carries one; the standalone record's findings carry none.
+        const Half want = aio_half_of_key(hv.half);
+        const Half other = want == Half::Adc ? Half::Dac : Half::Adc;
+        CHECK(aio_halves(vc, hv.code) == Halves{want});
+        CHECK(aio_count_half(vc, want) == 1);
+        CHECK(aio_count_half(vc, other) == 0);
+        CHECK(aio_halves(va, hv.code) == Halves{Half::None});
+        CHECK(aio_count_half(va, Half::None) == va.findings.size());
     }
 }
 
@@ -3850,6 +3894,7 @@ TEST_CASE("AAS: analogInputOutput judges each half on its own block",
     aio_electrical(both)["adc"]["resolution"] = 64;
     aio_electrical(both)["dac"]["resolution"] = 64;
     CHECK(aio_count_code(V.validate(both), "CONV_RES") == 2);
+    CHECK(aio_halves(V.validate(both), "CONV_RES") == Halves{Half::Adc, Half::Dac});
     // ... a rate each half names differently is read from its own half ...
     json rates = good_analog_io();
     aio_electrical(rates)["adc"]["sampleRate"] = 5.0e11;   // suspicious
@@ -3858,10 +3903,14 @@ TEST_CASE("AAS: analogInputOutput judges each half on its own block",
     CHECK(aio_count_code(vr, "CONV_RATE") == 2);
     CHECK(has(vr, "CONV_RATE", Severity::Suspicious));
     CHECK(has(vr, "CONV_RATE", Severity::Impossible));
+    CHECK(aio_halves(vr, "CONV_RATE", Severity::Suspicious) == Halves{Half::Adc});
+    CHECK(aio_halves(vr, "CONV_RATE", Severity::Impossible) == Halves{Half::Dac});
     // ... and a clean half stays quiet beside a bad one.
     json one = good_analog_io();
     aio_electrical(one)["dac"]["numberOfChannels"] = 0;
     CHECK(aio_count_code(V.validate(one), "ANA_CHANNELS") == 1);
+    CHECK(aio_halves(V.validate(one), "ANA_CHANNELS") == Halves{Half::Dac});
+    CHECK(aio_count_half(V.validate(one), Half::Adc) == 0);
 }
 
 TEST_CASE("AAS: analogInputOutput part-level supply and reference get the converter rules",
@@ -3877,6 +3926,7 @@ TEST_CASE("AAS: analogInputOutput part-level supply and reference get the conver
     Verdict v = V.validate(p);
     CHECK(has(v, "ANA_SUPPLY", Severity::Impossible));
     CHECK(aio_count_code(v, "ANA_SUPPLY") == 1);
+    CHECK(aio_halves(v, "ANA_SUPPLY") == Halves{Half::None});  // the part's rail, no half
     json adc = aio_electrical(p)["adc"];
     adc["supply"] = bad_supply;
     CHECK(fired(v) == fired(V.validate(standalone_converter("adc", adc))));
@@ -3886,6 +3936,7 @@ TEST_CASE("AAS: analogInputOutput part-level supply and reference get the conver
     v = V.validate(q);
     CHECK(has(v, "CONV_VREF", Severity::Impossible));
     CHECK(aio_count_code(v, "CONV_VREF") == 1);
+    CHECK(aio_halves(v, "CONV_VREF") == Halves{Half::None});  // the part's reference, no half
     json dac = aio_electrical(q)["dac"];
     dac["referenceVoltage"] = bad_ref;
     CHECK(fired(v) == fired(V.validate(standalone_converter("dac", dac))));
@@ -3903,6 +3954,8 @@ TEST_CASE("AAS: analogInputOutput states a fact once: at part level or in the ha
             const Verdict v = V.validate(p);
             CHECK(has(v, "AIO_FACT_TWO_HOMES", Severity::Impossible));
             CHECK(aio_count_code(v, "AIO_FACT_TWO_HOMES") == 1);
+            // a finding about the part's layout, not about one converter
+            CHECK(aio_halves(v, "AIO_FACT_TWO_HOMES") == Halves{Half::None});
             CHECK(!v.valid);
         }
         // Part level only, or in each half only (per-converter layout): one home.
@@ -3946,6 +3999,7 @@ TEST_CASE("AAS: analogInputOutput completeness counts each half on its family's 
     Verdict v = V.validate(p);
     CHECK(v.completeness == 0.5);
     CHECK(has(v, "GEN_SPARSE", Severity::Suspicious));
+    CHECK(aio_halves(v, "GEN_SPARSE") == Halves{Half::None});  // a record-level finding
     // The same block as a standalone dac carries none of them.
     CHECK(V.validate(standalone_converter("dac", el["dac"])).completeness == 0.0);
     // A rail printed once for the part is the rail of both converters.
@@ -3961,6 +4015,78 @@ TEST_CASE("AAS: analogInputOutput counts toward GEN_MULTI_DISCRIMINATOR",
     json p = {{"analogInputOutput", good_analog_io()["analog"]["analogInputOutput"]},
               {"operationalAmplifier", json::object()}};
     CHECK(has(V.validate(p), "GEN_MULTI_DISCRIMINATOR", Severity::Impossible));
+    CHECK(aio_halves(V.validate(p), "GEN_MULTI_DISCRIMINATOR") == Halves{Half::None});
+}
+
+// Finding::half is the typed answer to "which converter of the package is this
+// finding about". Revert check, three states, each rebuilt and run:
+//   R1  the line that sets the half in check_analog_io() removed: every assertion
+//       that expects Adc or Dac on a finding goes RED, the None ones stay GREEN;
+//   R2  every finding leaving validate() tagged Dac: every assertion that expects
+//       None on a finding and every one that expects Adc on one goes RED;
+//   R3  the adc / dac mapping swapped and to_string(Half) writing other names: the
+//       "no finding carries the other half" counts and the three names go RED.
+// Every assertion on Finding::half in the "[analogInputOutput]" cases is RED in at
+// least one of the three states.
+TEST_CASE("AAS: analogInputOutput tells a half's finding from the part's by Finding::half",
+          "[analog][analogInputOutput]") {
+    // The same code from three places in one record: the rail printed for the part
+    // and the rail of each converter, all three with minimum above maximum. Code,
+    // severity, value and threshold are identical; the half is what tells them apart.
+    const json bad_supply =
+        json::parse(R"({"minimumSupplyVoltage": 5.25, "maximumSupplyVoltage": 4.75})");
+    json p = good_analog_io();
+    aio_electrical(p)["supply"] = bad_supply;
+    aio_electrical(p)["adc"]["supply"] = bad_supply;
+    aio_electrical(p)["dac"]["supply"] = bad_supply;
+    const Verdict v = V.validate(p);
+    CHECK(aio_halves(v, "ANA_SUPPLY") == Halves{Half::None, Half::Adc, Half::Dac});
+    CHECK(aio_halves(v, "AIO_FACT_TWO_HOMES") == Halves{Half::None});
+
+    // A part-level finding beside a half's finding of another code.
+    json q = good_analog_io();
+    aio_electrical(q)["referenceVoltage"] = json::parse(R"({"nominal": 50.0})");
+    aio_electrical(q)["dac"]["resolution"] = 0;
+    const Verdict vq = V.validate(q);
+    CHECK(aio_halves(vq, "CONV_VREF") == Halves{Half::None});
+    CHECK(aio_halves(vq, "CONV_RES") == Halves{Half::Dac});
+    CHECK(aio_count_half(vq, Half::Adc) == 0);
+
+    // The bare (un-wrapped) AAS shape carries the half too.
+    json bare = {{"analogInputOutput", q["analog"]["analogInputOutput"]}};
+    CHECK(aio_halves(V.validate(bare), "CONV_RES") == Halves{Half::Dac});
+
+    // A standalone adc and a standalone dac record: the same violation, no half.
+    for (const char* family : {"adc", "dac"}) {
+        INFO(family);
+        json elec = aio_electrical(q)[family];
+        elec["resolution"] = 64;
+        const Verdict vs = V.validate(standalone_converter(family, elec));
+        CHECK(aio_halves(vs, "CONV_RES") == Halves{Half::None});
+        CHECK(aio_count_half(vs, Half::None) == vs.findings.size());
+    }
+
+    // Another analog family and a non-analog family: no half either.
+    json sw = json::parse(R"json({"analog": {"analogSwitch": {"manufacturerInfo": {
+      "name": "X", "reference": "SW", "datasheetInfo": {
+        "part": {"partNumber": "SW"},
+        "electrical": {"switchConfiguration": "SPDT", "onResistance": 50.0,
+                       "offLeakageCurrent": 0.05},
+        "provenance": [{"source": "manufacturerDatasheet"}]}}}}})json");
+    CHECK(aio_halves(V.validate(sw), "SW_LEAK") == Halves{Half::None});
+    json cap = json::parse(R"json({"capacitor": {"manufacturerInfo": {
+      "reference": "MLCC123456", "datasheetInfo": {
+        "part": {"technology": "ceramic-class-2"},
+        "electrical": {"capacitance": {"nominal": 1e-7}, "ratedVoltage": 50.0},
+        "provenance": [{"source": "manufacturerDatasheet"}]}}}})json");
+    const Verdict vcap = V.validate(cap);
+    CHECK(aio_halves(vcap, "GEN_FABRICATED_MPN") == Halves{Half::None});
+    CHECK(aio_count_half(vcap, Half::None) == vcap.findings.size());
+
+    // The enum's fixed names, as a serializer writes them.
+    CHECK(std::string(to_string(Half::None)) == "none");
+    CHECK(std::string(to_string(Half::Adc)) == "adc");
+    CHECK(std::string(to_string(Half::Dac)) == "dac");
 }
 
 TEST_CASE("AAS: an unknown analog family is still refused", "[analog][unknown-analog-family]") {

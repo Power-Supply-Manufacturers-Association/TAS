@@ -12,7 +12,9 @@ Three consumers must know the family:
   * the ingest gate: the family's own schema is loaded and applied (rule 6).
 
 The record is AAS example ad7569-analog-io.json (AD7569JN), read from the sibling AAS
-checkout. Findings are compared by code and severity, never by message text.
+checkout. Findings are compared by code and severity, never by message text, and the
+converter a finding concerns is read from the typed attribute `Finding.half`
+(`tas_validator.Half`: Adc, Dac, None_), never from the message either.
 """
 import copy
 import json
@@ -58,6 +60,15 @@ def standalone(family, block):
     body = copy.deepcopy(document()[FAMILY])
     body["manufacturerInfo"]["datasheetInfo"]["electrical"] = block
     return {"analog": {family: body}}
+
+
+# The typed half of a finding (tas_validator.Half), by the key of the half under electrical.
+HALF = {"adc": tas_validator.Half.Adc, "dac": tas_validator.Half.Dac}
+
+
+def halves(rec, code):
+    """The `half` of every finding with `code`, read from the enum attribute, sorted."""
+    return sorted(f.half for f in tas_validator.validate(rec).findings if f.code == code)
 
 
 def fired(rec):
@@ -107,6 +118,13 @@ def test_a_half_fires_the_code_of_its_standalone_family(half, key, value, code, 
     got_alone, got_combined = fired(alone), fired(combined)
     assert (code, severity) in {(c, s) for c, s, _, _ in got_alone}
     assert got_combined == got_alone
+    # the half's finding carries its half and is the only one that carries one;
+    # the standalone record's findings carry none
+    want = HALF[half]
+    assert halves(combined, code) == [want]
+    assert [f.half for f in tas_validator.validate(combined).findings if f.half] == [want]
+    assert halves(alone, code) == [tas_validator.Half.None_]
+    assert all(f.half is tas_validator.Half.None_ for f in tas_validator.validate(alone).findings)
 
 
 def test_part_level_supply_and_reference_get_the_converter_rules():
@@ -114,6 +132,69 @@ def test_part_level_supply_and_reference_get_the_converter_rules():
     electrical(rec)["supply"] = {"minimumSupplyVoltage": 5.25, "maximumSupplyVoltage": 4.75}
     electrical(rec)["referenceVoltage"] = {"nominal": 50.0}
     assert [(c, s) for c, s, _, _ in fired(rec)] == [("ANA_SUPPLY", "IMPOSSIBLE"), ("CONV_VREF", "IMPOSSIBLE")]
+    # findings about the part, not about one converter
+    assert halves(rec, "ANA_SUPPLY") == [tas_validator.Half.None_]
+    assert halves(rec, "CONV_VREF") == [tas_validator.Half.None_]
+
+
+# ---------------------------------------------------------------------------
+# Finding.half: which converter a finding concerns, as an enum
+# ---------------------------------------------------------------------------
+
+def test_half_tells_the_same_code_from_three_places_apart():
+    """The part's rail and each converter's rail, all three with minimum above maximum:
+    one code, one severity, one value. Only `half` says which is which."""
+    Half = tas_validator.Half
+    bad = {"minimumSupplyVoltage": 5.25, "maximumSupplyVoltage": 4.75}
+    rec = ad7569()
+    electrical(rec)["supply"] = dict(bad)
+    electrical(rec)["adc"]["supply"] = dict(bad)
+    electrical(rec)["dac"]["supply"] = dict(bad)
+    found = [f for f in tas_validator.validate(rec).findings if f.code == "ANA_SUPPLY"]
+    assert len({(f.code, f.severity, f.value, f.threshold) for f in found}) == 1
+    assert sorted(f.half for f in found) == sorted([Half.None_, Half.Adc, Half.Dac])
+    assert halves(rec, "AIO_FACT_TWO_HOMES") == [Half.None_]
+
+
+def test_half_is_none_outside_an_analog_io_half():
+    Half = tas_validator.Half
+    # a standalone adc and a standalone dac with the violation a half would carry
+    for family in ("adc", "dac"):
+        block = copy.deepcopy(electrical(ad7569())[family])
+        block["resolution"] = 64
+        v = tas_validator.validate(standalone(family, block))
+        assert [f.half for f in v.findings if f.code == "CONV_RES"] == [Half.None_]
+        assert all(f.half is Half.None_ for f in v.findings)
+    # a non-analog family
+    cap = {"capacitor": {"manufacturerInfo": {
+        "reference": "MLCC123456",
+        "datasheetInfo": {"part": {"technology": "ceramic-class-2"},
+                          "electrical": {"capacitance": {"nominal": 1e-7}, "ratedVoltage": 50.0},
+                          "provenance": [{"source": "manufacturerDatasheet"}]}}}}
+    v = tas_validator.validate(cap)
+    assert v.findings, "fixture no longer produces any finding"
+    assert all(f.half is Half.None_ for f in v.findings)
+
+
+def test_half_is_a_real_enum_with_fixed_names():
+    Half = tas_validator.Half
+    assert [(m.name, m.value) for m in Half] == [("None_", "none"), ("Adc", "adc"), ("Dac", "dac")]
+    rec = ad7569()
+    electrical(rec)["dac"]["resolution"] = 0
+    (f,) = [f for f in tas_validator.validate(rec).findings if f.code == "CONV_RES"]
+    assert isinstance(f.half, Half)
+    assert f.half is Half.Dac
+    assert f.half == Half.Dac and f.half != Half.Adc and f.half != Half.None_
+    assert f.half in {Half.Dac}
+    # a serializer writes the plain value, and reads it back to the same member
+    assert json.loads(json.dumps({"half": f.half})) == {"half": "dac"}
+    assert Half("dac") is Half.Dac
+    assert str(f.half) == "dac" and f"{f.half}" == "dac"
+    # `if f.half:` means "this finding concerns one half"
+    assert f.half and Half.Adc and not Half.None_
+    # read-only, like every other attribute of a finding
+    with pytest.raises(AttributeError):
+        f.half = Half.Adc
 
 
 @pytest.mark.parametrize("key", PART_LEVEL)
@@ -125,6 +206,7 @@ def test_a_fact_at_part_level_and_in_a_half_has_two_homes(key, half):
     el.setdefault("powerConsumption", 0.06)
     el[half][key] = copy.deepcopy(el[key])
     assert [(c, s) for c, s, _, _ in fired(rec)] == [("AIO_FACT_TWO_HOMES", "IMPOSSIBLE")]
+    assert halves(rec, "AIO_FACT_TWO_HOMES") == [tas_validator.Half.None_]
     # the same key in the halves only (per-converter layout) is one home each
     del el[key]
     el["adc" if half == "dac" else "dac"][key] = copy.deepcopy(el[half][key])

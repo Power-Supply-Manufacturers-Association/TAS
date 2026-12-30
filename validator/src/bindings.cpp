@@ -7,6 +7,8 @@
 //   v.findings         -> [Finding, ...]
 //   v.skipped          -> [str, ...]           (checks skipped for missing data)
 //   f.code, f.severity, f.component, f.reference, f.message, f.value, f.threshold
+//   f.half             -> tas_validator.Half  (Adc | Dac on a finding about one converter
+//                                               of an analogInputOutput record, else None_)
 //   tas_validator.check_codes() -> [str, ...]
 //   tas_validator.build_fingerprint() -> str   (ABT #397 staleness guard, see tools/check_freshness.py)
 //
@@ -108,6 +110,48 @@ class Severity(str, enum.Enum):
         return severity_cls(py::str(to_string(s)));
     };
 
+    // `Half`: which converter of an analogInputOutput record a finding concerns
+    // (tas::Half). Built the way Severity is, as a str-derived Python Enum with
+    // fixed names, so a consumer switches on a member and a serializer (json.dumps,
+    // a dict export) writes the plain value "adc" / "dac" / "none". `None` is a
+    // Python keyword, so that member is spelled None_ (its value is "none"). It is
+    // the one falsy member: `if f.half:` reads "this finding concerns one half",
+    // which a str-derived member would otherwise answer True for on every finding.
+    py::exec(R"py(
+import enum
+
+
+class Half(str, enum.Enum):
+    """The converter of an analogInputOutput record that a finding concerns.
+
+        f.half == tas_validator.Half.Adc    the finding is about the ADC half
+        f.half == tas_validator.Half.Dac    the finding is about the DAC half
+        f.half == tas_validator.Half.None_  anything else: the part as a whole,
+                                            or a record of any other family
+
+    Read the half from this attribute, never from the message text.
+    """
+
+    None_ = "none"
+    Adc = "adc"
+    Dac = "dac"
+
+    def __bool__(self):
+        return self is not Half.None_
+
+    def __str__(self):
+        return self.value
+
+    def __format__(self, spec):
+        return format(self.value, spec)
+
+    def __repr__(self):
+        return "<Half.%s>" % self.name
+)py",
+             m.attr("__dict__"));
+    const py::object half_cls = m.attr("Half");
+    auto to_half = [half_cls](Half h) { return half_cls(py::str(to_string(h))); };
+
     py::class_<Finding>(m, "Finding")
         .def_readonly("code", &Finding::code)
         .def_property_readonly("severity",
@@ -117,6 +161,7 @@ class Severity(str, enum.Enum):
         .def_readonly("message", &Finding::message)
         .def_readonly("value", &Finding::value)
         .def_readonly("threshold", &Finding::threshold)
+        .def_property_readonly("half", [to_half](const Finding& f) { return to_half(f.half); })
         .def("__repr__", [](const Finding& f) {
             return "<Finding " + std::string(to_string(f.severity)) + " " + f.code + ": " +
                    f.message + ">";

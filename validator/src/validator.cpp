@@ -21,6 +21,15 @@ const char* to_string(Severity s) {
     return "OK";
 }
 
+const char* to_string(Half h) {
+    switch (h) {
+        case Half::None: return "none";
+        case Half::Adc: return "adc";
+        case Half::Dac: return "dac";
+    }
+    throw std::logic_error("Half holds a value outside its enum");
+}
+
 namespace {
 
 // Foreign-component-noun contamination: a record filed under one family whose

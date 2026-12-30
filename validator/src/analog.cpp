@@ -253,18 +253,21 @@ void check_converter(const json& elec, const Ctx& ctx, std::vector<Finding>& out
 // part level. A record with a key in both places states one fact twice and no
 // reader can tell which of the two the converter runs from.
 void check_analog_io(const json& elec, const Ctx& ctx, std::vector<Finding>& out) {
-    static const char* const HALVES[] = {"adc", "dac"};
+    static const struct {
+        const char* key;  // the half's key under electrical
+        Half half;        // what a finding from that block carries as Finding::half
+    } HALVES[] = {{"adc", Half::Adc}, {"dac", Half::Dac}};
     static const char* const PART_LEVEL_KEYS[] = {"referenceSource", "referenceVoltage",
                                                   "digitalInterface", "supply",
                                                   "digitalSupplyVoltage", "powerConsumption"};
     if (!elec.is_object()) throw MalformedField("electrical is not an object");
-    for (const char* half : HALVES) {
-        const json* block = at(elec, half);
+    for (const auto& h : HALVES) {
+        const json* block = at(elec, h.key);
         if (block == nullptr || block->is_null())
-            throw MalformedField(std::string("electrical.") + half +
+            throw MalformedField(std::string("electrical.") + h.key +
                                  " is required on an analogInputOutput");
         if (!block->is_object())
-            throw MalformedField(std::string("electrical.") + half + " is not an object");
+            throw MalformedField(std::string("electrical.") + h.key + " is not an object");
     }
 
     // The blocks printed once for the part.
@@ -274,10 +277,10 @@ void check_analog_io(const json& elec, const Ctx& ctx, std::vector<Finding>& out
         if (!elec.contains(key)) continue;
         int homes = 1;
         std::string also;
-        for (const char* half : HALVES)
-            if (elec[half].contains(key)) {
+        for (const auto& h : HALVES)
+            if (elec[h.key].contains(key)) {
                 ++homes;
-                also += std::string(also.empty() ? "" : " and ") + "electrical." + half;
+                also += std::string(also.empty() ? "" : " and ") + "electrical." + h.key;
             }
         if (homes > 1)
             emit(out, ctx, "AIO_FACT_TWO_HOMES", Severity::Impossible, static_cast<double>(homes),
@@ -285,13 +288,15 @@ void check_analog_io(const json& elec, const Ctx& ctx, std::vector<Finding>& out
                         "; a key stored for the whole part is not repeated in a half");
     }
 
-    // Each half on its own block. The findings keep the converter codes; the
-    // message is prefixed with the half so a reader can tell the two apart.
-    for (const char* half : HALVES) {
+    // Each half on its own block. The findings keep the converter codes and carry
+    // the half as Finding::half, the field a consumer reads; the message is
+    // prefixed with the half too, for a person reading it.
+    for (const auto& h : HALVES) {
         std::vector<Finding> found;
-        check_converter(elec[half], ctx, found);
+        check_converter(elec[h.key], ctx, found);
         for (auto& f : found) {
-            f.message = std::string(half) + " half: " + f.message;
+            f.half = h.half;
+            f.message = std::string(h.key) + " half: " + f.message;
             out.push_back(std::move(f));
         }
     }

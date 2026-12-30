@@ -56,7 +56,7 @@ each `data/*.ndjson`.
 import tas_validator
 v = tas_validator.validate(record)   # record: dict OR JSON string
 v.valid       # bool — False iff any IMPOSSIBLE finding
-v.findings    # list of Finding: .code .severity .component .reference .message .value .threshold
+v.findings    # list of Finding: .code .severity .component .reference .message .value .threshold .half
 v.skipped     # list of check codes skipped because required input data was absent
 v.completeness  # fraction of the family's core datasheet fields present, or -1.0
                 # for a family with NO manifest (the AAS integrator and summer
@@ -93,6 +93,30 @@ every record and "do we have any impossible parts?" answered "no" vacuously.
 The str mixin is deliberate: a pure enum fixes that spelling and breaks the
 other one, producing the same silent false pass for every consumer written
 against the string.
+
+### `Finding.half`
+
+An AAS `analogInputOutput` record is one package with an ADC and a DAC, and each
+converter is judged by the checks of the standalone `adc` / `dac` family, so one
+code can fire once per converter (and once more for a block the sheet prints for
+the whole part). `half` says which converter a finding concerns. It is a member
+of `tas_validator.Half`, a str-derived enum with fixed names (C++: `tas::Half`,
+a member of `tas::Finding`):
+
+```python
+f.half == tas_validator.Half.Adc     # a finding about the ADC half      (value "adc")
+f.half == tas_validator.Half.Dac     # a finding about the DAC half      (value "dac")
+f.half == tas_validator.Half.None_   # everything else                   (value "none")
+```
+
+`None_` (`None` is a Python keyword) is what every finding outside a half carries:
+a finding about the part as a whole (its part-level supply or reference,
+`AIO_FACT_TWO_HOMES`, the record-level `GEN_*` findings) and every finding of
+every other family, a standalone `adc` or `dac` included. It is the one falsy
+member, so `if f.half:` reads "this finding concerns one half". `json.dumps`
+writes the plain value. The message of such a finding still starts with
+"adc half: " / "dac half: " for a person reading it; a consumer reads `half`,
+never the message.
 
 ### Dispatch
 

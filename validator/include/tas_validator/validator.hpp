@@ -23,6 +23,17 @@ enum class Severity { Ok, Suspicious, Impossible };
 
 const char* to_string(Severity s);
 
+// Which converter of an AAS analogInputOutput record a finding concerns. Such a
+// record holds an ADC and a DAC, and each is judged by the checks of the
+// standalone family (see check_analog_io in analog.cpp), so the same code can
+// fire once per converter. A consumer tells the two apart by this field, never
+// by the message text. None on everything else: a finding about the part as a
+// whole (its part-level blocks, AIO_FACT_TWO_HOMES, the record-level GEN_*
+// findings) and every finding of every other family.
+enum class Half { None, Adc, Dac };
+
+const char* to_string(Half h);  // "none" | "adc" | "dac"; throws on a value outside the enum
+
 struct Finding {
     std::string code;       // stable check id, e.g. "MAG_ENERGY_DENSITY"
     Severity severity = Severity::Ok;
@@ -31,6 +42,7 @@ struct Finding {
     std::string message;    // human-readable explanation
     double value = 0.0;     // the computed quantity that tripped the check
     double threshold = 0.0; // the bound it violated (0 if not applicable)
+    Half half = Half::None; // analogInputOutput only: the converter the finding concerns
 };
 
 struct Verdict {
