@@ -35,6 +35,12 @@ void check_igbts(const json& datasheet, const Ctx& ctx, std::vector<Finding>& ou
     // flowing, the case is hotter than the heatsink, so a rating at T_H = x is never
     // above the rating at T_C = x; the ceiling is a magnitude bound and holds for a
     // T_J-referred rating too). Its message says T_H / T_J, never Tc. A case-25 C check must use case_rating_at_25c().
+    // A point WITHOUT a temperature (SAS 126f669, a package limit printed in a footnote)
+    // and a silicon- or package-limited point (limitedBy) are checked the same way, for
+    // the same reason: both checks bound a printed current figure whatever its
+    // condition or kind. Neither needs the temperature, so nothing here reads one that
+    // is absent. A silicon / package pair at one temperature is two figures, each
+    // bounded by itself; they are never compared with each other.
     const json* Ic_field = at(*elec, "continuousCollectorCurrent");
     const bool Ic_listed = Ic_field != nullptr && Ic_field->is_array();
     const auto Ic_points = current_rating_points(Ic_field, "continuousCollectorCurrent");
@@ -49,12 +55,23 @@ void check_igbts(const json& datasheet, const Ctx& ctx, std::vector<Finding>& ou
         std::string at_tc;  // a bare number keeps its message unchanged
         if (Ic_listed) {
             std::ostringstream os;
-            switch (pt.reference) {
-                case RatingReference::Case: os << " at Tc="; break;
-                case RatingReference::Heatsink: os << " at T_H="; break;
-                case RatingReference::Junction: os << " at T_J="; break;
+            if (pt.temperature) {
+                switch (pt.reference) {
+                    case RatingReference::Case: os << " at Tc="; break;
+                    case RatingReference::Heatsink: os << " at T_H="; break;
+                    case RatingReference::Junction: os << " at T_J="; break;
+                }
+                os << *pt.temperature << " C";
+            } else {
+                // SAS 126f669: a figure the sheet prints with no temperature. Nothing
+                // is put in its place; the message says so.
+                os << " without temperature";
             }
-            os << pt.temperature << " C";
+            switch (pt.limit) {
+                case RatingLimit::Unlabelled: break;
+                case RatingLimit::Silicon: os << " (silicon-limited)"; break;
+                case RatingLimit::Package: os << " (package-limited)"; break;
+            }
             at_tc = os.str();
         }
         if (Ic <= 0)

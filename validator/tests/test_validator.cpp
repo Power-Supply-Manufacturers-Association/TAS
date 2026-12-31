@@ -928,7 +928,7 @@ TEST_CASE("IGBT: case_rated_points reads both branches and refuses a malformed p
     CHECK(case_rated_points(&absent, "ic").empty());
     CHECK(case_rated_points(nullptr, "ic").empty());
 
-    for (const char* bad : {R"([])", R"([{"value":50}])", R"([{"temperature":95}])",
+    for (const char* bad : {R"([])", R"([{"temperature":95}])",
                             R"([{"value":"50","temperature":95}])",
                             R"([{"value":50,"temperature":"95"}])",
                             R"([{"value":true,"temperature":95}])", R"([50])",
@@ -937,11 +937,21 @@ TEST_CASE("IGBT: case_rated_points reads both branches and refuses a malformed p
         CHECK_THROWS_AS(case_rated_points(&b, "ic"), MalformedField);
     }
 
-    // ...and through the validator: a malformed point is a typed error, never a pass.
+    // REVERSED CASE (SAS 126f669; Alf 2026-12-31, "Reverse that one assertion"): the point
+    // without a temperature, [{"value":50}], stood in the list above and had to throw. The
+    // schema now defines it as a figure the sheet prints with no temperature, so it is
+    // accepted and skipped: it is no case-rated point and never the 25 C rating...
+    json no_temperature = json::parse(R"([{"value":50}])");
+    CHECK(case_rated_points(&no_temperature, "ic").empty());
+    CHECK_FALSE(case_rating_at_25c(&no_temperature, "ic").has_value());
+
+    // ...and through the validator: the same point is read, not thrown. (That a malformed
+    // point is a typed error through the validator is asserted on [{"temperature":95}] in
+    // the [currentRatingKinds] tests.)
     json p = json::parse(R"json({"semiconductor":{"igbt":{"manufacturerInfo":{
       "reference":"X","datasheetInfo":{"electrical":{"collectorEmitterVoltage":1200,
         "continuousCollectorCurrent":[{"value":50}]}}}}}})json");
-    CHECK_THROWS_AS(V.validate(p), MalformedField);
+    CHECK_NOTHROW(V.validate(p));
 }
 
 // A 0-ohm jumper (resistance == 0) is a real part, not a violation.
@@ -10897,3 +10907,483 @@ TEST_CASE("PRT_PZ_RATING_TEMPERATURE: the temperature of the hold rating, both g
     CHECK(pz_skipped(none, c));
     CHECK_FALSE(has_code(none, c));
 }
+
+// ============================================================================================
+// [currentRatingKinds] -- SAS 126f669: currentRatingPoint.limitedBy (silicon | package) and
+// the point without a temperature, in MOSFET continuousDrainCurrent / IGBT
+// continuousCollectorCurrent.
+//
+// Reader rule (Alf 2026-12-31, "The lowest applicable figure (Recommended)"): the 25 C
+// continuous rating is the smallest MAGNITUDE among the case points at 25 C and any
+// PACKAGE-limited point printed without a temperature. A point without temperature is never
+// a 25 C point by itself and never throws; an unlabelled or silicon point without temperature
+// takes no part.
+//
+// Printed figures used: onsemi FDB016N04AL7 (SAS example 34: 306 A silicon at T_C = 25 C,
+// 216 A silicon at 100 C, 160 A package at 25 C, I_DM 1224 A), AOS AOT1404L (SAS example 35:
+// 220 A at 25 C, 157 A at 100 C, note G "limited by package is 120A", I_DM 500 A), onsemi
+// FDB8870 (160 A at T_C = 25 C, note 1 "Package current limitation is 80A"), onsemi FDB088N08
+// (silicon 85 A, package 120 A at 25 C). A `pulsedDrainCurrent` written by a test below is a
+// PROBE, not a printed figure: MOS_IPULSE_VS_IDC reports the 25 C rating it compared with as
+// the finding's threshold, which is how these tests read the reader rule's value through
+// validate(). The IGBT record is synthetic (the shape Infineon prints as "value limited by
+// bondwire"), not a datasheet.
+//
+// Each rule has a passing record and a failing mutation of exactly that rule. Assertions are
+// on codes, severities, exception types and values, never on message text.
+// ============================================================================================
+namespace {
+
+json crk_list(const char* points) { return json::parse(points); }
+
+const char* const CRK_FDB016 = R"([{"value":306,"temperature":25,"limitedBy":"silicon"},
+                                    {"value":216,"temperature":100,"limitedBy":"silicon"},
+                                    {"value":160,"temperature":25,"limitedBy":"package"}])";
+const char* const CRK_FDB8870 = R"([{"value":160,"temperature":25},
+                                     {"value":80,"limitedBy":"package"}])";
+const char* const CRK_AOT1404L = R"([{"value":220,"temperature":25},
+                                      {"value":157,"temperature":100},
+                                      {"value":120,"limitedBy":"package"}])";
+const char* const CRK_FDB088N08 = R"([{"value":85,"temperature":25,"limitedBy":"silicon"},
+                                       {"value":120,"temperature":25,"limitedBy":"package"}])";
+
+std::optional<double> crk_rating(const char* points) {
+    const json l = crk_list(points);
+    return case_rating_at_25c(&l, "continuousDrainCurrent");
+}
+
+// onsemi FDB8870 with only the figures quoted above.
+json crk_fdb8870() {
+    return json::parse(std::string(R"({"semiconductor":{"mosfet":{"manufacturerInfo":{
+      "name":"onsemi","reference":"FDB8870","datasheetInfo":{"part":{"partNumber":"FDB8870",
+      "subType":"nChannel"},"electrical":{"continuousDrainCurrent":)") + CRK_FDB8870 + "}}}}}}");
+}
+json crk_fdb016() { return sas_example("34_mosfet_silicon_and_package_limit_fdb016n04al7.json"); }
+json crk_aot1404l() {
+    return sas_example("35_mosfet_package_limit_without_temperature_aot1404l.json");
+}
+json& crk_el(json& p) {
+    return p["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"];
+}
+json& crk_idc(json& p) { return crk_el(p)["continuousDrainCurrent"]; }
+
+const Finding* crk_find(const Verdict& v, const std::string& code) {
+    for (const Finding& f : v.findings)
+        if (f.code == code) return &f;
+    return nullptr;
+}
+bool crk_skipped(const Verdict& v, const std::string& code) {
+    return std::find(v.skipped.begin(), v.skipped.end(), code) != v.skipped.end();
+}
+const char* const CRK_CASE_25C_CODES[] = {"MOS_IPULSE_VS_IDC", "MOS_IDC_VS_THERMAL",
+                                          "MOS_PD_VS_IDC", "MOS_AMB_ABOVE_CASE",
+                                          "MOS_TA_IN_TC_FIELD"};
+
+// The 25 C rating validate() used, read off MOS_IPULSE_VS_IDC with a 1 A pulse probe (below
+// every rating, so the check fires and names what it compared with). nullopt = no finding.
+std::optional<double> crk_rating_through_validate(json p) {
+    crk_el(p)["pulsedDrainCurrent"] = 1.0;
+    const Verdict v = V.validate(p);
+    const Finding* f = crk_find(v, "MOS_IPULSE_VS_IDC");
+    if (f == nullptr) return std::nullopt;
+    REQUIRE(f->severity == Severity::Impossible);
+    return f->threshold;
+}
+
+json crk_igbt(const char* points) {
+    return json::parse(std::string(R"({"semiconductor":{"igbt":{"manufacturerInfo":{
+      "reference":"TEST-IGBT-BONDWIRE","datasheetInfo":{"electrical":{
+      "collectorEmitterVoltage":600,"continuousCollectorCurrent":)") + points + "}}}}}}");
+}
+
+}  // namespace
+
+TEST_CASE("currentRatingKinds: limitedBy and a missing temperature are parsed point for point",
+          "[currentRatingKinds]") {
+    const json fdb016 = crk_list(CRK_FDB016);
+    const auto p = current_rating_points(&fdb016, "id");
+    REQUIRE(p.size() == 3);
+    CHECK(p[0].value == 306.0);
+    CHECK(p[0].temperature == std::optional<double>(25.0));
+    CHECK(p[0].limit == RatingLimit::Silicon);
+    CHECK(p[1].value == 216.0);
+    CHECK(p[1].temperature == std::optional<double>(100.0));
+    CHECK(p[1].limit == RatingLimit::Silicon);
+    CHECK(p[2].value == 160.0);
+    CHECK(p[2].temperature == std::optional<double>(25.0));
+    CHECK(p[2].limit == RatingLimit::Package);
+    for (const auto& pt : p) CHECK(pt.reference == RatingReference::Case);
+
+    // AOT1404L: the package limit has NO temperature; none is put in its place.
+    const json aot = crk_list(CRK_AOT1404L);
+    const auto q = current_rating_points(&aot, "id");
+    REQUIRE(q.size() == 3);
+    CHECK(q[0].limit == RatingLimit::Unlabelled);
+    CHECK(q[0].temperature == std::optional<double>(25.0));
+    CHECK(q[1].limit == RatingLimit::Unlabelled);
+    CHECK(q[2].value == 120.0);
+    CHECK_FALSE(q[2].temperature.has_value());
+    CHECK(q[2].limit == RatingLimit::Package);
+
+    // The bare number stays one unlabelled case point at 25 C.
+    const json bare = json::parse("75");
+    const auto b = current_rating_points(&bare, "id");
+    REQUIRE(b.size() == 1);
+    CHECK(b[0].temperature == std::optional<double>(25.0));
+    CHECK(b[0].reference == RatingReference::Case);
+    CHECK(b[0].limit == RatingLimit::Unlabelled);
+}
+
+TEST_CASE("currentRatingKinds: case_rated_points keeps the kind and leaves out a point "
+          "without temperature",
+          "[currentRatingKinds]") {
+    // A silicon / package pair at one case temperature is two points of different kind.
+    const json fdb016 = crk_list(CRK_FDB016);
+    const auto c = case_rated_points(&fdb016, "id");
+    REQUIRE(c.size() == 3);
+    CHECK(c[0].temperature == 25.0);
+    CHECK(c[0].limit == RatingLimit::Silicon);
+    CHECK(c[2].temperature == 25.0);
+    CHECK(c[2].limit == RatingLimit::Package);
+    CHECK(c[2].value == 160.0);
+    // A point without temperature states no case temperature: it is not a case-rated point.
+    const json aot = crk_list(CRK_AOT1404L);
+    const auto d = case_rated_points(&aot, "id");
+    REQUIRE(d.size() == 2);
+    CHECK(d[0].value == 220.0);
+    CHECK(d[1].value == 157.0);
+    CHECK(d[1].temperature == 100.0);
+}
+
+TEST_CASE("currentRatingKinds: a malformed limitedBy / reference / temperature is a typed error",
+          "[currentRatingKinds]") {
+    // Valid, each one the unmutated form of a refused list below.
+    for (const char* good : {R"([{"value":160,"temperature":25,"limitedBy":"package"}])",
+                             R"([{"value":160,"temperature":25,"limitedBy":"silicon"}])",
+                             R"([{"value":80,"limitedBy":"package"}])",
+                             R"([{"value":80,"limitedBy":"silicon"}])",
+                             R"([{"value":80}])",
+                             R"([{"value":80,"temperature":25,"reference":"case"}])"}) {
+        const json g = json::parse(good);
+        INFO(good);
+        CHECK_NOTHROW(current_rating_points(&g, "id"));
+        CHECK_NOTHROW(case_rating_at_25c(&g, "id"));
+        CHECK_NOTHROW(case_rated_points(&g, "id"));
+    }
+    for (const char* bad : {
+             // limitedBy outside the closed enum (a bond-wire limit is written "package")
+             R"([{"value":160,"temperature":25,"limitedBy":"bondwire"}])",
+             R"([{"value":160,"temperature":25,"limitedBy":"Package"}])",
+             R"([{"value":160,"temperature":25,"limitedBy":""}])",
+             R"([{"value":160,"temperature":25,"limitedBy":null}])",
+             R"([{"value":160,"temperature":25,"limitedBy":1}])",
+             R"([{"value":80,"limitedBy":"wire"}])",
+             // a reference stands only beside a temperature
+             R"([{"value":80,"reference":"case"}])",
+             R"([{"value":80,"limitedBy":"package","reference":"case"}])",
+             R"([{"value":80,"limitedBy":"package","reference":"heatsink"}])",
+             // absent is "no temperature"; present and not a number is still malformed
+             R"([{"value":80,"temperature":null,"limitedBy":"package"}])",
+             R"([{"value":80,"temperature":"25","limitedBy":"package"}])",
+             // the value stays required on every shape
+             R"([{"limitedBy":"package"}])", R"([{"temperature":25,"limitedBy":"silicon"}])"}) {
+        const json b = json::parse(bad);
+        INFO(bad);
+        CHECK_THROWS_AS(current_rating_points(&b, "id"), MalformedField);
+        CHECK_THROWS_AS(case_rating_at_25c(&b, "id"), MalformedField);
+        CHECK_THROWS_AS(case_rated_points(&b, "id"), MalformedField);
+    }
+}
+
+TEST_CASE("currentRatingKinds: the 25 C rating is the lowest applicable figure",
+          "[currentRatingKinds]") {
+    // The three sheets.
+    CHECK(crk_rating(CRK_FDB016) == std::optional<double>(160.0));    // 306 silicon, 160 package
+    CHECK(crk_rating(CRK_FDB8870) == std::optional<double>(80.0));    // 160 at 25 C, 80 package
+    CHECK(crk_rating(CRK_AOT1404L) == std::optional<double>(120.0));  // 220 at 25 C, 120 package
+    // The kind is never inferred from the values: FDB088N08's package figure (120 A) is ABOVE
+    // its silicon figure (85 A). No contradiction; the lowest applicable figure is 85.
+    CHECK(crk_rating(CRK_FDB088N08) == std::optional<double>(85.0));
+
+    // Mutations of FDB8870, one rule each.
+    // (a) only a PACKAGE figure without temperature caps the rating: silicon / unlabelled do not.
+    CHECK(crk_rating(R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"silicon"}])") ==
+          std::optional<double>(160.0));
+    CHECK(crk_rating(R"([{"value":160,"temperature":25},{"value":80}])") ==
+          std::optional<double>(160.0));
+    // (b) a package figure without temperature ABOVE the 25 C figure changes nothing.
+    CHECK(crk_rating(R"([{"value":160,"temperature":25},{"value":200,"limitedBy":"package"}])") ==
+          std::optional<double>(160.0));
+    // (c) a point without temperature is never a 25 C point by itself: without a case point
+    //     at 25 C there is no 25 C rating, whatever the list holds.
+    CHECK_FALSE(crk_rating(R"([{"value":80,"limitedBy":"package"}])").has_value());
+    CHECK_FALSE(crk_rating(R"([{"value":80}])").has_value());
+    CHECK_FALSE(crk_rating(R"([{"value":157,"temperature":100},{"value":80,"limitedBy":"package"}])")
+                    .has_value());
+
+    // Mutations of FDB016N04AL7.
+    // (d) without its package point the rating is the silicon figure.
+    CHECK(crk_rating(R"([{"value":306,"temperature":25,"limitedBy":"silicon"},
+                          {"value":216,"temperature":100,"limitedBy":"silicon"}])") ==
+          std::optional<double>(306.0));
+    // (e) a package figure at ANOTHER case temperature is not a 25 C figure.
+    CHECK(crk_rating(R"([{"value":306,"temperature":25,"limitedBy":"silicon"},
+                          {"value":160,"temperature":100,"limitedBy":"package"}])") ==
+          std::optional<double>(306.0));
+    // (f) a heatsink- or junction-referred figure at 25 C is not a case figure, labelled or not.
+    CHECK(crk_rating(R"([{"value":306,"temperature":25,"limitedBy":"silicon"},
+                          {"value":160,"temperature":25,"limitedBy":"package","reference":"heatsink"}])") ==
+          std::optional<double>(306.0));
+    CHECK(crk_rating(R"([{"value":306,"temperature":25,"limitedBy":"silicon"},
+                          {"value":160,"temperature":25,"limitedBy":"package","reference":"junction"}])") ==
+          std::optional<double>(306.0));
+    // (g) an unlabelled 25 C figure beside the two labelled ones takes part like them.
+    CHECK(crk_rating(R"([{"value":306,"temperature":25,"limitedBy":"silicon"},
+                          {"value":160,"temperature":25,"limitedBy":"package"},
+                          {"value":140,"temperature":25}])") == std::optional<double>(140.0));
+
+    // Smallest MAGNITUDE, printed sign kept (a P-channel part prints its ratings negative).
+    CHECK(crk_rating(R"([{"value":-60,"temperature":25,"limitedBy":"silicon"},
+                          {"value":-40,"temperature":25,"limitedBy":"package"}])") ==
+          std::optional<double>(-40.0));
+    CHECK(crk_rating(R"([{"value":-60,"temperature":25},{"value":-35,"limitedBy":"package"}])") ==
+          std::optional<double>(-35.0));
+    CHECK(crk_rating(R"([{"value":-60,"temperature":25},{"value":-80,"limitedBy":"package"}])") ==
+          std::optional<double>(-60.0));
+}
+
+TEST_CASE("currentRatingKinds: two figures of one kind for one condition that differ are a "
+          "contradiction; a silicon / package pair is not",
+          "[currentRatingKinds]") {
+    // Pairs: two kinds at one temperature, at 25 C and elsewhere, whichever is larger.
+    for (const char* pair : {CRK_FDB016, CRK_FDB088N08,
+                             R"([{"value":216,"temperature":100,"limitedBy":"silicon"},
+                                 {"value":160,"temperature":100,"limitedBy":"package"}])",
+                             R"([{"value":216,"temperature":100,"limitedBy":"silicon"},
+                                 {"value":200,"temperature":100}])",
+                             // one kind, two conditions: case and heatsink at one temperature
+                             R"([{"value":216,"temperature":100,"limitedBy":"silicon"},
+                                 {"value":200,"temperature":100,"limitedBy":"silicon","reference":"heatsink"}])",
+                             // without temperature: one of each kind
+                             R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"package"},
+                                 {"value":90,"limitedBy":"silicon"},{"value":95}])",
+                             // a figure with and one without temperature are two conditions
+                             R"([{"value":160,"temperature":25,"limitedBy":"package"},
+                                 {"value":80,"limitedBy":"package"}])"}) {
+        const json l = json::parse(pair);
+        INFO(pair);
+        CHECK_NOTHROW(current_rating_points(&l, "id"));
+        CHECK_NOTHROW(case_rating_at_25c(&l, "id"));
+    }
+    // The same lists with the second figure given the FIRST one's kind and condition.
+    for (const char* clash : {
+             R"([{"value":306,"temperature":25,"limitedBy":"silicon"},
+                 {"value":160,"temperature":25,"limitedBy":"silicon"}])",
+             R"([{"value":85,"temperature":25,"limitedBy":"package"},
+                 {"value":120,"temperature":25,"limitedBy":"package"}])",
+             // not only at 25 C: any temperature
+             R"([{"value":216,"temperature":100,"limitedBy":"silicon"},
+                 {"value":160,"temperature":100,"limitedBy":"silicon"}])",
+             R"([{"value":216,"temperature":100},{"value":200,"temperature":100,"reference":"case"}])",
+             R"([{"value":216,"temperature":100,"limitedBy":"silicon","reference":"heatsink"},
+                 {"value":200,"temperature":100,"limitedBy":"silicon","reference":"heatsink"}])",
+             // and among the figures without temperature
+             R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"package"},
+                 {"value":90,"limitedBy":"package"}])",
+             R"([{"value":160,"temperature":25},{"value":80},{"value":95}])"}) {
+        const json l = json::parse(clash);
+        INFO(clash);
+        CHECK_THROWS_AS(current_rating_points(&l, "id"), MalformedField);
+        CHECK_THROWS_AS(case_rating_at_25c(&l, "id"), MalformedField);
+    }
+}
+
+TEST_CASE("currentRatingKinds: validate() takes the lowest applicable figure as the MOSFET's "
+          "25 C rating",
+          "[currentRatingKinds]") {
+    // FDB8870: 160 A at 25 C, package limit 80 A without temperature -> 80 A.
+    CHECK(crk_rating_through_validate(crk_fdb8870()) == std::optional<double>(80.0));
+    {
+        // A 100 A pulse probe sits between the two figures: at 80 A the check is quiet...
+        json p = crk_fdb8870();
+        crk_el(p)["pulsedDrainCurrent"] = 100.0;
+        const Verdict ok = V.validate(p);
+        CHECK_FALSE(has_code(ok, "MOS_IPULSE_VS_IDC"));
+        for (const char* c : CRK_CASE_25C_CODES) CHECK_FALSE(crk_skipped(ok, c));
+        // ...and with exactly the package label taken away (a silicon, then an unlabelled
+        // figure without temperature takes no part) the rating is 160 A and the check fires.
+        for (const char* kind : {R"("silicon")", ""}) {
+            json m = p;
+            if (std::string(kind).empty()) crk_idc(m)[1].erase("limitedBy");
+            else crk_idc(m)[1]["limitedBy"] = json::parse(kind);
+            const Verdict bad = V.validate(m);
+            CHECK(has(bad, "MOS_IPULSE_VS_IDC", Severity::Impossible));
+            const Finding* f = crk_find(bad, "MOS_IPULSE_VS_IDC");
+            REQUIRE(f != nullptr);
+            CHECK(f->threshold == 160.0);
+            CHECK(f->value == 100.0);
+        }
+    }
+
+    // FDB016N04AL7 (SAS example 34): 306 A silicon and 160 A package at 25 C -> 160 A.
+    {
+        const json real = crk_fdb016();
+        Verdict v;
+        REQUIRE_NOTHROW(v = V.validate(real));
+        CHECK_FALSE(has_code(v, "MOS_IPULSE_VS_IDC"));  // I_DM 1224 A, above either figure
+        for (const char* c : CRK_CASE_25C_CODES) CHECK_FALSE(crk_skipped(v, c));
+        CHECK(crk_rating_through_validate(real) == std::optional<double>(160.0));
+        json p = real;
+        crk_el(p)["pulsedDrainCurrent"] = 200.0;  // probe between 160 and 306
+        CHECK_FALSE(has_code(V.validate(p), "MOS_IPULSE_VS_IDC"));
+        json m = p;
+        crk_idc(m).erase(2);  // exactly the package point removed
+        const Verdict bad = V.validate(m);
+        CHECK(has(bad, "MOS_IPULSE_VS_IDC", Severity::Impossible));
+        REQUIRE(crk_find(bad, "MOS_IPULSE_VS_IDC") != nullptr);
+        CHECK(crk_find(bad, "MOS_IPULSE_VS_IDC")->threshold == 306.0);
+    }
+
+    // AOT1404L (SAS example 35): 220 A at 25 C, 157 A at 100 C, package limit 120 A -> 120 A.
+    {
+        const json real = crk_aot1404l();
+        Verdict v;
+        REQUIRE_NOTHROW(v = V.validate(real));
+        CHECK_FALSE(has_code(v, "MOS_IPULSE_VS_IDC"));  // I_DM 500 A
+        for (const char* c : CRK_CASE_25C_CODES) CHECK_FALSE(crk_skipped(v, c));
+        CHECK(crk_rating_through_validate(real) == std::optional<double>(120.0));
+        json p = real;
+        crk_el(p)["pulsedDrainCurrent"] = 150.0;  // probe between 120 and 220
+        CHECK_FALSE(has_code(V.validate(p), "MOS_IPULSE_VS_IDC"));
+        json m = p;
+        crk_idc(m)[2].erase("limitedBy");  // exactly the label removed
+        const Verdict bad = V.validate(m);
+        CHECK(has(bad, "MOS_IPULSE_VS_IDC", Severity::Impossible));
+        REQUIRE(crk_find(bad, "MOS_IPULSE_VS_IDC") != nullptr);
+        CHECK(crk_find(bad, "MOS_IPULSE_VS_IDC")->threshold == 220.0);
+    }
+
+    // FDB088N08's figures: package (120 A) above silicon (85 A) is no finding of any kind.
+    {
+        json p = crk_fdb8870();
+        crk_idc(p) = crk_list(CRK_FDB088N08);
+        Verdict v;
+        REQUIRE_NOTHROW(v = V.validate(p));
+        CHECK(v.valid);
+        for (const char* c : CRK_CASE_25C_CODES) CHECK_FALSE(has_code(v, c));
+        CHECK(crk_rating_through_validate(p) == std::optional<double>(85.0));
+    }
+}
+
+TEST_CASE("currentRatingKinds: a MOSFET list without a 25 C case point is read, skipped for "
+          "the 25 C checks and never thrown",
+          "[currentRatingKinds]") {
+    // Only figures without temperature: no 25 C rating, so the checks that need one are named
+    // as skipped; the 1 A probe that fires on every rated record stays quiet.
+    for (const char* only : {R"([{"value":80,"limitedBy":"package"}])", R"([{"value":80}])",
+                             R"([{"value":80,"limitedBy":"silicon"}])"}) {
+        json p = crk_fdb8870();
+        crk_idc(p) = crk_list(only);
+        crk_el(p)["pulsedDrainCurrent"] = 1.0;
+        INFO(only);
+        Verdict v;
+        REQUIRE_NOTHROW(v = V.validate(p));
+        CHECK_FALSE(has_code(v, "MOS_IPULSE_VS_IDC"));
+        for (const char* c : CRK_CASE_25C_CODES) CHECK(crk_skipped(v, c));
+    }
+    // The counter-case: the same record WITH its 25 C case point is rated and checked.
+    {
+        json p = crk_fdb8870();
+        crk_el(p)["pulsedDrainCurrent"] = 1.0;
+        const Verdict v = V.validate(p);
+        CHECK(has(v, "MOS_IPULSE_VS_IDC", Severity::Impossible));
+        for (const char* c : CRK_CASE_25C_CODES) CHECK_FALSE(crk_skipped(v, c));
+    }
+    // Malformed points stay typed errors through the validator, never a pass.
+    for (const char* bad : {R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"bondwire"}])",
+                            R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"package","reference":"case"}])",
+                            R"([{"value":160,"temperature":25},{"value":80,"limitedBy":"package"},
+                                {"value":90,"limitedBy":"package"}])",
+                            R"([{"value":216,"temperature":100,"limitedBy":"silicon"},
+                                {"value":160,"temperature":100,"limitedBy":"silicon"}])"}) {
+        json p = crk_fdb8870();
+        crk_idc(p) = crk_list(bad);
+        INFO(bad);
+        CHECK_THROWS_AS(V.validate(p), MalformedField);
+    }
+}
+
+TEST_CASE("currentRatingKinds: the ambient-vs-case check compares with the lowest applicable "
+          "figure",
+          "[currentRatingKinds]") {
+    // Si7450DP (SAS example 15) rates 5.3 A at T_A = 25 C (10 s row). The case-side figures
+    // written here are probes, not Si7450DP's: a 60 A case figure is above every ambient row.
+    json p = si7450dp();
+    mos_el(p)["continuousDrainCurrent"] = crk_list(R"([{"value":60,"temperature":25}])");
+    CHECK_FALSE(has_code(V.validate(p), "MOS_AMB_ABOVE_CASE"));
+    // A package limit of 5 A without temperature caps the 25 C rating at 5 A: an ambient
+    // rating above what the package may carry is impossible.
+    mos_el(p)["continuousDrainCurrent"] =
+        crk_list(R"([{"value":60,"temperature":25},{"value":5,"limitedBy":"package"}])");
+    const Verdict capped = V.validate(p);
+    CHECK(has(capped, "MOS_AMB_ABOVE_CASE", Severity::Impossible));
+    REQUIRE(crk_find(capped, "MOS_AMB_ABOVE_CASE") != nullptr);
+    CHECK(crk_find(capped, "MOS_AMB_ABOVE_CASE")->threshold == 5.0);
+    // The same 5 A as an unlabelled or a silicon figure without temperature takes no part.
+    for (const char* other : {R"([{"value":60,"temperature":25},{"value":5}])",
+                              R"([{"value":60,"temperature":25},{"value":5,"limitedBy":"silicon"}])"}) {
+        mos_el(p)["continuousDrainCurrent"] = crk_list(other);
+        INFO(other);
+        CHECK_FALSE(has_code(V.validate(p), "MOS_AMB_ABOVE_CASE"));
+    }
+}
+
+TEST_CASE("currentRatingKinds: an IGBT's bond-wire-limited figure is a package point, bounded "
+          "like every other",
+          "[currentRatingKinds]") {
+    // Synthetic record: a 25 C figure limited by the bond wires (stored "package"), the 100 C
+    // figure, and a figure without temperature.
+    const char* good = R"([{"value":80,"temperature":25,"limitedBy":"package"},
+                            {"value":75,"temperature":100},
+                            {"value":90,"limitedBy":"package"}])";
+    Verdict v;
+    REQUIRE_NOTHROW(v = V.validate(crk_igbt(good)));
+    CHECK_FALSE(has_code(v, "IGBT_POSITIVITY"));
+    CHECK_FALSE(has_code(v, "IGBT_IC_RANGE"));
+    {
+        const json l = crk_list(good);
+        const auto pts = current_rating_points(&l, "continuousCollectorCurrent");
+        REQUIRE(pts.size() == 3);
+        CHECK(pts[0].limit == RatingLimit::Package);
+        CHECK_FALSE(pts[2].temperature.has_value());
+        CHECK(case_rating_at_25c(&l, "continuousCollectorCurrent") == std::optional<double>(80.0));
+    }
+    // Positivity and the magnitude ceiling bound a printed current whatever its kind and
+    // with or without a temperature: one figure mutated at a time.
+    const Verdict zero_pkg = V.validate(crk_igbt(R"([{"value":0,"temperature":25,"limitedBy":"package"},
+                                                      {"value":75,"temperature":100}])"));
+    CHECK(has(zero_pkg, "IGBT_POSITIVITY", Severity::Impossible));
+    const Verdict zero_bare = V.validate(crk_igbt(R"([{"value":80,"temperature":25,"limitedBy":"package"},
+                                                       {"value":0,"limitedBy":"package"}])"));
+    CHECK(has(zero_bare, "IGBT_POSITIVITY", Severity::Impossible));
+    const Verdict huge_bare = V.validate(crk_igbt(R"([{"value":80,"temperature":25,"limitedBy":"package"},
+                                                       {"value":16001200,"limitedBy":"package"}])"));
+    CHECK(has(huge_bare, "IGBT_IC_RANGE", Severity::Impossible));
+    REQUIRE(crk_find(huge_bare, "IGBT_IC_RANGE") != nullptr);
+    CHECK(crk_find(huge_bare, "IGBT_IC_RANGE")->value == 16001200.0);
+    const Verdict huge_si = V.validate(crk_igbt(R"([{"value":16001200,"temperature":25,"limitedBy":"silicon"},
+                                                     {"value":80,"temperature":25,"limitedBy":"package"}])"));
+    CHECK(has(huge_si, "IGBT_IC_RANGE", Severity::Impossible));
+
+    // A malformed point is a typed error through the validator, never a pass (the premise the
+    // reversed [ic-points] case used to carry on [{"value":50}], kept here on a point that
+    // is still malformed).
+    for (const char* bad : {R"([{"temperature":95}])",
+                            R"([{"value":80,"temperature":25,"limitedBy":"bondwire"}])",
+                            R"([{"value":80,"reference":"case"}])",
+                            R"([{"value":80,"temperature":100},{"value":75,"temperature":100}])"}) {
+        INFO(bad);
+        CHECK_THROWS_AS(V.validate(crk_igbt(bad)), MalformedField);
+    }
+}
+

@@ -1119,6 +1119,11 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
     // "junction", T_J; TI LMG3410R070 "40 A at T_J = 25 C") is not a case rating and a case
     // point at another temperature is not the 25 C one -- neither is derated or
     // substituted. A rating with no such point skips those checks, named in `skipped`.
+    // Where the sheet prints more than one figure (SAS 126f669 limitedBy: silicon-limited
+    // and package-limited at 25 C, or a package limit printed without a temperature), the
+    // rating is the LOWEST applicable one (Alf 2026-12-31; see case_rating_at_25c): it is
+    // the current the part may carry continuously. A list holding only figures without a
+    // temperature has no 25 C rating and skips the same checks.
     const json* idc_field = at(*elec, "continuousDrainCurrent");
     auto idc = case_rating_at_25c(idc_field, "continuousDrainCurrent");
     if (!idc && idc_field != nullptr && !idc_field->is_null())

@@ -136,3 +136,181 @@ def test_p_channel_bare_body_diode_current_still_accepted():
     rec["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["part"]["subType"] = "pChannel"
     rec["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"]["drainSourceVoltage"] = -30.0
     assert not any("bodyDiode" in str(r) for r in _offer("mosfets.ndjson", rec))
+
+
+# ---------------------------------------------------------------------------
+# SAS 126f669: currentRatingPoint.limitedBy (silicon | package) and the point without a
+# temperature (test_crk_*). The gate accepts the schema's shape and enforces what the
+# schema cannot state: one point per (temperature, reference, limitedBy) at EVERY
+# temperature and among the points without one, a reference only beside a temperature,
+# limitedBy only from the enum, and the unit bound on every point's value.
+#
+# Printed figures: onsemi FDB016N04AL7 (306 A silicon at T_C = 25 C, 216 A silicon at
+# 100 C, 160 A package at 25 C), onsemi FDB8870 (160 A at 25 C; note 1 "Package current
+# limitation is 80A"), AOS AOT1404L (220 A at 25 C, 157 A at 100 C, note G "limited by
+# package is 120A"), onsemi FDB088N08 (silicon 85 A, package 120 A at 25 C). Each rule
+# has an accepted list and a mutation of exactly that rule. A refusal is identified by
+# its rule number (5), never by its text.
+# ---------------------------------------------------------------------------
+CRK_FDB016 = [{"value": 306, "temperature": 25, "limitedBy": "silicon"},
+              {"value": 216, "temperature": 100, "limitedBy": "silicon"},
+              {"value": 160, "temperature": 25, "limitedBy": "package"}]
+CRK_FDB8870 = [{"value": 160, "temperature": 25}, {"value": 80, "limitedBy": "package"}]
+CRK_AOT1404L = [{"value": 220, "temperature": 25}, {"value": 157, "temperature": 100},
+                {"value": 120, "limitedBy": "package"}]
+CRK_FDB088N08 = [{"value": 85, "temperature": 25, "limitedBy": "silicon"},
+                 {"value": 120, "temperature": 25, "limitedBy": "package"}]
+
+
+def _crk_rules(points, key="continuousDrainCurrent"):
+    """Rule numbers of the refusals the mosfets gate gives an N-channel part with this list."""
+    return [r.rule for r in _offer("mosfets.ndjson", _mos("TESTCRK", **{key: points}))]
+
+
+@pytest.mark.parametrize("points", [CRK_FDB016, CRK_FDB8870, CRK_AOT1404L, CRK_FDB088N08],
+                         ids=["FDB016N04AL7", "FDB8870", "AOT1404L", "FDB088N08"])
+@pytest.mark.parametrize("key", ["continuousDrainCurrent", "bodyDiodeContinuousCurrent"])
+def test_crk_printed_lists_accepted(points, key):
+    assert _crk_rules(points, key) == []
+
+
+def test_crk_one_point_per_temperature_reference_and_kind_at_every_temperature():
+    extra = {"value": 200, "temperature": 100, "limitedBy": "silicon"}
+    # FDB016N04AL7 already holds a silicon figure at 100 C (216 A): a second one is refused,
+    # at a temperature where the schema cannot state the rule...
+    assert _crk_rules(CRK_FDB016 + [extra]) == [5]
+    # ...also when it repeats the value, and when it spells the reference out (absent = case).
+    assert _crk_rules(CRK_FDB016 + [dict(extra, value=216)]) == [5]
+    assert _crk_rules(CRK_FDB016 + [dict(extra, reference="case")]) == [5]
+    assert _crk_rules(CRK_FDB016 + [dict(extra, temperature=100.0)]) == [5]
+    # The same extra point as another kind, at another reference or at another temperature
+    # is a different point: accepted.
+    assert _crk_rules(CRK_FDB016 + [dict(extra, limitedBy="package")]) == []
+    assert _crk_rules(CRK_FDB016 + [{"value": 200, "temperature": 100}]) == []
+    assert _crk_rules(CRK_FDB016 + [dict(extra, reference="heatsink")]) == []
+    assert _crk_rules(CRK_FDB016 + [dict(extra, temperature=125)]) == []
+
+
+def test_crk_one_point_without_temperature_per_kind():
+    assert _crk_rules(CRK_FDB8870 + [{"value": 90, "limitedBy": "package"}]) == [5]
+    assert _crk_rules(CRK_FDB8870 + [{"value": 80, "limitedBy": "package"}]) == [5]
+    # another kind without temperature is another point
+    assert _crk_rules(CRK_FDB8870 + [{"value": 90, "limitedBy": "silicon"}]) == []
+    assert _crk_rules(CRK_FDB8870 + [{"value": 90}]) == []
+    assert _crk_rules(CRK_FDB8870 + [{"value": 90}, {"value": 95}]) == [5]
+    # a package figure WITH a temperature beside the one without is another point
+    assert _crk_rules(CRK_FDB8870 + [{"value": 120, "temperature": 25, "limitedBy": "package"}]) == []
+
+
+def test_crk_a_silicon_package_pair_is_accepted_whichever_is_larger():
+    assert _crk_rules(CRK_FDB088N08) == []                       # package 120 A above silicon 85 A
+    assert _crk_rules(list(reversed(CRK_FDB088N08))) == []
+    assert _crk_rules([dict(CRK_FDB088N08[0], limitedBy="package"), CRK_FDB088N08[1]]) == [5]
+
+
+def test_crk_reference_only_beside_a_temperature():
+    assert _crk_rules(CRK_FDB8870) == []      # the point without temperature, no reference
+    assert _crk_rules([CRK_FDB8870[0], dict(CRK_FDB8870[1], reference="case")]) == [5]
+    assert _crk_rules([CRK_FDB8870[0], dict(CRK_FDB8870[1], reference="heatsink")]) == [5]
+    assert _crk_rules([CRK_FDB8870[0], {"value": 80, "reference": "junction"}]) == [5]
+    # beside a temperature the same reference is accepted
+    assert _crk_rules([CRK_FDB8870[0], dict(CRK_FDB8870[1], reference="heatsink",
+                                            temperature=45)]) == []
+
+
+@pytest.mark.parametrize("kind", ["bondwire", "Package", "", None, 1])
+def test_crk_unknown_limited_by_raises(kind):
+    # Like an unknown reference: the gate cannot judge a figure whose kind it cannot place.
+    with pytest.raises(ValueError):
+        _crk_rules([CRK_FDB8870[0], {"value": 80, "limitedBy": kind}])
+    with pytest.raises(ValueError):
+        _crk_rules([dict(CRK_FDB016[0], limitedBy=kind)] + CRK_FDB016[1:])
+
+
+def test_crk_absent_temperature_is_accepted_null_or_kelvin_is_not():
+    assert _crk_rules([CRK_FDB8870[0], {"value": 80, "limitedBy": "package"}]) == []
+    assert _crk_rules([CRK_FDB8870[0], {"value": 80, "limitedBy": "package",
+                                        "temperature": None}]) == [5]
+    assert _crk_rules([CRK_FDB8870[0], {"value": 80, "limitedBy": "package",
+                                        "temperature": 298.15}]) == [5]
+
+
+def test_crk_unit_bound_applies_to_every_point():
+    # 80 A written in uA, on a labelled point with and without a temperature.
+    for slipped in ({"value": 8.0e7, "limitedBy": "package"},
+                    {"value": 8.0e7, "temperature": 100, "limitedBy": "package"},
+                    {"value": 8.0e7, "temperature": 25, "limitedBy": "silicon"}):
+        rules = _crk_rules([CRK_FDB8870[0], slipped])
+        assert rules and set(rules) == {5}
+        assert _crk_rules([CRK_FDB8870[0], dict(slipped, value=80)]) == []
+    # zero is no rating on any shape
+    assert _crk_rules([CRK_FDB8870[0], {"value": 0, "limitedBy": "package"}]) == [5]
+
+
+def test_crk_unit_bound_and_point_rules_reach_a_die():
+    def rec(points):
+        r = _mos("TESTCRKDIE", continuousDrainCurrent=10.0)
+        r["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["dies"] = [
+            {"electrical": {"continuousDrainCurrent": points,
+                            "bodyDiodeContinuousCurrent": points}}]
+        return [x.rule for x in _offer("mosfets.ndjson", r)]
+    assert rec(CRK_FDB8870) == []
+    slipped = rec([CRK_FDB8870[0], {"value": 8.0e7, "limitedBy": "package"}])
+    assert slipped and set(slipped) == {5}
+    assert rec(CRK_FDB8870 + [{"value": 90, "limitedBy": "package"}]) == [5, 5]  # both fields
+
+
+def test_crk_sign_follows_the_channel_on_every_point():
+    p_list = [{"value": -60, "temperature": 25, "limitedBy": "silicon"},
+              {"value": -40, "temperature": 25, "limitedBy": "package"},
+              {"value": -35, "limitedBy": "package"}]
+    ok = _pmos("TESTCRKP", continuousDrainCurrent=p_list)
+    assert _offer("mosfets.ndjson", ok) == []
+    for i in range(3):
+        flipped = [dict(q, value=-q["value"]) if j == i else q for j, q in enumerate(p_list)]
+        rules = [r.rule for r in _offer("mosfets.ndjson", _pmos("TESTCRKP", continuousDrainCurrent=flipped))]
+        assert rules == [5]
+    # an N-channel part: a negative package limit without temperature is refused
+    assert _crk_rules([CRK_FDB8870[0], {"value": -80, "limitedBy": "package"}]) == [5]
+
+
+def test_crk_module_switch_lists():
+    ok = _module("TESTCRKMOD", continuousDrainCurrent=CRK_FDB016,
+                 bodyDiodeContinuousCurrent=CRK_FDB8870)
+    assert _offer("modules.ndjson", ok) == []
+    bad = _module("TESTCRKMOD", continuousDrainCurrent=CRK_FDB016 + [
+        {"value": 200, "temperature": 100, "limitedBy": "silicon"}],
+        bodyDiodeContinuousCurrent=CRK_FDB8870)
+    assert [r.rule for r in _offer("modules.ndjson", bad)] == [5]
+    bad = _module("TESTCRKMOD", continuousDrainCurrent=CRK_FDB016, bodyDiodeContinuousCurrent=[
+        CRK_FDB8870[0], dict(CRK_FDB8870[1], reference="case")])
+    assert [r.rule for r in _offer("modules.ndjson", bad)] == [5]
+    slipped = _module("TESTCRKMOD", continuousCollectorCurrent=[
+        {"value": 80, "temperature": 25, "limitedBy": "package"},
+        {"value": 9.0e7, "limitedBy": "package"}])
+    rules = [r.rule for r in _offer("modules.ndjson", slipped)]
+    assert rules and set(rules) == {5}
+
+
+def _crk_igbt(points):
+    pn = "TESTCRKIGBT"
+    return {"semiconductor": {"igbt": {"manufacturerInfo": {
+        "name": "Test", "reference": pn,
+        "datasheetUrl": "https://example.com/datasheet/%s.pdf" % pn,
+        "datasheetInfo": {"part": {"partNumber": pn},
+                          "electrical": {"collectorEmitterVoltage": 600.0,
+                                         "continuousCollectorCurrent": points}}}}}}
+
+
+def test_crk_igbt_bond_wire_figure_stored_as_package():
+    # Synthetic figures in the shape Infineon prints as "value limited by bondwire".
+    good = [{"value": 80.0, "temperature": 25.0, "limitedBy": "package"},
+            {"value": 75.0, "temperature": 100.0},
+            {"value": 90.0, "limitedBy": "package"}]
+    assert _offer("igbts.ndjson", _crk_igbt(good)) == []
+    two_at_100 = good + [{"value": 70.0, "temperature": 100.0}]
+    assert [r.rule for r in _offer("igbts.ndjson", _crk_igbt(two_at_100))] == [5]
+    with_ref = good[:2] + [dict(good[2], reference="case")]
+    assert [r.rule for r in _offer("igbts.ndjson", _crk_igbt(with_ref))] == [5]
+    with pytest.raises(ValueError):
+        _offer("igbts.ndjson", _crk_igbt([dict(good[0], limitedBy="bondwire")] + good[1:]))

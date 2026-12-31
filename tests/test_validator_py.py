@@ -986,3 +986,155 @@ def test_rf_low_pass_rejection_below_its_pass_band_is_impossible():
     v = tas_validator.validate(_rf_filter("lowPass", rows))
     assert not v.valid
     assert [f for f in v.findings if f.code == "RFF_STOPBAND_SIDE"]
+
+
+# ---------------------------------------------------------------------------
+# SAS 126f669: currentRatingPoint.limitedBy (silicon | package) and the point without a
+# temperature, through the binding (test_crk_*).
+#
+# Reader rule (Alf 2026-12-31, "The lowest applicable figure"): the 25 C continuous
+# rating is the smallest MAGNITUDE among the case points at 25 C and any PACKAGE-limited
+# point printed without a temperature. A point without temperature is never a 25 C point
+# by itself and never throws; an unlabelled or silicon one takes no part.
+#
+# Printed figures: SAS examples 34 (onsemi FDB016N04AL7: 306 A silicon / 160 A package at
+# T_C = 25 C, I_DM 1224 A) and 35 (AOS AOT1404L: 220 A at 25 C, package limit 120 A
+# without temperature, I_DM 500 A); onsemi FDB8870 (160 A at 25 C, package limit 80 A
+# without temperature). A pulsedDrainCurrent a test writes is a PROBE, not a printed
+# figure: MOS_IPULSE_VS_IDC reports the 25 C rating it compared with as its threshold,
+# which is how the rule's value is read through validate(). Assertions are on codes,
+# severities, exception types and values, never on message text. MalformedField reaches
+# Python as RuntimeError.
+# ---------------------------------------------------------------------------
+CRK_CASE_25C_CODES = ("MOS_IPULSE_VS_IDC", "MOS_IDC_VS_THERMAL", "MOS_PD_VS_IDC",
+                      "MOS_AMB_ABOVE_CASE", "MOS_TA_IN_TC_FIELD")
+CRK_FDB8870 = [{"value": 160, "temperature": 25}, {"value": 80, "limitedBy": "package"}]
+
+
+def _crk_mos(points, pulse=None):
+    el = {"continuousDrainCurrent": points}
+    if pulse is not None:
+        el["pulsedDrainCurrent"] = pulse
+    return {"semiconductor": {"mosfet": {"manufacturerInfo": {
+        "name": "onsemi", "reference": "FDB8870",
+        "datasheetInfo": {"part": {"partNumber": "FDB8870", "subType": "nChannel"},
+                          "electrical": el}}}}}
+
+
+def _crk_example(name):
+    path = REPO.parent / "SAS" / "examples" / name
+    assert path.exists(), f"SAS example fixture missing: {path}"
+    return {"semiconductor": json.loads(path.read_text())}
+
+
+def _crk_el(doc):
+    return doc["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"]
+
+
+def _crk_finding(verdict, code):
+    hits = [f for f in verdict.findings if f.code == code]
+    return hits[0] if hits else None
+
+
+def _crk_rating(doc):
+    """The 25 C rating validate() used: the threshold of MOS_IPULSE_VS_IDC under a 1 A
+    pulse probe (below every rating, so the check fires). None when it does not fire."""
+    probe = json.loads(json.dumps(doc))
+    _crk_el(probe)["pulsedDrainCurrent"] = 1.0
+    f = _crk_finding(tas_validator.validate(probe), "MOS_IPULSE_VS_IDC")
+    if f is None:
+        return None
+    assert f.severity == tas_validator.Severity.Impossible
+    return f.threshold
+
+
+def test_crk_fdb8870_package_limit_without_temperature_caps_the_25c_rating():
+    assert _crk_rating(_crk_mos(CRK_FDB8870)) == 80.0
+    # A 100 A probe between the two figures: quiet at 80 A...
+    v = tas_validator.validate(_crk_mos(CRK_FDB8870, pulse=100.0))
+    assert _crk_finding(v, "MOS_IPULSE_VS_IDC") is None
+    assert not set(CRK_CASE_25C_CODES) & set(v.skipped)
+    # ...and with exactly the package label changed or removed the rating is 160 A.
+    for second in ({"value": 80, "limitedBy": "silicon"}, {"value": 80}):
+        v = tas_validator.validate(_crk_mos([CRK_FDB8870[0], second], pulse=100.0))
+        f = _crk_finding(v, "MOS_IPULSE_VS_IDC")
+        assert f is not None and f.severity == tas_validator.Severity.Impossible
+        assert (f.value, f.threshold) == (100.0, 160.0)
+        assert not v.valid
+
+
+def test_crk_fdb016n04al7_silicon_and_package_at_25c_rates_at_the_package_figure():
+    real = _crk_example("34_mosfet_silicon_and_package_limit_fdb016n04al7.json")
+    v = tas_validator.validate(real)
+    assert _crk_finding(v, "MOS_IPULSE_VS_IDC") is None
+    assert not set(CRK_CASE_25C_CODES) & set(v.skipped)
+    assert _crk_rating(real) == 160.0
+    without_package = json.loads(json.dumps(real))
+    del _crk_el(without_package)["continuousDrainCurrent"][2]
+    assert _crk_rating(without_package) == 306.0
+
+
+def test_crk_aot1404l_package_limit_without_temperature():
+    real = _crk_example("35_mosfet_package_limit_without_temperature_aot1404l.json")
+    v = tas_validator.validate(real)
+    assert _crk_finding(v, "MOS_IPULSE_VS_IDC") is None
+    assert not set(CRK_CASE_25C_CODES) & set(v.skipped)
+    assert _crk_rating(real) == 120.0
+    unlabelled = json.loads(json.dumps(real))
+    del _crk_el(unlabelled)["continuousDrainCurrent"][2]["limitedBy"]
+    assert _crk_rating(unlabelled) == 220.0
+
+
+def test_crk_package_figure_above_silicon_figure_is_no_finding():
+    # onsemi FDB088N08 prints silicon 85 A and package 120 A at 25 C.
+    pts = [{"value": 85, "temperature": 25, "limitedBy": "silicon"},
+           {"value": 120, "temperature": 25, "limitedBy": "package"}]
+    v = tas_validator.validate(_crk_mos(pts))
+    assert v.valid and not [f for f in v.findings if f.code in CRK_CASE_25C_CODES]
+    assert _crk_rating(_crk_mos(pts)) == 85.0
+
+
+@pytest.mark.parametrize("only", [[{"value": 80, "limitedBy": "package"}], [{"value": 80}],
+                                  [{"value": 80, "limitedBy": "silicon"}]])
+def test_crk_a_list_without_a_25c_case_point_is_read_and_skipped(only):
+    v = tas_validator.validate(_crk_mos(only, pulse=1.0))      # no throw
+    assert _crk_finding(v, "MOS_IPULSE_VS_IDC") is None
+    assert set(CRK_CASE_25C_CODES) <= set(v.skipped)
+    # the counter-case: with a 25 C case point the same probe fires and nothing is skipped
+    v = tas_validator.validate(_crk_mos(CRK_FDB8870, pulse=1.0))
+    assert _crk_finding(v, "MOS_IPULSE_VS_IDC") is not None
+    assert not set(CRK_CASE_25C_CODES) & set(v.skipped)
+
+
+@pytest.mark.parametrize("bad", [
+    [CRK_FDB8870[0], {"value": 80, "limitedBy": "bondwire"}],                       # unknown kind
+    [CRK_FDB8870[0], {"value": 80, "limitedBy": "package", "reference": "case"}],   # reference, no temperature
+    [CRK_FDB8870[0], {"value": 80, "limitedBy": "package", "temperature": None}],   # null is not absent
+    CRK_FDB8870 + [{"value": 90, "limitedBy": "package"}],                          # two of a kind disagree
+    [{"value": 216, "temperature": 100, "limitedBy": "silicon"},
+     {"value": 160, "temperature": 100, "limitedBy": "silicon"}],                   # ... at any temperature
+], ids=["limitedBy", "reference", "null-temperature", "two-package", "two-silicon-100C"])
+def test_crk_malformed_points_raise(bad):
+    tas_validator.validate(_crk_mos(CRK_FDB8870))               # the unmutated list is read
+    with pytest.raises(RuntimeError):
+        tas_validator.validate(_crk_mos(bad))
+
+
+def test_crk_igbt_points_are_bounded_with_or_without_temperature():
+    # Synthetic figures in the shape Infineon prints as "value limited by bondwire".
+    def igbt(points):
+        return {"semiconductor": {"igbt": {"manufacturerInfo": {
+            "reference": "TEST-IGBT-BONDWIRE", "datasheetInfo": {"electrical": {
+                "collectorEmitterVoltage": 600, "continuousCollectorCurrent": points}}}}}}
+    good = [{"value": 80, "temperature": 25, "limitedBy": "package"},
+            {"value": 75, "temperature": 100}, {"value": 90, "limitedBy": "package"}]
+    v = tas_validator.validate(igbt(good))
+    assert _crk_finding(v, "IGBT_POSITIVITY") is None and _crk_finding(v, "IGBT_IC_RANGE") is None
+    v = tas_validator.validate(igbt(good[:2] + [{"value": 0, "limitedBy": "package"}]))
+    f = _crk_finding(v, "IGBT_POSITIVITY")
+    assert f is not None and f.severity == tas_validator.Severity.Impossible
+    v = tas_validator.validate(igbt(good[:2] + [{"value": 16001200, "limitedBy": "package"}]))
+    f = _crk_finding(v, "IGBT_IC_RANGE")
+    assert f is not None and f.severity == tas_validator.Severity.Impossible and f.value == 16001200.0
+    with pytest.raises(RuntimeError):
+        tas_validator.validate(igbt(good[:2] + [{"value": 90, "limitedBy": "bondwire"}]))

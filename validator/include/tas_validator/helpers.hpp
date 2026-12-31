@@ -75,11 +75,24 @@ std::optional<double> scalar_toward(const json* field, BandEnd end, const std::s
 std::optional<double> scalar_at_toward(const json& node, const std::vector<std::string>& path,
                                        BandEnd end);
 
-// One current rating at a stated case temperature: SAS collectorCurrentPoint
-// ({value [A], temperature [C]}).
+// Which limit the datasheet states for a continuous current figure: SAS
+// currentRatingPoint `limitedBy` (SAS 126f669). Unlabelled = the key is absent, the
+// sheet states no kind. Silicon = the figure the die allows at that temperature
+// ("Silicon Limited", "Die Limited", "chip limited"); Package = the figure the package
+// allows (bond wires, clip, leads: "Package Limited", "Wire Bond Limited"). The kind is
+// never inferred from the values: onsemi FDB088N08 prints a package figure of 120 A
+// ABOVE its silicon figure of 85 A, which is no contradiction and no finding.
+enum class RatingLimit { Unlabelled, Silicon, Package };
+
+// One current rating at a stated case temperature: SAS currentRatingPoint
+// ({value [A], temperature [C]}) with its kind of limit. A sheet that prints a
+// silicon-limited and a package-limited figure at one case temperature is TWO such
+// points, alike in temperature and different in `limit`: a pair, not a duplicate and
+// not a contradiction.
 struct CaseRatedPoint {
     double value;
     double temperature;
+    RatingLimit limit = RatingLimit::Unlabelled;
 };
 
 // SAS's current-rating union (igbt.json continuousCollectorCurrent): a bare number
@@ -87,10 +100,11 @@ struct CaseRatedPoint {
 // point at 25 C; a list of {value, temperature} states each rating's own case
 // temperature and comes back point for point -- nothing is converted to or
 // inferred at 25 C. Only CASE-referred points come back: a point with reference
-// "heatsink" or "junction" is left out (see current_rating_points for every point). A {nominal|minimum|maximum} object is read as scalar() reads
+// "heatsink" or "junction" is left out, and so is a point WITHOUT a temperature (it
+// states no case temperature, so it is not a case-rated point; see
+// current_rating_points for every point). A {nominal|minimum|maximum} object is read as scalar() reads
 // it (the bare-number branch). Empty when the field is absent or JSON null.
-// Throws MalformedField when the field is any other type, the list is empty, or a
-// point is not an object or lacks a finite numeric value / temperature.
+// Throws MalformedField as current_rating_points does.
 std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::string& path);
 
 // What a current rating point's temperature is measured at: SAS currentRatingPoint
@@ -101,23 +115,44 @@ std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::stri
 // read as one.
 enum class RatingReference { Case, Heatsink, Junction };
 
-// One continuous current rating at a stated temperature, with its reference.
+// One continuous current rating as the datasheet prints it. `temperature` is absent
+// when the sheet prints NO temperature for the figure (SAS 126f669: onsemi FDB8870
+// "Package current limitation is 80A"): such a point is never a 25 C point, no
+// temperature is ever invented for it, and every temperature-dependent use skips it.
+// `reference` says what the temperature is measured at and means something only
+// beside one (a point without temperature carries Case, the enum's zero, and is
+// never a case-rated point). `limit` is the kind of limit the sheet states.
 struct CurrentRatingPoint {
     double value;
-    double temperature;
+    std::optional<double> temperature;
     RatingReference reference;
+    RatingLimit limit = RatingLimit::Unlabelled;
 };
 
-// As case_rated_points, but every point keeps its reference; a bare number is one
-// Case point at 25 C. Throws MalformedField on everything case_rated_points refuses,
-// and on a `reference` that is not one of the strings "case" / "heatsink" / "junction".
+// Every point of the union; a bare number is one unlabelled Case point at 25 C.
+// Throws MalformedField when the field is neither a number / {nominal|minimum|maximum}
+// object nor a list, the list is empty, a point is not an object, `value` is missing
+// or not a finite number, `temperature` is PRESENT and not a finite number (absent is
+// a point without temperature), `reference` is not one of the strings "case" /
+// "heatsink" / "junction" or stands on a point without temperature, `limitedBy` is
+// not one of the strings "silicon" / "package", or two points of the same kind of
+// limit at the same temperature and reference (or two of the same kind without
+// temperature) state DIFFERENT values -- a contradiction, at any temperature. A
+// silicon / package pair at one temperature is two kinds and never a contradiction.
 std::vector<CurrentRatingPoint> current_rating_points(const json* field, const std::string& path);
 
-// The T_C = 25 C rating every case-referred check needs: the bare number, or the
-// list's Case point stated at exactly 25 C. nullopt when the field is absent or the
-// list has no such point -- a Heatsink or Junction point and a Case point at another temperature
-// are never derated, extrapolated or substituted. Throws as current_rating_points, and
-// when two Case points at 25 C state different values.
+// The T_C = 25 C continuous rating every case-referred check needs. Reader rule
+// (Alf 2026-12-31, "The lowest applicable figure"): the smallest MAGNITUDE among the
+// Case points stated at exactly 25 C (unlabelled, silicon, package) and any
+// PACKAGE-limited point printed without a temperature; the value comes back with its
+// printed sign. onsemi FDB016N04AL7 (306 A silicon, 160 A package at 25 C) -> 160;
+// onsemi FDB8870 (160 A at 25 C, package limit 80 A without temperature) -> 80.
+// nullopt when the field is absent or the list has no Case point at 25 C: a point
+// without temperature is never a 25 C point by itself (a list holding only such
+// points has no 25 C rating), an unlabelled or silicon point without temperature
+// takes no part, and a Heatsink or Junction point and a Case point at another
+// temperature are never derated, extrapolated or substituted. Throws as
+// current_rating_points.
 std::optional<double> case_rating_at_25c(const json* field, const std::string& path);
 
 // Volume in m^3 from three linear dimensions in metres. nullopt if any is absent

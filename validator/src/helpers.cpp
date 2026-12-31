@@ -89,12 +89,27 @@ std::optional<double> scalar_at_toward(const json& node, const std::vector<std::
     return scalar_toward(cur, end, label);
 }
 
+namespace {
+
+const char* rating_limit_name(RatingLimit l) {
+    switch (l) {
+        case RatingLimit::Unlabelled: return "unlabelled";
+        case RatingLimit::Silicon: return "silicon-limited";
+        case RatingLimit::Package: return "package-limited";
+    }
+    throw std::logic_error("rating_limit_name: unknown RatingLimit");
+}
+
+}  // namespace
+
 std::vector<CurrentRatingPoint> current_rating_points(const json* field, const std::string& path) {
     std::vector<CurrentRatingPoint> out;
     if (field == nullptr || field->is_null()) return out;
     if (!field->is_array()) {
-        // The bare-number branch: the schema defines it as the Tc = 25 C rating.
-        if (auto v = scalar(field, path)) out.push_back({*v, 25.0, RatingReference::Case});
+        // The bare-number branch: the schema defines it as the Tc = 25 C rating. It
+        // carries no kind of limit.
+        if (auto v = scalar(field, path))
+            out.push_back({*v, 25.0, RatingReference::Case, RatingLimit::Unlabelled});
         return out;
     }
     if (field->empty()) throw MalformedField(path + ": empty list of rating points");
@@ -104,16 +119,24 @@ std::vector<CurrentRatingPoint> current_rating_points(const json* field, const s
         if (!p.is_object())
             throw MalformedField(label + ": expected {value, temperature}, got " +
                                  std::string(p.type_name()));
-        double got[2] = {0.0, 0.0};
-        const char* keys[2] = {"value", "temperature"};
-        for (int k = 0; k < 2; ++k) {
-            const auto it = p.find(keys[k]);
-            if (it == p.end() || !it->is_number() || it->is_boolean())
-                throw MalformedField(label + "." + keys[k] + ": expected a number");
-            got[k] = it->get<double>();
-            if (!std::isfinite(got[k]))
-                throw MalformedField(label + "." + keys[k] + ": non-finite number");
-        }
+        // A number that must be finite; `required` false = the key may be absent.
+        const auto number = [&](const char* key, bool required) -> std::optional<double> {
+            const auto it = p.find(key);
+            if (it == p.end()) {
+                if (required) throw MalformedField(label + "." + key + ": expected a number");
+                return std::nullopt;
+            }
+            if (!it->is_number() || it->is_boolean())
+                throw MalformedField(label + "." + key + ": expected a number");
+            const double d = it->get<double>();
+            if (!std::isfinite(d)) throw MalformedField(label + "." + key + ": non-finite number");
+            return d;
+        };
+        const double value = *number("value", true);
+        // SAS 126f669: temperature is optional. Absent = the sheet prints no temperature
+        // for this figure; nothing is put in its place. Present, it is a number as before
+        // (JSON null is not "absent": the schema refuses it and so does this reader).
+        const std::optional<double> temperature = number("temperature", false);
         RatingReference ref = RatingReference::Case;  // absent = case, by the schema
         const auto r = p.find("reference");
         if (r != p.end()) {
@@ -125,8 +148,36 @@ std::vector<CurrentRatingPoint> current_rating_points(const json* field, const s
             else if (v == "heatsink") ref = RatingReference::Heatsink;
             else if (v == "junction") ref = RatingReference::Junction;
             else throw MalformedField(label + ".reference: '" + v + "' is not case, heatsink or junction");
+            // dependentRequired {reference: [temperature]}: a point without temperature
+            // states no thermal condition and takes no reference.
+            if (!temperature)
+                throw MalformedField(label + ".reference: a point without temperature takes no reference");
         }
-        out.push_back({got[0], got[1], ref});
+        RatingLimit limit = RatingLimit::Unlabelled;  // absent = the sheet states no kind
+        const auto lb = p.find("limitedBy");
+        if (lb != p.end()) {
+            if (!lb->is_string())
+                throw MalformedField(label + ".limitedBy: expected \"silicon\" or \"package\", got " +
+                                     std::string(lb->type_name()));
+            const std::string& v = lb->get_ref<const std::string&>();
+            if (v == "silicon") limit = RatingLimit::Silicon;
+            else if (v == "package") limit = RatingLimit::Package;
+            else throw MalformedField(label + ".limitedBy: '" + v + "' is not silicon or package");
+        }
+        // Two figures of one kind for one condition that differ: the list contradicts
+        // itself. One kind = the same limitedBy; one condition = the same temperature and
+        // reference, or no temperature on both. A silicon / package pair is two kinds.
+        for (std::size_t j = 0; j < out.size(); ++j) {
+            const CurrentRatingPoint& q = out[j];
+            if (q.limit != limit || q.temperature.has_value() != temperature.has_value()) continue;
+            if (temperature && (*q.temperature != *temperature || q.reference != ref)) continue;
+            if (q.value != value)
+                throw MalformedField(path + "[" + std::to_string(j) + "] and " + label + ": two " +
+                                     rating_limit_name(limit) + " ratings for the same " +
+                                     (temperature ? "temperature and reference" : "figure without temperature") +
+                                     " disagree");
+        }
+        out.push_back({value, temperature, ref, limit});
     }
     return out;
 }
@@ -134,19 +185,32 @@ std::vector<CurrentRatingPoint> current_rating_points(const json* field, const s
 std::vector<CaseRatedPoint> case_rated_points(const json* field, const std::string& path) {
     std::vector<CaseRatedPoint> out;
     for (const auto& p : current_rating_points(field, path))
-        if (p.reference == RatingReference::Case) out.push_back({p.value, p.temperature});
+        if (p.temperature && p.reference == RatingReference::Case)
+            out.push_back({p.value, *p.temperature, p.limit});
     return out;
 }
 
 std::optional<double> case_rating_at_25c(const json* field, const std::string& path) {
-    std::optional<double> found;
+    // Reader rule (Alf 2026-12-31, "The lowest applicable figure"): the smallest
+    // magnitude among the Case points at 25 C and any package-limited point printed
+    // without a temperature. The package figure only CAPS a 25 C rating that exists:
+    // by itself it is not a 25 C point, so a list without a Case point at 25 C has no
+    // 25 C rating whatever else it holds.
+    std::optional<double> at25;         // smallest magnitude among the Case points at 25 C
+    std::optional<double> package_cap;  // package-limited figure printed without temperature
     for (const auto& p : current_rating_points(field, path)) {
-        if (p.reference != RatingReference::Case || p.temperature != 25.0) continue;
-        if (found && *found != p.value)
-            throw MalformedField(path + ": two case-referred ratings at 25 C disagree");
-        found = p.value;
+        if (!p.temperature) {
+            // An unlabelled or silicon figure without temperature takes no part.
+            if (p.limit == RatingLimit::Package &&
+                (!package_cap || std::fabs(p.value) < std::fabs(*package_cap)))
+                package_cap = p.value;
+            continue;
+        }
+        if (p.reference != RatingReference::Case || *p.temperature != 25.0) continue;
+        if (!at25 || std::fabs(p.value) < std::fabs(*at25)) at25 = p.value;
     }
-    return found;
+    if (at25 && package_cap && std::fabs(*package_cap) < std::fabs(*at25)) return package_cap;
+    return at25;
 }
 
 std::optional<double> box_volume_m3(const json& dims) {

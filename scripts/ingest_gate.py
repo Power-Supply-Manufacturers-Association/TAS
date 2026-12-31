@@ -376,6 +376,15 @@ _CATALOGUES = [
         Field("bodyDiodeContinuousCurrentPoint",
               _di("electrical", "bodyDiodeContinuousCurrent", "*", "value"),
               positive=False, bound=1e5, batch=False),
+        # A multi-die part states the ratings per die (SAS mosfet.json dies[]): the same
+        # per-point bound, so no point of any list escapes the unit-slip test. Every
+        # point is walked, with or without temperature / limitedBy (SAS 126f669).
+        Field("dies.continuousDrainCurrentPoint",
+              _di("dies", "*", "electrical", "continuousDrainCurrent", "*", "value"),
+              positive=False, bound=1e5, batch=False),
+        Field("dies.bodyDiodeContinuousCurrentPoint",
+              _di("dies", "*", "electrical", "bodyDiodeContinuousCurrent", "*", "value"),
+              positive=False, bound=1e5, batch=False),
         Field("totalGateCharge", _di("electrical", "totalGateCharge")),
         Field("inputCapacitance", _di("electrical", "inputCapacitance"), "F", bound=1.0),
         Field("outputCapacitance", _di("electrical", "outputCapacitance"), "F", bound=1.0),
@@ -2247,14 +2256,18 @@ def check_units(body, fields):
     return out
 
 
-# SAS currentRatingPoint (utils.json): {value, temperature, reference?}. Absent
-# reference means case. The keys below hold either a plain number (the Tc = 25 C
-# rating) or a list of such points, wherever they sit in datasheetInfo (a MOSFET's
-# electrical, a module's electrical.switch, a die). ambientRatings reuses two of the
-# names for plain numbers, which the list test leaves alone.
+# SAS currentRatingPoint (utils.json, SAS 126f669): {value, temperature?, reference?,
+# limitedBy?}. Absent reference means case on a point that has a temperature; absent
+# temperature means the sheet prints none for that figure (never 25 C); limitedBy is
+# the kind of limit the sheet states (silicon | package), absent = none stated. The
+# keys below hold either a plain number (the Tc = 25 C rating) or a list of such
+# points, wherever they sit in datasheetInfo (a MOSFET's electrical, a module's
+# electrical.switch, a die). ambientRatings reuses two of the names for plain numbers,
+# which the list test leaves alone.
 CURRENT_POINT_KEYS = ("continuousDrainCurrent", "bodyDiodeContinuousCurrent",
                       "continuousCollectorCurrent")
 CURRENT_POINT_REFERENCES = ("case", "heatsink", "junction")
+CURRENT_POINT_LIMITS = ("silicon", "package")
 # A rating temperature in degC. No datasheet rates a continuous current below -55 C
 # or above a 200 C SiC junction; 225 leaves margin and still refuses a temperature
 # written in kelvin (25 C = 298.15 K).
@@ -2276,21 +2289,33 @@ def _current_point_lists(o, path=""):
 
 def check_current_points(body, signed_by_channel=False):
     """Per-point checks on SAS current-rating lists (I_D, I_S, I_C): the value, the
-    temperature (a plausible degC rating temperature) and the reference (one SAS
-    names). An unknown reference is not a refusal but an error: the gate does not know
-    what the temperature means, so it cannot judge the row.
+    temperature (a plausible degC rating temperature, or absent: the sheet prints none
+    for that figure), the reference (one SAS names, only beside a temperature) and
+    limitedBy (silicon | package, or absent). An unknown reference or limitedBy is not
+    a refusal but an error: the gate does not know what the temperature means, or which
+    kind of limit the figure is, so it cannot judge the row.
+
+    A list holds at most one point per (temperature, reference, limitedBy), at EVERY
+    temperature and among the points without one -- the schema can state that only at a
+    case temperature of 25 C and for the points without temperature. Absent reference
+    counts as case; a silicon / package pair at one temperature is two kinds and is
+    accepted, whichever figure is the larger (onsemi FDB088N08: silicon 85 A, package
+    120 A).
 
     Values keep the sign of the bare form (Alf 2026-12-27). signed_by_channel (the
     MOSFET catalogue): nonzero, and the sign follows part.subType by the same rule as
     check_channel_sign (_channel_sign_wanted): negative for pChannel, positive for
     nChannel, either when the record states no channel. Otherwise (IGBTs, always
-    nChannel in igbt.json; modules, whose bare currents are bounded positive) > 0."""
+    nChannel in igbt.json; modules, whose bare currents are bounded positive) > 0.
+    The magnitude bound that catches a unit slip is rule 5's (check_units) over the
+    `...Point` fields, which walk every point's value."""
     out = []
     ident = identity_of(body) or "<no identity>"
     di = (body.get("manufacturerInfo") or {}).get("datasheetInfo") or {}
     want, sub = _channel_sign_wanted(di) if signed_by_channel else (1, None)
     lo, hi = CURRENT_POINT_TEMPERATURE
     for where, pts in _current_point_lists(di):
+        seen = {}
         for i, p in enumerate(pts):
             at = "%s[%d]" % (where, i)
             if not isinstance(p, dict):
@@ -2301,7 +2326,11 @@ def check_current_points(body, signed_by_channel=False):
             if ref not in CURRENT_POINT_REFERENCES:
                 raise ValueError("%s: %s.reference = %r is not one of %s"
                                  % (ident, at, ref, "|".join(CURRENT_POINT_REFERENCES)))
-            v, t = p.get("value"), p.get("temperature")
+            kind = p.get("limitedBy")
+            if "limitedBy" in p and kind not in CURRENT_POINT_LIMITS:
+                raise ValueError("%s: %s.limitedBy = %r is not one of %s"
+                                 % (ident, at, kind, "|".join(CURRENT_POINT_LIMITS)))
+            v = p.get("value")
             if not isinstance(v, (int, float)) or isinstance(v, bool) or v == 0:
                 out.append(Refusal(5, ident, "%s.value = %r: a continuous current rating "
                                              "is a nonzero number of amperes" % (at, v)))
@@ -2310,10 +2339,32 @@ def check_current_points(body, signed_by_channel=False):
                                              "points keep the printed sign, as the bare "
                                              "value does (negative for P-channel, positive "
                                              "for N-channel)" % (at, v, sub or "nChannel")))
-            if not isinstance(t, (int, float)) or isinstance(t, bool) or not lo <= t <= hi:
-                out.append(Refusal(5, ident, "%s.temperature = %r is not a %s rating "
-                                             "temperature in degC (%g..%g); a kelvin value "
-                                             "lands here" % (at, t, ref, lo, hi)))
+            if "temperature" in p:
+                t = p["temperature"]
+                if not isinstance(t, (int, float)) or isinstance(t, bool) or not lo <= t <= hi:
+                    out.append(Refusal(5, ident, "%s.temperature = %r is not a %s rating "
+                                                 "temperature in degC (%g..%g); a kelvin value "
+                                                 "lands here" % (at, t, ref, lo, hi)))
+                    continue  # no usable temperature: it cannot key the uniqueness test
+                key = (float(t), ref, kind)
+            else:
+                # The sheet prints no temperature for this figure. Nothing is put in its
+                # place, and it states no thermal condition, so it takes no reference.
+                if "reference" in p:
+                    out.append(Refusal(5, ident, "%s.reference = %r on a point without "
+                                                 "temperature; a reference says what the "
+                                                 "temperature is measured at and stands "
+                                                 "only beside one" % (at, ref)))
+                key = (None, None, kind)
+            if key in seen:
+                out.append(Refusal(5, ident, "%s repeats %s[%d]: a list holds one point per "
+                                             "temperature, reference and limitedBy (%s, %s)"
+                                             % (at, where, seen[key],
+                                                "no temperature" if key[0] is None
+                                                else "%g C %s" % (key[0], key[1]),
+                                                kind or "no limitedBy")))
+            else:
+                seen[key] = i
     return out
 
 
@@ -3599,6 +3650,53 @@ def _selftest():
                         [_igbt_ic("TESTIGBT3", [{"value": -50.0, "temperature": 95.0}])]))
     results.append(_run("5n  IGBT IC bare number 5e7 A (unchanged)", "REFUSED", igb,
                         [_igbt_ic("TESTIGBT4", 5.0e7)]))
+
+    # 5n1-5n8: SAS 126f669 -- currentRatingPoint.limitedBy (silicon | package) and the
+    # point without a temperature (a package limit the sheet prints in a footnote). The
+    # shape is accepted; the gate adds what the schema cannot state: one point per
+    # temperature, reference and limitedBy at EVERY temperature, a reference only beside
+    # a temperature, and the unit bound on every point's value.
+    fdb016 = [{"value": 306, "temperature": 25, "limitedBy": "silicon"},
+              {"value": 216, "temperature": 100, "limitedBy": "silicon"},
+              {"value": 160, "temperature": 25, "limitedBy": "package"}]
+    results.append(_run("5n1 MOSFET I_D silicon + package at 25 C, silicon at 100 C "
+                        "(onsemi FDB016N04AL7)", "ACCEPTED", mos,
+                        [_mos("FDB016N04AL7", drainSourceVoltage=40.0,
+                              continuousDrainCurrent=fdb016)]))
+    results.append(_run("5n2 the same list, the 100 C figure given twice as silicon "
+                        "(216 A and 200 A)", "REFUSED", mos,
+                        [_mos("TESTCRK2", drainSourceVoltage=40.0,
+                              continuousDrainCurrent=fdb016 + [
+                                  {"value": 200, "temperature": 100, "limitedBy": "silicon"}])]))
+    fdb8870 = [{"value": 160, "temperature": 25}, {"value": 80, "limitedBy": "package"}]
+    results.append(_run("5n3 MOSFET I_D 160 A at 25 C + package limit 80 A without "
+                        "temperature (onsemi FDB8870)", "ACCEPTED", mos,
+                        [_mos("FDB8870", drainSourceVoltage=30.0,
+                              continuousDrainCurrent=fdb8870)]))
+    results.append(_run("5n4 the same list, a reference on the point without temperature",
+                        "REFUSED", mos,
+                        [_mos("TESTCRK4", drainSourceVoltage=30.0, continuousDrainCurrent=[
+                            fdb8870[0], dict(fdb8870[1], reference="case")])]))
+    results.append(_run("5n5 the same list, two package limits without temperature",
+                        "REFUSED", mos,
+                        [_mos("TESTCRK5", drainSourceVoltage=30.0, continuousDrainCurrent=fdb8870 + [
+                            {"value": 90, "limitedBy": "package"}])]))
+    results.append(_run("5n6 the same list, the package limit 8e7 A (80 A written in uA)",
+                        "REFUSED", mos,
+                        [_mos("TESTCRK6", drainSourceVoltage=30.0, continuousDrainCurrent=[
+                            fdb8870[0], {"value": 8.0e7, "limitedBy": "package"}])]))
+    results.append(_run("5n7 IGBT IC bond-wire figure as package at 25 C + 100 C figure + "
+                        "package limit without temperature", "ACCEPTED", igb,
+                        [_igbt_ic("TESTIGBT5", [{"value": 80.0, "temperature": 25.0,
+                                                 "limitedBy": "package"},
+                                                {"value": 75.0, "temperature": 100.0},
+                                                {"value": 90.0, "limitedBy": "package"}])]))
+    results.append(_run("5n8 the same IGBT list, the point without temperature negative",
+                        "REFUSED", igb,
+                        [_igbt_ic("TESTIGBT6", [{"value": 80.0, "temperature": 25.0,
+                                                 "limitedBy": "package"},
+                                                {"value": 75.0, "temperature": 100.0},
+                                                {"value": -90.0, "limitedBy": "package"}])]))
 
     # 5o-5t: Alf ruling 231 -- diode V_F / I_R and the semiconductor R_th are PEAS
     # dimensionWithTolerance. Rule 5 bounds and signs every printed end; before, an
