@@ -107,6 +107,12 @@ as useless as one that refuses nothing, so every rule carries its counter-exampl
     evidence store and its text prints the exact part number (see below). The
     store is consulted read-only and offline: no document on file means the old
     URL-only rule applies unchanged, never "assume it names the part".
+  * Rule 2 does NOT strip suffixes. The ONE exception (Alf 2027-01-01, Q125):
+    a stored document that prints the part number minus its trailing packaging
+    suffix names the part only when the SAME document defines that suffix as
+    packaging ("T15: Tape and Reel"). It is classified
+    DOCUMENT_NAMES_BASE_PACKAGING, never DOCUMENT_NAMES_PART; the exact
+    definition is at stored_document_names_base_with_packaging.
 
 THE DOCUMENT-EVIDENCE STORE (rule 2's second path; approved by Alf 2026-10-17)
 
@@ -1891,8 +1897,8 @@ def _is_tdk(mfr):
 
 
 def classify_citation(url, ident, entry, mfr=None):
-    """PART_SPECIFIC / DOCUMENT_NAMES_PART / SERIES_DATASHEET / TOOL_QUERIED /
-    DOCUMENT_BY_ID / SEARCH / LANDING."""
+    """PART_SPECIFIC / DOCUMENT_NAMES_PART / DOCUMENT_NAMES_BASE_PACKAGING /
+    SERIES_DATASHEET / TOOL_QUERIED / DOCUMENT_BY_ID / SEARCH / LANDING."""
     if ident and _norm(ident) and _norm(ident) in _norm(_evidence_url(url)):
         return "PART_SPECIFIC"
     if ident and stored_document_names_part(url, ident):
@@ -1902,6 +1908,11 @@ def classify_citation(url, ident, entry, mfr=None):
     # the token rule still forbids anything after the PF.
     if ident and _is_tdk(mfr) and any(stored_document_names_part(url, ident + s) for s in ("PF", "-PF")):
         return "DOCUMENT_NAMES_PART"
+    # Alf 2027-01-01 (Q125): the sheet prints the part number minus a trailing packaging
+    # suffix AND defines that suffix as packaging. Distinct kind; see
+    # stored_document_names_base_with_packaging.
+    if ident and stored_document_names_base_with_packaging(url, ident):
+        return DOCUMENT_NAMES_BASE_PACKAGING
     if entry is not None and entry.get("verification") == SERIES_VERIFICATION:
         return "SERIES_DATASHEET"
     if _is_tool_citation(url, entry):
@@ -1945,11 +1956,16 @@ def _is_tool_citation(url, entry):
     return isinstance(fields, list) and bool(fields)
 
 
+# The stored document prints the part number minus a trailing packaging suffix that
+# the same document defines as packaging (Alf 2027-01-01, Q125). Kept apart from
+# DOCUMENT_NAMES_PART so a reader can tell a base-name match from a full-name one.
+DOCUMENT_NAMES_BASE_PACKAGING = "DOCUMENT_NAMES_BASE_PACKAGING"
+
 ACCEPTABLE_CITATIONS = {"PART_SPECIFIC", "DOCUMENT_NAMES_PART", "DOCUMENT_BY_ID",
-                        "SERIES_DATASHEET", "TOOL_QUERIED"}
+                        "SERIES_DATASHEET", "TOOL_QUERIED", DOCUMENT_NAMES_BASE_PACKAGING}
 # The citation kinds that name THIS part (by URL, or by the stored document's
 # text). A row holding one is not a family document passed off as per-part.
-NAMES_PART_CITATIONS = {"PART_SPECIFIC", "DOCUMENT_NAMES_PART"}
+NAMES_PART_CITATIONS = {"PART_SPECIFIC", "DOCUMENT_NAMES_PART", DOCUMENT_NAMES_BASE_PACKAGING}
 
 
 # ---------------------------------------------------------------------------
@@ -2132,6 +2148,87 @@ def stored_document_names_part(url, ident):
     if url.strip() not in store:
         return False
     return text_names_part(store.text_for(url), ident)
+
+
+# ---------------------------------------------------------------------------
+# rule 2 -- base part number + a packaging suffix the same sheet defines
+# (Alf 2027-01-01, Q125)
+# ---------------------------------------------------------------------------
+# Abracon prints 'ASPI-0630HI-1R0M' in its spec table and defines 'T15: Tape and
+# Reel' in its part-numbering legend; the orderable row is 'ASPI-0630HI-1R0M-T15'.
+# The sheet names that part, but no token of it spells the whole number.
+#
+# The rule, exactly:
+#   1. SUFFIX. The part number must end in <sep><S>, where <sep> is ONE character
+#      from PACKAGING_SUFFIX_SEPARATORS and <S> is the trailing run of 1..6
+#      letters/digits after it (the part number's LAST separator). Nothing else is
+#      removed: the base B is the part number with exactly "<sep><S>" cut off its
+#      end. No separator, or an S longer than 6, and the rule does not apply.
+#   2. BASE PRINTED. B must be printed in the stored text as a whole token under
+#      the same test as a full-name match (text_names_part: _norm'd characters, one
+#      optional punctuation between them, no letter/digit or "-letter/digit"
+#      touching either end), and B must itself be at least MIN_TEXT_MATCH_LEN
+#      normalised characters long.
+#   3. SUFFIX DEFINED AS PACKAGING. The same stored text must contain a DEFINITION
+#      of S: S with no letter/digit directly before it (a '-' before it is fine),
+#      then optional spaces/tabs, then ':' or '=', then, on
+#      the SAME line and within PACKAGING_DEFINITION_SPAN characters after that
+#      delimiter, one of the packaging words in PACKAGING_WORD_RE (packaging,
+#      packing, tape, reel, T&R, T/R, bulk, tray, ammo). Letters of S are
+#      matched case-insensitively. Examples that qualify: "T15: Tape and Reel",
+#      "T2: Tape and Reel (2kpcs / reel)", "T15: 1,500pcs / reel", "-TR = reel".
+#      "M: +-20%" does not (no packaging word), and S printed beside the word
+#      "Packaging" but not in the "S: ..." / "S = ..." form does not either.
+#      "package" alone is NOT a packaging word (it names the case: "SMD package").
+#   4. NO EVIDENCE, NO RULE. The document must be on file in the doc-evidence store
+#      under exactly the cited URL; a search-shaped URL never qualifies. There is no
+#      other source of text and no fallback.
+PACKAGING_SUFFIX_SEPARATORS = "-/_ #"
+PACKAGING_SUFFIX_MAX_LEN = 6
+PACKAGING_DEFINITION_SPAN = 40
+PACKAGING_WORD_RE = r"(?:packaging|packing|tape|reel|T\s?&\s?R\b|T/R\b|bulk|tray|ammo)"
+
+
+def packaging_suffix_split(ident):
+    """(base, suffix) when `ident` ends in <separator><1..6 alphanumerics>, else None."""
+    ident = (ident or "").strip()
+    m = re.search(r"[%s]([%s]{1,%d})$" % (re.escape(PACKAGING_SUFFIX_SEPARATORS), _ALNUM,
+                                          PACKAGING_SUFFIX_MAX_LEN), ident)
+    if not m:
+        return None
+    base = ident[:m.start()]
+    if not base:
+        return None
+    return base, m.group(1)
+
+
+def text_defines_packaging_suffix(text, suffix):
+    """True when `text` holds a definition of `suffix` as packaging (rule 3 above)."""
+    if not text or not suffix:
+        return False
+    pat = re.compile(r"(?<![%s])%s[ \t]*[:=][^\n]{0,%d}?%s"
+                     % (_ALNUM, re.escape(suffix), PACKAGING_DEFINITION_SPAN,
+                        PACKAGING_WORD_RE), re.I)
+    return bool(pat.search(text))
+
+
+def stored_document_names_base_with_packaging(url, ident):
+    """True only when the store holds the document at exactly `url`, its text prints
+    `ident` minus its trailing packaging suffix as a whole token, AND the same text
+    defines that suffix as packaging. See the rule block above; no text, no match."""
+    if not url or search_shaped(url):
+        return False
+    split = packaging_suffix_split(ident)
+    if split is None:
+        return False
+    base, suffix = split
+    if _token_pattern(base) is None:
+        return False
+    store = evidence_store()
+    if url.strip() not in store:
+        return False
+    text = store.text_for(url)
+    return text_names_part(text, base) and text_defines_packaging_suffix(text, suffix)
 
 
 
