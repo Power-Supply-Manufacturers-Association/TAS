@@ -2086,7 +2086,7 @@
    ],
    "curves": [
     {
-     "path": "electrical.trip.tripCurve",
+     "path": "electrical.trip.tripCurve|electrical.trip.tripCurveBand",
      "when": {
       "part.technology": [
        "circuitBreaker"
