@@ -45,7 +45,7 @@ from ingest_gate import (  # noqa: E402
     DocEvidenceError,
     DocEvidenceStore,
     search_shaped,
-    text_names_part,
+    text_names_identity,
 )
 
 
@@ -151,7 +151,7 @@ def main():
         if text is None:
             print("NOT ON FILE: %s" % url)
             return 1
-        ok = text_names_part(text, part)
+        ok = text_names_identity(text, part)
         print("%s: stored text %s %s" % (url, "PRINTS" if ok else "does NOT print", part))
         return 0 if ok else 1
 

@@ -150,7 +150,9 @@ THE DOCUMENT-EVIDENCE STORE (rule 2's second path; approved by Alf 2026-10-17)
   "-letter/digit" suffix or prefix) touching either end. So IRF540 is NOT named
   by a document that prints only IRF540N, and GT400TH60N is not named by one
   that prints only VS-GT400TH60N. Identities shorter than
-  MIN_TEXT_MATCH_LEN normalised characters never use this path, and a
+  MIN_TEXT_MATCH_LEN normalised characters are too short for that normalised
+  match: they count only when the text prints them EXACTLY as recorded, as a
+  delimited token (text_names_short_part; Alf 2027-01-02, ruling 393). A
   search-shaped URL never does (a results page echoes the query it was given).
 """
 from __future__ import annotations
@@ -2133,6 +2135,10 @@ NAMES_PART_CITATIONS = {"PART_SPECIFIC", "DOCUMENT_NAMES_PART", DOCUMENT_NAMES_B
 
 DOC_EVIDENCE_DIR = REPO / "staging" / "doc_evidence"
 MIN_TEXT_MATCH_LEN = 5    # normalised characters; shorter identities match noise
+# The delimiters of the short-identity rule (text_names_short_part), besides
+# white space and the start / end of the text. '-', '/', '_', '+', '*' and '#' are
+# deliberately NOT here: they continue a part number ("CL-60-1", "CL-60/A").
+SHORT_TOKEN_DELIMITERS = ",;:()[]{}|\"'"
 
 
 class DocEvidenceError(Exception):
@@ -2290,9 +2296,35 @@ def text_names_part(text, ident):
     return bool(pat and text and pat.search(text))
 
 
+def text_names_short_part(text, ident):
+    """The rule for an identity shorter than MIN_TEXT_MATCH_LEN normalised
+    characters (Alf 2027-01-02, ruling 393): the text prints it EXACTLY as
+    recorded -- same characters, same case, same punctuation, no hyphen- or
+    space-blind match -- and delimited on both sides. A delimiter is the start or
+    end of the text, white space, or one of SHORT_TOKEN_DELIMITERS; after the
+    token a '.' also ends it when white space or the end of the text follows
+    (a full stop, never the decimal point of "CL-60.5")."""
+    ident = (ident or "").strip()
+    n = _norm(ident)
+    if not n or len(n) >= MIN_TEXT_MATCH_LEN or not text:
+        return False
+    delim = r"\s" + re.escape(SHORT_TOKEN_DELIMITERS)
+    pat = r"(?<![^%s])%s(?=[%s]|\.(?!\S)|\Z)" % (delim, re.escape(ident), delim)
+    return bool(re.search(pat, text))
+
+
+def text_names_identity(text, ident):
+    """The gate's document test for `ident`: the normalised whole token for an
+    identity of MIN_TEXT_MATCH_LEN characters or more, the exact delimited token
+    for a shorter one. The two never back each other up."""
+    if len(_norm(ident)) < MIN_TEXT_MATCH_LEN:
+        return text_names_short_part(text, ident)
+    return text_names_part(text, ident)
+
+
 def stored_document_names_part(url, ident):
     """True only when the store holds the document at exactly `url` AND its text
-    prints `ident` as a whole token. A search-shaped URL is never consulted: a
+    prints `ident` as a whole token (text_names_identity). A search-shaped URL is never consulted: a
     results page echoes the query it was given, which is not a document naming
     the part (see SEARCH_PARAM_VALUE)."""
     if not url or search_shaped(url):
@@ -2300,7 +2332,7 @@ def stored_document_names_part(url, ident):
     store = evidence_store()
     if url.strip() not in store:
         return False
-    return text_names_part(store.text_for(url), ident)
+    return text_names_identity(store.text_for(url), ident)
 
 
 # ---------------------------------------------------------------------------
