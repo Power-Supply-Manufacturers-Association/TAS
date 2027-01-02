@@ -11387,3 +11387,364 @@ TEST_CASE("currentRatingKinds: an IGBT's bond-wire-limited figure is a package p
     }
 }
 
+
+// --- SAS d07260a (optocouplers with a supply pin, BV_CEO) and CTAS e658995 (dead time per
+// --- setting, brown-in level, trip as a pin current) ----------------------------------------
+//
+// The good records are the schema repos' own examples (real parts, read from the sibling
+// checkouts). Every bad case changes one printed figure of one of them. A finding is
+// identified by code, severity and its two numbers, never by its text, so each case belongs
+// to one emitting site even where a code has several.
+namespace {
+
+json s0102_opto(const std::string& file) {
+    const std::string path = std::string(TAS_VALIDATOR_ROOT_DIR) + "/../../SAS/examples/" + file;
+    std::ifstream in(path);
+    INFO("SAS example fixture: " << path);
+    REQUIRE(in.good());
+    json doc = json::parse(in);
+    REQUIRE(doc.contains("optocoupler"));
+    return json{{"semiconductor", doc}};
+}
+json fodm453() { return s0102_opto("39_optocoupler_photodiode_transistor_fodm453.json"); }
+json hcpl0701() { return s0102_opto("40_optocoupler_split_darlington_hcpl0701.json"); }
+json mct62() { return s0102_opto("41_optocoupler_breakdown_voltage_mct62.json"); }
+
+json ncp51820() { return ctas_example("ncp51820-dead-time-by-resistor.json"); }
+json ncp1618a() { return ctas_example("ncp1618a-sense-current-ocp.json"); }
+
+// The first protection of ncp1618a that states `key`.
+json& prot_with(json& p, const char* key) {
+    for (json& x : p["controller"]["manufacturerInfo"]["datasheetInfo"]["protections"])
+        if (x.contains(key)) return x;
+    throw std::logic_error(std::string("no protection states ") + key);
+}
+
+// How many findings carry this code, severity, value and threshold.
+int fired(const Verdict& v, const char* code, Severity sev, double value, double threshold) {
+    int n = 0;
+    for (const auto& f : v.findings)
+        if (f.code == code && f.severity == sev && f.value == Catch::Approx(value).margin(0) &&
+            f.threshold == Catch::Approx(threshold).margin(0))
+            ++n;
+    return n;
+}
+bool skips(const Verdict& v, const std::string& code) {
+    return std::find(v.skipped.begin(), v.skipped.end(), code) != v.skipped.end();
+}
+
+}  // namespace
+
+TEST_CASE("opto0102: the three SAS d07260a examples carry no finding", "[opto0102]") {
+    for (const json& p : {fodm453(), hcpl0701(), mct62()}) {
+        Verdict v;
+        REQUIRE_NOTHROW(v = V.validate(p));
+        CHECK(v.valid);
+        for (const auto& f : v.findings) UNSCOPED_INFO(f.code << " on " << f.reference);
+        CHECK(v.findings.empty());
+    }
+}
+
+TEST_CASE("opto0102: the two new output stages are known, any other name still throws",
+          "[opto0102]") {
+    for (const char* known : {"photodiodeTransistor", "splitDarlington"}) {
+        json p = fodm453();
+        sas_ds(p, "optocoupler")["part"]["subType"] = known;
+        INFO(known);
+        CHECK_NOTHROW(V.validate(p));
+    }
+    for (const char* unknown : {"photoTriac", "PhotodiodeTransistor", "darlington", ""}) {
+        json p = fodm453();
+        sas_ds(p, "optocoupler")["part"]["subType"] = unknown;
+        INFO(unknown);
+        CHECK_THROWS_AS(V.validate(p), MalformedField);
+    }
+}
+
+TEST_CASE("OPT_TEST_ABOVE_RATING: V_O of the CTR test against outputVoltageMax", "[opto0102]") {
+    json p = fodm453();  // rated 20 V
+    op_el(p)["currentTransferRatioVce"] = 20;
+    CHECK_FALSE(has_code(V.validate(p), "OPT_TEST_ABOVE_RATING"));
+    op_el(p)["currentTransferRatioVce"] = 20.5;
+    const Verdict v = V.validate(p);
+    CHECK(fired(v, "OPT_TEST_ABOVE_RATING", Severity::Impossible, 20.5, 20) == 1);
+    CHECK_FALSE(v.valid);
+}
+
+TEST_CASE("OPT_TEST_ABOVE_RATING: V_CC of the CTR test against supplyVoltageMax", "[opto0102]") {
+    json p = hcpl0701();  // rated 18 V
+    op_el(p)["currentTransferRatioSupplyVoltage"] = 18;
+    CHECK_FALSE(has_code(V.validate(p), "OPT_TEST_ABOVE_RATING"));
+    op_el(p)["currentTransferRatioSupplyVoltage"] = 45;
+    CHECK(fired(V.validate(p), "OPT_TEST_ABOVE_RATING", Severity::Impossible, 45, 18) == 1);
+}
+
+TEST_CASE("OPT_TEST_ABOVE_RATING: LED current of the CTR test against inputSurgeCurrent",
+          "[opto0102]") {
+    json p = fodm453();  // I_F 25 mA DC, 1 A transient
+    op_el(p)["currentTransferRatioForwardCurrent"] = 0.05;  // pulsed above the DC rating
+    CHECK_FALSE(has_code(V.validate(p), "OPT_TEST_ABOVE_RATING"));
+    op_el(p)["currentTransferRatioForwardCurrent"] = 1.6;
+    CHECK(fired(V.validate(p), "OPT_TEST_ABOVE_RATING", Severity::Impossible, 1.6, 1.0) == 1);
+}
+
+TEST_CASE("OPT_TEST_ABOVE_RATING: LED current of the delay test against inputSurgeCurrent",
+          "[opto0102]") {
+    json p = fodm453();
+    op_el(p)["propagationDelayForwardCurrent"] = 0.05;
+    CHECK_FALSE(has_code(V.validate(p), "OPT_TEST_ABOVE_RATING"));
+    op_el(p)["propagationDelayForwardCurrent"] = 16;  // mA stored as A
+    CHECK(fired(V.validate(p), "OPT_TEST_ABOVE_RATING", Severity::Impossible, 16, 1.0) == 1);
+}
+
+TEST_CASE("OPT_TEST_ABOVE_RATING: a rating the record does not state is reported as skipped",
+          "[opto0102]") {
+    json p = fodm453();
+    const Verdict full = V.validate(p);
+    for (const char* k : {"outputVoltageMax", "supplyVoltageMax", "inputSurgeCurrent"}) {
+        const std::string code = std::string("OPT_TEST_ABOVE_RATING:") + k;
+        CHECK_FALSE(skips(full, code));
+        json q = p;
+        op_el(q).erase(k);
+        CHECK(skips(V.validate(q), code));
+    }
+}
+
+TEST_CASE("OPT_CTR_OUTPUT_CURRENT: CTR x I_F against the peak output current", "[opto0102]") {
+    json p = fodm453();  // I_O(pk) 16 mA, CTR test at I_F 16 mA
+    op_el(p)["currentTransferRatio"] = {{"minimum", 0.99}};
+    CHECK_FALSE(has_code(V.validate(p), "OPT_CTR_OUTPUT_CURRENT"));
+    op_el(p)["currentTransferRatio"] = {{"minimum", 20}, {"maximum", 50}};  // percent
+    Verdict v = V.validate(p);
+    CHECK(fired(v, "OPT_CTR_OUTPUT_CURRENT", Severity::Impossible, 0.32, 0.016) == 1);
+    CHECK_FALSE(v.valid);
+    // the typical stands in for a minimum the sheet does not print
+    op_el(p)["currentTransferRatio"] = {{"nominal", 20}};
+    CHECK(fired(V.validate(p), "OPT_CTR_OUTPUT_CURRENT", Severity::Impossible, 0.32, 0.016) == 1);
+    // a maximum alone does not say that the current flows
+    op_el(p)["currentTransferRatio"] = {{"maximum", 50}};
+    v = V.validate(p);
+    CHECK_FALSE(has_code(v, "OPT_CTR_OUTPUT_CURRENT"));
+    CHECK(skips(v, "OPT_CTR_OUTPUT_CURRENT"));
+}
+
+TEST_CASE("OPT_CTR_OUTPUT_CURRENT: against the average rating alone it is SUSPICIOUS",
+          "[opto0102]") {
+    json p = hcpl0701();  // I_O 60 mA average, no peak printed; 5.0 x 1.6 mA = 8 mA
+    REQUIRE_FALSE(op_el(p).contains("collectorPeakCurrent"));
+    CHECK_FALSE(has_code(V.validate(p), "OPT_CTR_OUTPUT_CURRENT"));
+    op_el(p)["currentTransferRatio"] = {{"minimum", 500}, {"maximum", 2600}};  // percent
+    const Verdict v = V.validate(p);
+    CHECK(fired(v, "OPT_CTR_OUTPUT_CURRENT", Severity::Suspicious, 0.8, 0.06) == 1);
+    CHECK(v.valid);
+}
+
+TEST_CASE("opto0102: the supplied-transistor checks leave a phototransistor alone", "[opto0102]") {
+    json p = mct62();  // I_F(pk) 3 A, I_C 30 mA
+    op_el(p)["currentTransferRatioForwardCurrent"] = 5;
+    const Verdict v = V.validate(p);
+    CHECK_FALSE(has_code(v, "OPT_TEST_ABOVE_RATING"));
+    CHECK_FALSE(has_code(v, "OPT_CTR_OUTPUT_CURRENT"));
+    CHECK_FALSE(skips(v, "OPT_CTR_OUTPUT_CURRENT"));
+}
+
+TEST_CASE("OPT_DELAY_POSITIVE: a zero or negative propagation delay fires on either edge",
+          "[opto0102]") {
+    for (const char* k : {"propagationDelayHighToLow", "propagationDelayLowToHigh"}) {
+        INFO(k);
+        json p = fodm453();
+        op_el(p)[k] = {{"minimum", 0}, {"nominal", 4e-7}};  // a vacuous printed bound
+        CHECK_FALSE(has_code(V.validate(p), "OPT_DELAY_POSITIVE"));
+        op_el(p)[k] = {{"minimum", -1e-7}, {"nominal", 4e-7}};
+        CHECK(fired(V.validate(p), "OPT_DELAY_POSITIVE", Severity::Impossible, -1e-7, 0) == 1);
+        op_el(p)[k] = {{"nominal", 0}, {"maximum", 8e-7}};
+        CHECK(fired(V.validate(p), "OPT_DELAY_POSITIVE", Severity::Impossible, 0, 0) == 1);
+    }
+}
+
+TEST_CASE("OPT_DELAY_ORDER: a typical delay above its maximum fires on either edge",
+          "[opto0102]") {
+    for (const char* k : {"propagationDelayHighToLow", "propagationDelayLowToHigh"}) {
+        INFO(k);
+        json p = fodm453();
+        op_el(p)[k] = {{"nominal", 8e-7}, {"maximum", 8e-7}};
+        CHECK_FALSE(has_code(V.validate(p), "OPT_DELAY_ORDER"));
+        op_el(p)[k] = {{"nominal", 9e-7}, {"maximum", 8e-7}};
+        CHECK(fired(V.validate(p), "OPT_DELAY_ORDER", Severity::Impossible, 9e-7, 8e-7) == 1);
+    }
+}
+
+TEST_CASE("OPT_ISOLATION_ORDER: transient and surge ratings are not below the working voltage",
+          "[opto0102]") {
+    json p = fodm453();  // the sheet's IEC figures: V_IORM 565 V, V_IOTM 4000 V
+    json& iso = op_el(p)["isolation"];
+    iso["workingVoltage"] = 565;
+    iso["transientVoltage"] = 4000;
+    iso["surgeVoltage"] = 565;
+    CHECK_FALSE(has_code(V.validate(p), "OPT_ISOLATION_ORDER"));
+    iso["transientVoltage"] = 400;
+    CHECK(fired(V.validate(p), "OPT_ISOLATION_ORDER", Severity::Impossible, 400, 565) == 1);
+    iso["transientVoltage"] = 4000;
+    iso["surgeVoltage"] = 60;
+    CHECK(fired(V.validate(p), "OPT_ISOLATION_ORDER", Severity::Impossible, 60, 565) == 1);
+}
+
+TEST_CASE("OPT_ISOLATION_CREEPAGE: a creepage below the clearance is SUSPICIOUS", "[opto0102]") {
+    json p = fodm453();
+    REQUIRE(op_el(p)["isolation"]["creepage"] == op_el(p)["isolation"]["clearance"]);
+    CHECK_FALSE(has_code(V.validate(p), "OPT_ISOLATION_CREEPAGE"));
+    op_el(p)["isolation"]["creepage"] = 0.008;  // HCPL2530M/D: package and wide-lead option
+    op_el(p)["isolation"]["clearance"] = 0.01016;
+    const Verdict v = V.validate(p);
+    CHECK(fired(v, "OPT_ISOLATION_CREEPAGE", Severity::Suspicious, 0.008, 0.01016) == 1);
+    CHECK(v.valid);
+}
+
+TEST_CASE("OPT_BREAKDOWN_POSITIVE: a zero breakdown voltage fires", "[opto0102]") {
+    json p = mct62();
+    CHECK_FALSE(has_code(V.validate(p), "OPT_BREAKDOWN_POSITIVE"));
+    op_el(p)["collectorEmitterBreakdownVoltage"] = {{"minimum", 0}, {"nominal", 85}};
+    CHECK(fired(V.validate(p), "OPT_BREAKDOWN_POSITIVE", Severity::Impossible, 0, 0) == 1);
+    op_el(p)["collectorEmitterBreakdownVoltage"] = -30;
+    CHECK(fired(V.validate(p), "OPT_BREAKDOWN_POSITIVE", Severity::Impossible, -30, 0) == 1);
+}
+
+TEST_CASE("OPT_BREAKDOWN_ORDER: a minimum above the typical fires", "[opto0102]") {
+    json p = mct62();
+    op_el(p)["collectorEmitterBreakdownVoltage"] = {{"minimum", 85}, {"nominal", 85}};
+    CHECK_FALSE(has_code(V.validate(p), "OPT_BREAKDOWN_ORDER"));
+    op_el(p)["collectorEmitterBreakdownVoltage"] = {{"minimum", 85}, {"nominal", 30}};
+    CHECK(fired(V.validate(p), "OPT_BREAKDOWN_ORDER", Severity::Impossible, 85, 30) == 1);
+}
+
+TEST_CASE("OPT_BREAKDOWN_RATING: a breakdown below the V_CEO rating fires", "[opto0102]") {
+    json p = mct62();  // BV_CEO 30 V minimum
+    op_el(p)["collectorEmitterVoltage"] = 30;
+    CHECK_FALSE(has_code(V.validate(p), "OPT_BREAKDOWN_RATING"));
+    op_el(p)["collectorEmitterVoltage"] = 70;
+    CHECK(fired(V.validate(p), "OPT_BREAKDOWN_RATING", Severity::Impossible, 30, 70) == 1);
+}
+
+TEST_CASE("OPT_BREAKDOWN_TEST: a test voltage above the guaranteed breakdown is SUSPICIOUS",
+          "[opto0102]") {
+    for (const char* k : {"collectorDarkCurrentVce", "currentTransferRatioVce"}) {
+        INFO(k);
+        json p = mct62();
+        op_el(p)[k] = 30;
+        CHECK_FALSE(has_code(V.validate(p), "OPT_BREAKDOWN_TEST"));
+        op_el(p)[k] = 48;
+        const Verdict v = V.validate(p);
+        CHECK(fired(v, "OPT_BREAKDOWN_TEST", Severity::Suspicious, 48, 30) == 1);
+        CHECK(v.valid);
+        // a typical alone guarantees nothing
+        op_el(p)["collectorEmitterBreakdownVoltage"] = {{"nominal", 30}};
+        CHECK_FALSE(has_code(V.validate(p), "OPT_BREAKDOWN_TEST"));
+    }
+}
+
+TEST_CASE("opto0102: a breakdown voltage without any stated end is malformed", "[opto0102]") {
+    for (const char* bad : {R"({})", R"({"minimum":null,"nominal":null,"maximum":null})",
+                            R"([30])", R"("30")"}) {
+        INFO(bad);
+        json p = mct62();
+        op_el(p)["collectorEmitterBreakdownVoltage"] = json::parse(bad);
+        CHECK_THROWS_AS(V.validate(p), MalformedField);  // no V_CEO rating beside it
+        op_el(p)["collectorEmitterVoltage"] = 30;
+        CHECK_THROWS_AS(V.validate(p), MalformedField);
+    }
+}
+
+TEST_CASE("ctas0102: the six CTAS e658995 examples carry no finding", "[ctas0102]") {
+    for (const char* file :
+         {"ncp51820-dead-time-by-resistor.json", "fsb117h-pin-set-current-limit.json",
+          "ncp1618a-sense-current-ocp.json", "ncv8152-dual-output-ldo.json",
+          "fan5904uc00x-pfm-below-1v.json", "fan5904uc01x-pfm-at-all-outputs.json"}) {
+        Verdict v;
+        REQUIRE_NOTHROW(v = V.validate(ctas_example(file)));
+        CHECK(v.valid);
+        for (const auto& f : v.findings) UNSCOPED_INFO(file << ": " << f.code);
+        CHECK(v.findings.empty());
+    }
+}
+
+// NCP51820 is a gate driver without a switching frequency of its own, and no example states
+// both facts, so the cases below ADD switchingFrequencyMin / Max to it (synthetic).
+TEST_CASE("CTL_DEADTIME: a settable dead time beyond the longest period fires", "[ctas0102]") {
+    json p = ncp51820();  // 30 ns and 200 ns typical
+    CHECK_FALSE(has_code(V.validate(p), "CTL_DEADTIME"));
+    ctl_elec(p)["switchingFrequencyMin"] = 1e5;
+    ctl_elec(p)["switchingFrequencyMax"] = 1e7;  // 200 ns fits 10 us, not 100 ns
+    CHECK_FALSE(has_code(V.validate(p), "CTL_DEADTIME"));
+    ctl_elec(p)["switchingFrequencyMin"] = 8e6;  // 125 ns: the 200 ns point, not the 30 ns one
+    const Verdict v = V.validate(p);
+    CHECK(fired(v, "CTL_DEADTIME", Severity::Impossible, 2e-7, 1.25e-7) == 1);
+    CHECK(fired(v, "CTL_DEADTIME", Severity::Impossible, 3e-8, 1.25e-7) == 0);
+    CHECK_FALSE(v.valid);
+}
+
+TEST_CASE("CTL_DEADTIME: against the highest frequency alone it is SUSPICIOUS", "[ctas0102]") {
+    json p = ncp51820();
+    ctl_elec(p)["switchingFrequencyMax"] = 1e6;
+    CHECK_FALSE(has_code(V.validate(p), "CTL_DEADTIME"));
+    ctl_elec(p)["switchingFrequencyMax"] = 8e6;
+    const Verdict v = V.validate(p);
+    CHECK(fired(v, "CTL_DEADTIME", Severity::Suspicious, 2e-7, 1.25e-7) == 1);
+    CHECK_FALSE(has(v, "CTL_DEADTIME", Severity::Impossible));
+}
+
+TEST_CASE("CTL_BAND_ORDER: an inverted dead-time band fires", "[ctas0102]") {
+    json p = ncp51820();
+    CHECK_FALSE(has_code(V.validate(p), "CTL_BAND_ORDER"));
+    ctl_elec(p)["gateDrive"]["deadTimePoints"][0]["deadTime"]["minimum"] = 3.4e-8;  // typ 30 ns
+    CHECK(fired(V.validate(p), "CTL_BAND_ORDER", Severity::Impossible, 3.4e-8, 3e-8) == 1);
+}
+
+TEST_CASE("CTL_BAND_ORDER: an inverted brown-in band fires", "[ctas0102]") {
+    json p = ncp1618a();  // 103 / 111 / 119 V
+    CHECK_FALSE(has_code(V.validate(p), "CTL_BAND_ORDER"));
+    prot_with(p, "restartThreshold")["restartThreshold"]["maximum"] = 110;
+    CHECK(fired(V.validate(p), "CTL_BAND_ORDER", Severity::Impossible, 111, 110) == 1);
+}
+
+TEST_CASE("CTL_BAND_ORDER: an inverted sense-current band fires", "[ctas0102]") {
+    json p = ncp1618a();  // 185 / 200 / 215 uA
+    prot_with(p, "senseCurrent")["senseCurrent"]["threshold"]["minimum"] = 2.05e-4;
+    CHECK(fired(V.validate(p), "CTL_BAND_ORDER", Severity::Impossible, 2.05e-4, 2e-4) == 1);
+}
+
+TEST_CASE("CTL_RESTART_ORDER: the brown-in level lies above the trip, like ends compared",
+          "[ctas0102]") {
+    json p = ncp1618a();  // restart 103 / 111 / 119 V over trip 92 / 100 / 108 V
+    REQUIRE(prot_with(p, "restartThreshold")["restartThreshold"]["minimum"] <
+            prot_with(p, "restartThreshold")["threshold"]["maximum"]);  // the bands overlap
+    CHECK_FALSE(has_code(V.validate(p), "CTL_RESTART_ORDER"));
+
+    json q = p;
+    prot_with(q, "restartThreshold")["restartThreshold"]["nominal"] = 100;  // equal: no gap
+    CHECK(fired(V.validate(q), "CTL_RESTART_ORDER", Severity::Impossible, 100, 100) == 1);
+    q = p;
+    prot_with(q, "restartThreshold")["restartThreshold"]["minimum"] = 90;
+    CHECK(fired(V.validate(q), "CTL_RESTART_ORDER", Severity::Impossible, 90, 92) == 1);
+    q = p;
+    prot_with(q, "restartThreshold")["threshold"]["maximum"] = 125;
+    CHECK(fired(V.validate(q), "CTL_RESTART_ORDER", Severity::Impossible, 119, 125) == 1);
+    q = p;
+    prot_with(q, "restartThreshold")["threshold"] = 115;  // a bare number is the typical
+    CHECK(fired(V.validate(q), "CTL_RESTART_ORDER", Severity::Impossible, 111, 115) == 1);
+}
+
+TEST_CASE("ctas0102: an uninterpretable point or protection is malformed, not skipped",
+          "[ctas0102]") {
+    json p = ncp51820();
+    ctl_elec(p)["gateDrive"]["deadTimePoints"][1].erase("deadTime");
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+    p = ncp51820();
+    ctl_elec(p)["gateDrive"]["deadTimePoints"][1] = 2e-7;
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+    p = ncp1618a();
+    prot_with(p, "senseCurrent")["senseCurrent"].erase("threshold");
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+    p = ncp1618a();
+    p["controller"]["manufacturerInfo"]["datasheetInfo"]["protections"][0] = "ocp";
+    CHECK_THROWS_AS(V.validate(p), MalformedField);
+}

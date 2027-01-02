@@ -14,6 +14,7 @@
 #include "tas_validator/validator.hpp"
 
 #include <cmath>
+#include <cstddef>
 #include <string>
 
 namespace tas {
@@ -195,6 +196,39 @@ void check_controllers(const json& datasheet, const Ctx& ctx, std::vector<Findin
                          fmt("deadTime >= switching period (1/switchingFrequencyMax) [s]", *dt,
                              1.0 / *fmax));
 
+        // --- dead time per pin setting (CTAS e658995 gateDrive.deadTimePoints). The circuit
+        // chooses the setting AND the frequency, so a long setting only has to fit the longest
+        // period the part runs at: at or beyond 1/switchingFrequencyMin no operating point has
+        // room for it. Where only the highest frequency is stated the longest period is not
+        // known, and a point that does not fit the shortest one is SUSPICIOUS. A part without
+        // a stated frequency (NCP51820, a gate driver) has no period to compare with.
+        if (const json* gd = at(*elec, "gateDrive"))
+            if (const json* pts = array_at(*gd, "deadTimePoints", "gateDrive.deadTimePoints"))
+                for (std::size_t i = 0; i < pts->size(); ++i) {
+                    const std::string l = "gateDrive.deadTimePoints[" + std::to_string(i) + "]";
+                    const json& p = (*pts)[i];
+                    if (!p.is_object()) throw MalformedField(l + " is not an object");
+                    const json* band = at(p, "deadTime");
+                    const auto dt = scalar(band, l + ".deadTime");
+                    if (!dt) throw MalformedField(l + " states no deadTime");
+                    for (const auto& b : band_order_violations(band, l + ".deadTime"))
+                        emit(out, ctx, "CTL_BAND_ORDER", Severity::Impossible, b.lower_value,
+                             b.upper_value,
+                             fmt(l + ".deadTime." + b.lower + " exceeds its " + b.upper + " [s]",
+                                 b.lower_value, b.upper_value));
+                    if (fmin && *fmin > 0) {
+                        if (*dt >= 1.0 / *fmin)
+                            emit(out, ctx, "CTL_DEADTIME", Severity::Impossible, *dt, 1.0 / *fmin,
+                                 fmt(l + ".deadTime >= longest switching period "
+                                         "(1/switchingFrequencyMin) [s]", *dt, 1.0 / *fmin));
+                    } else if (fmax && *fmax > 0 && *dt >= 1.0 / *fmax) {
+                        emit(out, ctx, "CTL_DEADTIME", Severity::Suspicious, *dt, 1.0 / *fmax,
+                             fmt(l + ".deadTime >= shortest switching period "
+                                     "(1/switchingFrequencyMax; no minimum stated) [s]", *dt,
+                                 1.0 / *fmax));
+                    }
+                }
+
         // --- magnitude bounds (wide; catch unit-error / fabricated values) ---
         const std::string for_cat =
             std::string(" for category ") + (category.empty() ? "<unset>" : category);
@@ -319,6 +353,49 @@ void check_controllers(const json& datasheet, const Ctx& ctx, std::vector<Findin
                         emit(out, ctx, "CTL_POSITIVITY", Severity::Impossible, *v, 0,
                              std::string("gateDrive.") + k + " < 0");
     }
+
+    // --- protections[] (CTAS e658995): brown-in level and a trip printed as a pin current ---
+    if (const json* prots = array_at(datasheet, "protections", "protections"))
+        for (std::size_t i = 0; i < prots->size(); ++i) {
+            const json& p = (*prots)[i];
+            const std::string l = "protections[" + std::to_string(i) + "]";
+            if (!p.is_object()) throw MalformedField(l + " is not an object");
+            // Brown-in above brown-out: the converter starts again on the RISING line, and
+            // without a gap it would chatter at the trip level. Like ends are compared
+            // (NCP1568: 109 / 113 / 118 V over 92 / 98 / 104 V); the two bands may overlap
+            // across unlike ends (NCP1618A: restart minimum 103 V, trip maximum 108 V). A bare
+            // threshold is the typical, as in CTAS scripts/validate.py.
+            if (const json* restart = at(p, "restartThreshold")) {
+                const std::string rl = l + ".restartThreshold";
+                for (const auto& b : band_order_violations(restart, rl))
+                    emit(out, ctx, "CTL_BAND_ORDER", Severity::Impossible, b.lower_value,
+                         b.upper_value,
+                         fmt(rl + "." + b.lower + " exceeds its " + b.upper + " [V]",
+                             b.lower_value, b.upper_value));
+                for (const auto& [end, trip] : printed_ends(at(p, "threshold"), l + ".threshold")) {
+                    const char* like = end == "minimum"   ? "minimum"
+                                       : end == "maximum" ? "maximum"
+                                                          : "nominal";
+                    const auto r = band_end(restart, like, rl);
+                    if (r && *r <= trip)
+                        emit(out, ctx, "CTL_RESTART_ORDER", Severity::Impossible, *r, trip,
+                             fmt(rl + "." + like + " is not above the trip threshold [V]", *r,
+                                 trip));
+                }
+            }
+            // Zero and negative trip currents are refused by the schema; the order of the band
+            // is what it cannot compare (NCP1618: 185 / 200 / 215 uA).
+            if (const json* sc = at(p, "senseCurrent")) {
+                const std::string sl = l + ".senseCurrent.threshold";
+                const json* band = at(*sc, "threshold");
+                if (band == nullptr) throw MalformedField(sl + " is absent");
+                for (const auto& b : band_order_violations(band, sl))
+                    emit(out, ctx, "CTL_BAND_ORDER", Severity::Impossible, b.lower_value,
+                         b.upper_value,
+                         fmt(sl + "." + b.lower + " exceeds its " + b.upper + " [A]",
+                             b.lower_value, b.upper_value));
+            }
+        }
 
     // --- thermal ordering: junction-to-case <= junction-to-ambient ---
     auto jc = scalar_at(datasheet, {"thermal", "thermalResistanceJunctionCase"});

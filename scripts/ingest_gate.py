@@ -82,6 +82,12 @@ THE SEVEN RULES (each one is a defect that actually shipped)
     yData is negative is refused as a sign slip (S21 stored as printed instead of
     as a positive loss). Isolated small negatives (VNA noise near 0 dB) pass and are
     stored as measured. Refusal.rule is a FrequencyCurveRule member.
+12. CONTROLLER SETTINGS AND OUTPUT ENABLES NAME REAL PINS, ONCE (CTAS e658995, the
+    cross-checks of CTAS scripts/validate.py facts0102_problems). The pin of a dead-time
+    or current-limit setting, of an output's enable and of a sense current is a name of
+    datasheetInfo.pins[]; one setting is stated once; an enable pin belongs to one output,
+    or to the whole part. Refusal.rule is a ControllerFactRule member. That a brown-in
+    level lies above the trip level is Blade Runner's check (CTL_RESTART_ORDER).
 
 WHAT EACH RULE DELIBERATELY DOES *NOT* DO -- a gate that refuses everything is
 as useless as one that refuses nothing, so every rule carries its counter-example:
@@ -477,6 +483,42 @@ _CATALOGUES = [
               bound=1e4, signed_when=negative_linear_regulator),
         Field("switchingFrequencyMax",
               _di("electrical", "switchingFrequency", "maximum"), bound=1e10),
+        # CTAS e658995. Unit traps, each between the largest value printed for the quantity
+        # and 1000x the smallest one. Dead time: 22 to 240 ns (NCP51820), 5 to 600 ns on the
+        # live rows, so 22 ns written as 0.022 or 22 is refused. Setting resistor: 30 to
+        # 200 kohm (a kohm number left unscaled is small and cannot be told from a real
+        # value). Setting voltage: 1.5 and 3 V (FSB117H). Brown-in: 105 to 119 V, live trip
+        # levels up to 137 V. Sense current: 185 to 215 uA (NCP1618). Output enable: 0.4 and
+        # 0.9 V (NCV8152), live enable levels up to 3.12 V. PFM limit: 1 V (FAN5904); a boost
+        # PFC output stays below 500 V.
+        Field("deadTimePoint",
+              _di("electrical", "gateDrive", "deadTimePoints", "*", "deadTime"),
+              bound=1e-3, batch=False),
+        Field("deadTimePointResistance",
+              _di("electrical", "gateDrive", "deadTimePoints", "*", "setting", "resistance"),
+              bound=1e7, batch=False),
+        Field("deadTimePointVoltage",
+              _di("electrical", "gateDrive", "deadTimePoints", "*", "setting", "voltage"),
+              positive=False, bound=1e2, batch=False),
+        Field("currentLimitSettingResistance",
+              _di("electrical", "integratedPowerStage", "switches", "*", "currentLimits", "*",
+                  "conditions", "setting", "resistance"), bound=1e7, batch=False),
+        Field("currentLimitSettingVoltage",
+              _di("electrical", "integratedPowerStage", "switches", "*", "currentLimits", "*",
+                  "conditions", "setting", "voltage"), positive=False, bound=1e2, batch=False),
+        Field("restartThreshold", _di("protections", "*", "restartThreshold"),
+              bound=1e3, batch=False),
+        Field("senseCurrentThreshold", _di("protections", "*", "senseCurrent", "threshold"),
+              bound=1e-2, batch=False),
+        Field("outputEnableStart",
+              _di("electrical", "linearRegulator", "outputs", "*", "enable", "startThreshold"),
+              bound=1e2, batch=False, signed_when=negative_linear_regulator),
+        Field("outputEnableStop",
+              _di("electrical", "linearRegulator", "outputs", "*", "enable", "stopThreshold"),
+              bound=1e2, batch=False, signed_when=negative_linear_regulator),
+        Field("lightLoadModeOutputVoltage",
+              _di("electrical", "lightLoadModeAllowed", "outputVoltage"),
+              bound=5e2, batch=False),
     ]),
     Catalogue("analog_ics.ndjson", ["analog", "*"], "AAS", "*", [
         Field("gainBandwidthProduct", _di("electrical", "gainBandwidthProduct"),
@@ -800,6 +842,26 @@ _CATALOGUES = [
               bound=1e4),
         Field("inputForwardCurrentMax", _di("electrical", "inputForwardCurrentMax"),
               bound=10),
+        # SAS d07260a (onsemi FODM453/D, FOD053L/D, HCPL0534/D, HCPL0731/D, HCPL2530M/D,
+        # MCT62/D, MCT9001/D, MOC217M/D). Unit traps as above: V_CC and V_O print 7 to 30 V,
+        # the delays 0.25 to 90 us, the delay test runs at 0.5 to 16 mA, BV_CEO at 0.1 to
+        # 1 mA (MOC217M prints 100 uA, which a lost "u" turns into 0.1 A: refused). BV_CEO
+        # has the bound of V_CEO, whose place it takes. batch=False: one family shares its
+        # ratings and its test conditions, which is no minted constant.
+        Field("collectorEmitterBreakdownVoltage",
+              _di("electrical", "collectorEmitterBreakdownVoltage"), bound=1e4, batch=False),
+        Field("collectorEmitterBreakdownVoltageIc",
+              _di("electrical", "collectorEmitterBreakdownVoltageIc"), bound=1e-2, batch=False),
+        Field("supplyVoltageMax", _di("electrical", "supplyVoltageMax"), bound=1e2, batch=False),
+        Field("outputVoltageMax", _di("electrical", "outputVoltageMax"), bound=1e2, batch=False),
+        Field("currentTransferRatioSupplyVoltage",
+              _di("electrical", "currentTransferRatioSupplyVoltage"), bound=1e2, batch=False),
+        Field("propagationDelayHighToLow", _di("electrical", "propagationDelayHighToLow"),
+              bound=1e-3, batch=False),
+        Field("propagationDelayLowToHigh", _di("electrical", "propagationDelayLowToHigh"),
+              bound=1e-3, batch=False),
+        Field("propagationDelayForwardCurrent",
+              _di("electrical", "propagationDelayForwardCurrent"), bound=1e-1, batch=False),
     ]),
     # ---- SAS LEDs -----------------------------------------------------------------
     # {"semiconductor": {"led": ...}}. Ratings sit per emitter (datasheetInfo.emitters[]),
@@ -1749,6 +1811,97 @@ def check_frequency_curves(body):
                                        "positive dB magnitudes, so a negative median is a "
                                        "sign slip (S21 stored as printed)"
                                        % (where, curve.get("quantity"), _median(vals))))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# rule 12 -- what JSON Schema cannot compare in a CTAS controller (CTAS e658995,
+# scripts/validate.py facts0102_problems)
+# ---------------------------------------------------------------------------
+
+class ControllerFactRule(enum.StrEnum):
+    """Refusal.rule of rule 12. Fixed codes: callers and tests switch on these, never on
+    the message text."""
+    PIN_NOT_IN_PINS = "12-pin-not-in-pins"        # a named pin is not in datasheetInfo.pins[]
+    SETTING_TWICE = "12-setting-twice"            # one setting states two values
+    ENABLE_SHARED = "12-enable-shared"            # an output's enable pin has a second home
+
+
+def _dicts(v):
+    """The object members of a list; anything else is rule 6's (it fails the schema)."""
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
+def _sub(node, *keys):
+    """The nested object under `keys`, {} where a step is absent or not an object."""
+    for k in keys:
+        node = node.get(k) if isinstance(node, dict) else None
+    return node if isinstance(node, dict) else {}
+
+
+def _canonical(v):
+    """A JSON value as a comparable key: numbers as floats, so 30000 and 30000.0 are one
+    setting."""
+    if isinstance(v, dict):
+        return tuple(sorted((k, _canonical(x)) for k, x in v.items()))
+    if isinstance(v, list):
+        return tuple(_canonical(x) for x in v)
+    return repr(float(v)) if _is_number(v) else repr(v)
+
+
+def check_controller_facts(body):
+    """Rule 12. The same verdicts as facts0102_problems in CTAS scripts/validate.py, except
+    the order of restartThreshold and threshold, which Blade Runner checks."""
+    ident = identity_of(body) or "<no identity>"
+    di = _sub(body, "manufacturerInfo", "datasheetInfo")
+    el = _sub(di, "electrical")
+    names = {p.get("name") for p in _dicts(di.get("pins"))}
+    out, wanted = [], []
+
+    # (where, rows as (setting, everything that tells the row from another one))
+    tables = [("electrical.gateDrive.deadTimePoints",
+               [(_sub(r, "setting"), _canonical(_sub(r, "setting")))
+                for r in _dicts(_sub(el, "gateDrive").get("deadTimePoints"))])]
+    for i, sw in enumerate(_dicts(_sub(el, "integratedPowerStage").get("switches"))):
+        tables.append(("electrical.integratedPowerStage.switches[%d].currentLimits" % i,
+                       [(_sub(r, "conditions", "setting"),
+                         (r.get("kind"), _canonical(_sub(r, "conditions"))))
+                        for r in _dicts(sw.get("currentLimits"))
+                        if "setting" in _sub(r, "conditions")]))
+    for where, rows in tables:
+        seen = set()
+        for setting, key in rows:
+            wanted.append((where + " setting", setting.get("pin")))
+            if key in seen:
+                out.append(Refusal(ControllerFactRule.SETTING_TWICE, ident,
+                                   "%s states %s twice: one row per printed setting"
+                                   % (where, json.dumps(setting, sort_keys=True))))
+            seen.add(key)
+
+    where = "electrical.linearRegulator.outputs[].enable"
+    whole_part = _sub(el, "enable").get("pin")
+    seen = set()
+    for o in _dicts(_sub(el, "linearRegulator").get("outputs")):
+        if "enable" not in o:
+            continue
+        pin = _sub(o, "enable").get("pin")
+        wanted.append((where, pin))
+        if pin is not None and (pin in seen or pin == whole_part):
+            out.append(Refusal(ControllerFactRule.ENABLE_SHARED, ident,
+                               "%s: pin %r also enables %s; a pin that enables more than one "
+                               "output is electrical.enable, stated once"
+                               % (where, pin, "another output" if pin in seen
+                                  else "the whole part (electrical.enable)")))
+        seen.add(pin)
+
+    for p in _dicts(di.get("protections")):
+        if "senseCurrent" in p:
+            wanted.append(("protections[].senseCurrent", _sub(p, "senseCurrent").get("pin")))
+    for where, pin in wanted:
+        if pin not in names:
+            out.append(Refusal(ControllerFactRule.PIN_NOT_IN_PINS, ident,
+                               "%s names pin %r, which is not in datasheetInfo.pins[].name"
+                               % (where, pin)))
     return out
 
 
@@ -2721,6 +2874,8 @@ class IngestGate:
         refusals += check_frequency_curves(body)
         refusals += check_citation(body)
         refusals += check_units(body, self.cat.fields)
+        if self.cat.disc == ["controller"]:
+            refusals += check_controller_facts(body)
         if self.cat.disc == ["semiconductor", "mosfet"]:
             refusals += check_channel_sign(body)
         if self.cat.disc == ["semiconductor", "mosfet"]:
