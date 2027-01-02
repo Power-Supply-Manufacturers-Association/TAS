@@ -985,8 +985,11 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
     else skipped.push_back("MOS_INTEGRATED_DRIVER_GATE");
 
     // CHECK (NEW): capacitance hierarchy. C_rss is C_gd, a component of both
-    // C_iss (C_gs + C_gd) and C_oss (C_ds + C_gd), so Crss > 0, Coss > Crss and
+    // C_iss (C_gs + C_gd) and C_oss (C_ds + C_gd), so Crss > 0, Coss >= Crss and
     // Ciss > Crss are structural: breaking one is IMPOSSIBLE (MOS_CAP_HIERARCHY).
+    // Coss == Crss means C_ds rounds away: onsemi FDS6673BZ-F085 prints 600 pF typical
+    // for both and its two curves merge at that voltage. Stored as printed, flagged
+    // SUSPICIOUS as MOS_CAP_COSS_CRSS (Alf ruling 2027-01-02).
     // Ciss > Coss is only the usual case, not physics: real sheets print Coss >= Ciss
     // (ROHM R6003KND3 Ciss 185 pF < Coss 205 pF at 25 V; Infineon IPB083N15N5LF
     // 160 pF < 740 pF). Stored as printed, flagged SUSPICIOUS under its own code
@@ -995,9 +998,9 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
     auto coss = scalar_at(*elec, {"outputCapacitance"});
     auto crss = scalar_at(*elec, {"reverseTransferCapacitance"});
     if (ciss && coss && crss) {
-        if (!(*crss > 0 && *coss > *crss && *ciss > *crss)) {
+        if (!(*crss > 0 && *coss >= *crss && *ciss > *crss)) {
             std::ostringstream m;
-            m << "capacitance order violated: require Crss>0, Coss>Crss, Ciss>Crss; Ciss="
+            m << "capacitance order violated: require Crss>0, Coss>=Crss, Ciss>Crss; Ciss="
               << *ciss << " Coss=" << *coss << " Crss=" << *crss;
             emit(out, ctx, "MOS_CAP_HIERARCHY", Severity::Impossible, *crss, 0, m.str());
         } else if (!(*ciss > *coss)) {
@@ -1005,10 +1008,14 @@ void check_mosfets(const json& datasheet, const Ctx& ctx, std::vector<Finding>& 
             m << "Coss >= Ciss (usual order is Ciss>Coss; some sheets print it): Ciss="
               << *ciss << " Coss=" << *coss << " Crss=" << *crss;
             emit(out, ctx, "MOS_CAP_CISS_COSS", Severity::Suspicious, *coss, *ciss, m.str());
+        } else if (*coss == *crss) {
+            emit(out, ctx, "MOS_CAP_COSS_CRSS", Severity::Suspicious, *coss, *crss,
+                 fmt("Coss equals Crss (C_ds rounds away) [F]", *coss, *crss));
         }
     } else {
         skipped.push_back("MOS_CAP_HIERARCHY");
         skipped.push_back("MOS_CAP_CISS_COSS");
+        skipped.push_back("MOS_CAP_COSS_CRSS");
     }
 
     // CHECK (NEW): gate-charge hierarchy.

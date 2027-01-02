@@ -613,6 +613,27 @@ TEST_CASE("Semiconductors: MosfetCapHierarchy", "[semiconductors]") {
     CHECK(!v.valid);
 }
 
+TEST_CASE("Semiconductors: MosfetCossEqualToCrssIsSuspicious", "[semiconductors]") {
+    // onsemi FDS6673BZ-F085: Ciss 3500, Coss 600, Crss 600 pF typical. Equal after rounding
+    // is SUSPICIOUS and valid; one picofarad of Crss above Coss stays IMPOSSIBLE.
+    auto rec = [](double crss) {
+        json p = json::parse(R"json({"semiconductor": {"mosfet": {"manufacturerInfo": {
+          "reference": "X", "datasheetInfo": {"part": {"technology": "Si"},
+          "electrical": {"inputCapacitance": 3500e-12, "outputCapacitance": 600e-12}}}}}})json");
+        p["semiconductor"]["mosfet"]["manufacturerInfo"]["datasheetInfo"]["electrical"]
+         ["reverseTransferCapacitance"] = crss;
+        return p;
+    };
+    const Verdict equal = V.validate(rec(600e-12));
+    CHECK(has(equal, "MOS_CAP_COSS_CRSS", Severity::Suspicious));
+    CHECK(!has(equal, "MOS_CAP_HIERARCHY", Severity::Impossible));
+    CHECK(equal.valid);
+    const Verdict above = V.validate(rec(601e-12));
+    CHECK(has(above, "MOS_CAP_HIERARCHY", Severity::Impossible));
+    CHECK(!has(above, "MOS_CAP_COSS_CRSS", Severity::Suspicious));
+    CHECK(!has(V.validate(rec(599e-12)), "MOS_CAP_COSS_CRSS", Severity::Suspicious));
+}
+
 TEST_CASE("Semiconductors: MosfetCossAboveCissIsSuspicious", "[semiconductors]") {
     // ROHM R6003KND3 prints Ciss 185 pF, Coss 205 pF at 25 V; Crss is below both.
     // Coss >= Ciss is printed on real sheets: SUSPICIOUS, the part stays valid.
