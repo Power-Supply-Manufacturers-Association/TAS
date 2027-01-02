@@ -36,7 +36,8 @@ THE SEVEN RULES (each one is a defect that actually shipped)
  1. IDENTITY IS REAL -- not a grid-row description. Refuses an identity longer
     than 40 characters, one that duplicates another row of the same
     manufacturer+series, and one that is its own series followed by prose
-    (the series-prefix test).
+    (the series-prefix test). An identity of fewer than 5 normalised characters
+    with no letter ("100") is refused as IdentityRule.ALL_DIGIT_SHORT (ruling 396).
  2. THE CITATION NAMES THE PART -- a search endpoint or a landing page reused
     across rows is not evidence. A row with no part-specific citation may still
     enter, but ONLY stamped verification=inferredNotVerified/notAttempted; it
@@ -1937,6 +1938,22 @@ def _looks_like_prose(text):
     return why
 
 
+class IdentityRule(enum.StrEnum):
+    """Typed Refusal.rule codes of rule 1. Fixed codes: callers and tests switch on
+    these, never on the message text."""
+    # A part number of fewer than MIN_TEXT_MATCH_LEN normalised characters with no
+    # letter ("100", "2-4"): it would be "named" by any table value that prints the
+    # same digits (Alf 2027-01-02, ruling 396).
+    ALL_DIGIT_SHORT = "1-all-digit-short"
+
+
+def is_all_digit_short(ident):
+    """True when `ident`, normalised like _norm, is shorter than
+    MIN_TEXT_MATCH_LEN characters and contains no letter."""
+    n = _norm(ident)
+    return len(n) < MIN_TEXT_MATCH_LEN and not re.search(r"[A-Z]", n)
+
+
 def check_identity(body):
     """Rule 1, per record. Cross-row duplicates are handled by the batch pass."""
     out = []
@@ -1951,6 +1968,11 @@ def check_identity(body):
                            "identity is %d characters (>%d): that is a grid-row "
                            "description, not a part number"
                            % (len(ident), MAX_IDENTITY_LEN)))
+    if is_all_digit_short(ident):
+        out.append(Refusal(IdentityRule.ALL_DIGIT_SHORT, ident,
+                           "identity normalises to %r: under %d characters and no "
+                           "letter, so any table value printing the same digits would "
+                           "name it" % (_norm(ident), MIN_TEXT_MATCH_LEN)))
     series = series_of(body)
     if series and ident.startswith(series) and len(ident) > len(series):
         remainder = ident[len(series):]
@@ -3492,6 +3514,20 @@ def _selftest():
     results.append(_run("1c  Ohmite 'HS50 R3 F' (legitimate, spaces)", "ACCEPTED",
                         lambda: IngestGate("resistors.ndjson", validate=False),
                         [ohmite]))
+
+    # 1c' (ruling 396): the same accepted row under an all-digit short part
+    # number is refused, and by its own typed rule.
+    digits = json.loads(json.dumps(ohmite))
+    digits["resistor"]["manufacturerInfo"]["datasheetInfo"]["part"]["partNumber"] = "100"
+    rg = IngestGate("resistors.ndjson", validate=False)
+    dr = rg.offer(digits) + rg.batch_refusals()
+    ok = [r.rule for r in dr] == [IdentityRule.ALL_DIGIT_SHORT]
+    print("%-4s %-9s (expected %-9s) %s" % ("PASS" if ok else "FAIL",
+          "REFUSED" if dr else "ACCEPTED", "REFUSED",
+          "1c' Ohmite row renamed '100' (all-digit short, IdentityRule.ALL_DIGIT_SHORT)"))
+    for r in dr[:2]:
+        print("        %s" % r)
+    results.append(ok)
 
     murata = {"capacitor": {"manufacturerInfo": {
         "name": "Murata",

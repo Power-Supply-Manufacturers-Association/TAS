@@ -75,3 +75,25 @@ def test_long_identity_keeps_the_normalised_match():
 def test_register_check_uses_the_same_test():
     assert g.text_names_identity("CL-60 10", "CL-60")
     assert not g.text_names_identity("CL60 10", "CL-60")
+
+
+# Alf 2027-01-02 (ruling 396): a short part number must contain a letter.
+def _mag_body(pn):
+    return {"manufacturerInfo": {"name": "Amphenol",
+                                 "datasheetInfo": {"part": {"partNumber": pn}}}}
+
+
+@pytest.mark.parametrize("pn", ["100", "1", "2-4", "12 34", "0603", "---"])
+def test_all_digit_short_identity_is_refused_with_its_own_rule(pn):
+    rules = [r.rule for r in g.check_identity(_mag_body(pn))]
+    assert rules == [g.IdentityRule.ALL_DIGIT_SHORT]
+
+
+@pytest.mark.parametrize("pn", ["CL-60", "A100", "10A", "12345", "1-2-3-4-5", "2N7002"])
+def test_short_with_a_letter_or_five_characters_passes(pn):
+    assert g.check_identity(_mag_body(pn)) == []
+
+
+def test_reference_identity_is_checked_too():
+    body = {"manufacturerInfo": {"name": "X", "reference": "470"}}
+    assert [r.rule for r in g.check_identity(body)] == [g.IdentityRule.ALL_DIGIT_SHORT]
